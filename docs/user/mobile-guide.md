@@ -54,7 +54,7 @@ Mobile app pulls the same page              ←───┘
 
 The mobile renderer:
 
-1. Reads the same section field (`survey-js` = the published survey
+1. Reads the same section field (`survey_js` = the published survey
    key) the web renderer reads.
 2. Loads the self-contained WebView runtime (the official SurveyJS
    library, bundled inside the package — **no CDN, no network for the
@@ -73,7 +73,7 @@ mobile-specific to set. The runtime honours:
 
 | Section field / runtime option | Mobile behaviour                                   |
 |--------------------------------|----------------------------------------------------|
-| `survey-js` (survey key)       | Selects which published survey to render.           |
+| `survey_js` (survey key)       | Selects which published survey to render.           |
 | Redirect at end                | Navigates to the CMS keyword after completion.      |
 | Autosave interval              | Saves a draft so a participant can resume.           |
 | Once per user / once per schedule | Server-enforced; mobile shows the locked state.  |

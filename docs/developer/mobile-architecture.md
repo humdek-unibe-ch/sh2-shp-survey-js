@@ -93,33 +93,29 @@ token-bearing call off-origin.
 
 `mobile/src/api/surveys.ts` maps each route:
 
-- load → `GET /cms-api/v1/plugins/sh2-shp-survey-js/published/{key}`
+- load → `GET /cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…&guest_key=…`
 - progress → `PUT .../published/{key}/progress`
 - submit → `POST .../published/{key}/submit`
 
-### Runtime-config transport (why `?config=`, not a header)
+### Section and guest key transport (query parameters, not headers)
 
-The `published` GET echoes the section's runtime config to the backend so it
-can run the server-side **lockout pre-check** (`oncePerUser` /
-`oncePerSchedule` → "you already completed this") and keep mobile at full
-parity with web. The backend reads that config from **body → header →
-`?config=` query** (`readRuntimeConfigFromRequest()`).
+Every call names the page and the section it is drawn on: `page_id` (the
+host's page renderer seeds it into the `values` every style receives) and
+`section_id`, plus `guest_key`. The backend checks the caller may use that
+section and reads every setting from the published section (rule 7.7); the
+mobile part sends no limits and no config of its own. The config the WebView
+gets at start only drives the client (autosave, timeout countdown, labels).
 
-The host sends it as the **`?config=` query param**, deliberately NOT as a
-custom request header:
+All of it travels as query parameters, deliberately not as custom headers: a
+custom header is not in the host CORS allow-list (`content-type,
+authorization, x-client-type`), so a cross-origin shell (Expo web export, CMS
+mobile-preview iframe, RN debugger) would fail the preflight. The guest key is
+a random 128-bit id kept for the app run (the package has no storage of its
+own), so a guest resumes within the run; a signed-in participant is found by
+their account.
 
-- A custom request header (`X-SurveyJs-Runtime-Config`) is not in the host
-  CORS allow-list (`content-type, authorization, x-client-type`), so a
-  cross-origin shell (Expo web export, CMS mobile-preview iframe, RN debugger)
-  fails the preflight and the request never leaves the browser ("Network
-  Error"). A query param is CORS-safe (no preflight).
-- This is a **host→backend** call, never a runtime→backend call. The WebView
-  runtime is UI-only and never sees the URL, the token, or this config.
-- The payload is **non-sensitive** section settings only (once-per-* gates,
-  schedule window, labels, autosave interval) — never a token or PII — so a
-  query param is an acceptable, stable transport. (The web frontend keeps the
-  header only because it proxies same-origin through the Next.js BFF, where
-  CORS does not apply.)
+Not sent yet: `language_id` (the host seeds only the locale code; labels fall
+back to the stored text) and the page's route parameters.
 
 Submission is identical to web — the backend
 (`SurveysPublicController::submit()`) has **no preview/test/mobile

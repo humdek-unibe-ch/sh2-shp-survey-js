@@ -12,9 +12,11 @@ SPDX-License-Identifier: MPL-2.0
  * window, and the status labels. Keeping the readers identical is what
  * makes "exactly the same functionality" hold across platforms.
  *
- * `extractSurveyId` reads the `survey-js` field (the selected published
- * survey key) and is the single source of truth for both the host shell and
- * the WebView load handshake.
+ * `extractSurveyId` reads the `survey_js` field (the selected published
+ * survey key; `survey-js` in pages published before the rename) and is the
+ * single source of truth for both the host shell and the WebView load
+ * handshake. The server reads every setting itself and enforces the limits;
+ * the config here only drives the client (autosave, timeout, labels).
  */
 
 export interface ISectionLike {
@@ -24,9 +26,9 @@ export interface ISectionLike {
     [key: string]: unknown;
 }
 
-/** Read the selected published-survey key from the section's `survey-js` field. */
+/** Read the selected published-survey key from the section's `survey_js` field. */
 export function extractSurveyId(section: ISectionLike | undefined): string | null {
-    return extractFieldString(section, 'survey-js');
+    return extractFieldString(section, 'survey_js') ?? extractFieldString(section, 'survey-js');
 }
 
 export interface IRuntimeSectionConfig {
@@ -91,7 +93,7 @@ export function buildRuntimeConfigFromSection(section?: ISectionLike): IRuntimeS
         autoSaveIntervalSeconds: extractFieldNumber(section, 'auto_save_interval', 0),
         timeoutMinutes: extractFieldNumber(section, 'timeout', 0),
         savePdf: extractFieldBoolean(section, 'save_pdf', false),
-        closeModalAtEnd: extractFieldBoolean(section, 'close_modal_at_end', false),
+        closeModalAtEnd: extractFieldBoolean(section, 'close_modal_on_save', false),
         redirectAtEnd: extractFieldString(section, 'redirect_at_end'),
         urlParams: extractFieldBoolean(section, 'url_params', false),
         startTime: extractFieldString(section, 'start_time'),

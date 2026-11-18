@@ -1,7 +1,7 @@
 {
     "name": "@selfhelp/sh2-shp-survey-js-mobile",
     "version": "0.3.4",
-    "description": "SurveyJS v2 mobile renderer for the SelfHelp plugin ecosystem. Hosts the official SurveyJS web runtime (survey-core + survey-react-ui) in an isolated, self-contained WebView (react-native-webview on native, iframe on web export) driven by a typed postMessage bridge; the native host owns all authenticated API calls.",
+    "description": "SurveyJS 3 mobile renderer for the SelfHelp plugin ecosystem. Hosts the official SurveyJS web runtime (survey-core + survey-react-ui) in an isolated, self-contained WebView (react-native-webview on native, iframe on web export) driven by a typed postMessage bridge; the native host owns all authenticated API calls.",
     "license": "MPL-2.0",
     "repository": {
         "type": "git",
@@ -34,8 +34,8 @@
         "test": "vitest run"
     },
     "dependencies": {
-        "survey-core": "2.5.25",
-        "survey-react-ui": "2.5.25"
+        "survey-core": "3.2.5",
+        "survey-react-ui": "3.2.5"
     },
     "peerDependencies": {
         "@selfhelp/shared": "^1.17.0",
@@ -56,8 +56,8 @@
         "react-dom": "^19.2.7",
         "react-native": "^0.83.6",
         "react-native-webview": "^13.17.0",
-        "survey-core": "2.5.25",
-        "survey-react-ui": "2.5.25",
+        "survey-core": "3.2.5",
+        "survey-react-ui": "3.2.5",
         "tsup": "^8.3.5",
         "typescript": "^5.9.3",
         "vite": "^7.3.5",

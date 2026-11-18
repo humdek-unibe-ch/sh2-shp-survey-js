@@ -31,6 +31,7 @@ import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 
 import {
     SurveyHostError,
+    type ISurveySectionRef,
     fetchDraft,
     loadPublishedSurvey,
     saveProgress,
@@ -46,7 +47,6 @@ import { SURVEYJS_WEBVIEW_HTML } from '../webview/htmlAsset';
 import type { IWebViewTransportProps } from './transport/contract';
 import {
     buildRuntimeConfigFromSection,
-    configToServerConfig,
     extractSurveyId,
     type ISectionLike,
 } from './section';
@@ -131,8 +131,16 @@ function extractDraftData(payload: Record<string, unknown>): Record<string, unkn
     return {};
 }
 
-export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElement | null {
+export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.ReactElement | null {
     const surveyKey = useMemo(() => extractSurveyId(section), [section]);
+    // Every call names its page and section (rule 7.7); the host's page
+    // renderer seeds `page_id` into the values every style receives.
+    const pageId = Number(values?.page_id);
+    const sectionId = Number(section?.id);
+    const ref = useMemo<ISurveySectionRef | null>(
+        () => (pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
+        [pageId, sectionId],
+    );
     const config = useMemo(() => buildRuntimeConfigFromSection(section), [section]);
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
 
@@ -185,24 +193,19 @@ export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElem
 
     const onIntent = useCallback(
         async (message: TWebviewToHostMessage): Promise<void> => {
-            if (!host || !surveyKey) return;
+            if (!host || !surveyKey || !ref) return;
             switch (message.type) {
                 case 'READY':
                     post({ source: BRIDGE_SOURCE, type: 'INIT', surveyKey, config, theme: null, locale: null });
                     return;
                 case 'LOAD_SURVEY':
                     try {
-                        const published = await loadPublishedSurvey(
-                            host,
-                            surveyKey,
-                            configToServerConfig(config),
-                            {},
-                        );
+                        const published = await loadPublishedSurvey(host, surveyKey, ref);
                         let draft: { responseId: string; pageNo: number; data: Record<string, unknown> } | null =
                             null;
                         if (!config.restartOnRefresh && !published.state.lockoutReason) {
                             try {
-                                const d = await fetchDraft(host, surveyKey, published.state.draft?.responseId);
+                                const d = await fetchDraft(host, surveyKey, ref, published.state.draft?.responseId);
                                 if (d) {
                                     draft = {
                                         responseId: d.responseId,
@@ -218,7 +221,7 @@ export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElem
                             source: BRIDGE_SOURCE,
                             type: 'SURVEY_LOADED',
                             definition: published.definition,
-                            tokens: published.tokens,
+                            tokens: {},
                             extraParams: published.extraParams,
                             runtimeConfig: published.runtimeConfig,
                             state: published.state,
@@ -230,7 +233,7 @@ export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElem
                     return;
                 case 'SAVE_PROGRESS':
                     try {
-                        const saved = await saveProgress(host, surveyKey, {
+                        const saved = await saveProgress(host, surveyKey, ref, {
                             responseId: message.responseId,
                             pageNo: message.pageNo,
                             payload: { data: message.data, triggerType: 'updated', locale: message.locale ?? null },
@@ -247,7 +250,7 @@ export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElem
                     return;
                 case 'SUBMIT_SURVEY':
                     try {
-                        const result = await submitSurvey(host, surveyKey, message.data, message.enforce);
+                        const result = await submitSurvey(host, surveyKey, ref, message.data, message.enforce);
                         post({
                             source: BRIDGE_SOURCE,
                             type: 'SUBMIT_RESULT',
@@ -298,7 +301,7 @@ export function SurveyJsStyle({ section }: ISurveyJsStyleProps): React.ReactElem
                 });
             }
         },
-        [host, surveyKey, config, post, handleRedirect],
+        [host, surveyKey, ref, config, post, handleRedirect],
     );
 
     const onMessage = useCallback(

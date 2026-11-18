@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6 and 7. Web only; mobile still ships SurveyJS 2 and the old field names (wave 9).
+SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7 and 9 (wave 8, the admin screens, is still open).
 
 **Needs** a core with the section access check and section variables (H4, H1),
 plugin resource types and the section field check (H6, H7), and a frontend
@@ -17,6 +17,15 @@ that passes `page` to plugin styles (`PluginStyleHost`); set the
 Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer rule).
 
 ### Changed
+- **Mobile on SurveyJS 3 and the new contract (wave 9).** The WebView runs
+  `survey-core` / `survey-react-ui` 3.2.5 with a look close to HeroUI (its
+  blue, medium radius, system font) through the SurveyJS 3 tokens. Every call
+  names `page_id` and `section_id` and carries a `guest_key` (query
+  parameters, CORS-safe); the config echo and client limits are gone, the
+  server decides. Reads `survey_js` (falling back to `survey-js`) and
+  `close_modal_on_save`, and the refusal reason from the envelope. Without
+  this the mobile part fails against a backend with wave 6 (400, no page or
+  section).
 - **Fields and styles come from the manifest (wave 7, rule 7.8).** `plugin.json`
   declares the style group, the `select-survey-js` field type, the plugin's
   fields and each style's field list; the host installer writes them.

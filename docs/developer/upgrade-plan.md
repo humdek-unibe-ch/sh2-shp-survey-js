@@ -117,6 +117,13 @@ Waves 1 and 5 are built on the branch `feature/surveyjs-3-mantine` (2026-11-16, 
 
 Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Dropping `survey_response_drafts` in wave 5 discards surveys that are half filled at that moment; deploy it when no study is running, or tell participants.
 
+### Wave 9 as built (2026-11-18)
+
+- Plugin mobile part only; the mobile app needed no change: its page renderer already seeds `page_id` into the values every style gets. SurveyJS 3.2.5 in the WebView with HeroUI-like tokens; calls name page and section and send a per-run `guest_key` as query parameters (the backend accepts `guest_key` next to the web header); no config echo; envelope reasons; `survey_js` with the old name as fallback.
+- **Checked:** mobile unit tests, the build, and the generated WebView page booted headless and driven through its bridge (a SurveyJS 3 survey renders, no errors). **Not checked:** the app on a device or simulator, or the CMS mobile preview.
+- **Open:** `language_id` and route parameters are not sent (labels fall back to the stored text); guest resume lasts one app run; the WebView page background is SurveyJS's default.
+- **Release order:** wave 6 makes the backend refuse calls without page and section, and wave 7 renames the field. Mobile apps built with the old plugin stop loading surveys after the backend update; release the mobile part (and rebuild the apps) together with it.
+
 ### Wave 7 as built (2026-11-17)
 
 - **Manifest catalogue.** `plugin.json` declares `styleGroups`, `fieldTypes` (`select-survey-js`), `fields` and `styles[].fields`; the installer (H3) adopted the unowned style group and field type. `close_modal_on_save`, `own_entries_only` and `redirect_at_end` are core fields the style links. The install migration still seeds the old rows on a fresh install; the installer then renames and relinks them, so the end state is right. The migration was not edited: it is released and signed.

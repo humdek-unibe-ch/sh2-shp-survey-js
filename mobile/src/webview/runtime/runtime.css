@@ -3,7 +3,27 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /* Minimal runtime chrome. SurveyJS owns the survey UI; this only styles the
-   transient status messages and resets margins so RESIZE height is accurate. */
+   transient status messages and resets margins so RESIZE height is accurate.
+
+   The look is close to HeroUI, the mobile app's UI kit (decided 2026-11-16):
+   its default blue, medium radius, system font, light surfaces. SurveyJS 3 is
+   styled through design tokens (`--sjs2-*`) on `.sjs-theme-overrides`, the
+   class it puts on every survey root, as the web part does with Mantine. */
+:root,
+.sjs-theme-overrides {
+    --sjs2-base-unit-radius: 12px;
+    --sjs2-radius-component-panel: 14px;
+    --sjs2-radius-component-page: 14px;
+    --sjs2-radius-component-checkbox: 8px;
+    --sjs2-typography-font-family-text: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --sjs2-color-project-brand-400: #338ef7;
+    --sjs2-color-project-brand-600: #006fee;
+    --sjs2-color-project-brand-700: #005bc4;
+    --sjs2-color-project-brand-800: #004493;
+    --sjs2-color-bg-brand-primary: #006fee;
+    --sjs2-color-bg-brand-primary-dim: #005bc4;
+    --sjs2-color-bg-brand-secondary: #e6f1fe;
+}
 
 html,
 body {

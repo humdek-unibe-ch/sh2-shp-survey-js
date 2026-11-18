@@ -23,29 +23,38 @@ SPDX-License-Identifier: MPL-2.0
 
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 
+/** The section's settings, read by the server from the published section. */
 export interface IRuntimeConfig {
     restartOnRefresh: boolean;
     autoSaveIntervalSeconds: number;
     timeoutMinutes: number;
     savePdf: boolean;
-    closeModalAtEnd: boolean;
+    closeModalOnSave: boolean;
     redirectAtEnd: string | null;
     urlParams: boolean;
-    startTime: string | null;
-    endTime: string | null;
     oncePerUser: boolean;
     oncePerSchedule: boolean;
-    ownEntriesOnly: boolean;
-    allowAnonymous: boolean;
+    autoSessionKey: boolean;
+    keyedRows: boolean;
     labelSurveyDone: string | null;
     labelSurveyNotActive: string | null;
 }
 
+/**
+ * The section a call is made for. Every public call names it; the server
+ * checks the caller may use it and reads every setting from it (rule 7.7).
+ */
+export interface ISurveySectionRef {
+    pageId: number;
+    sectionId: number;
+}
+
 export interface IPublishedRuntimeState {
     isAuthenticated: boolean;
-    visitorId: string | null;
+    /** Outside the section's daily window, in the participant's timezone. */
+    notActive: boolean;
     lockoutReason: { reason: string; responseId: string; submittedAt: string | null } | null;
-    draft: { responseId: string; pageNo: number; lastSavedAt: string } | null;
+    draft: { responseId: string; pageNo: number; lastSavedAt: string | null } | null;
     completedResponseId: string | null;
 }
 
@@ -56,13 +65,12 @@ export interface IPublishedSurvey {
     revision: number;
     definition: Record<string, unknown>;
     extraParams: Record<string, string | number | boolean>;
-    tokens: Record<string, string>;
     runtimeConfig: IRuntimeConfig;
     state: IPublishedRuntimeState;
 }
 
 export interface ISubmitResult {
-    runId: number;
+    recordId: number;
     responseId: string;
     submittedAt: string;
 }
@@ -71,8 +79,7 @@ export interface IDraftPayload {
     responseId: string;
     pageNo: number;
     payload: Record<string, unknown>;
-    lastSavedAt: string;
-    expiresAt: string;
+    lastSavedAt: string | null;
 }
 
 export interface ISubmissionEnforcePayload {
@@ -103,6 +110,32 @@ export class SurveyHostError extends Error {
 
 const PLUGIN_API_PATH = '/cms-api/v1/plugins/sh2-shp-survey-js';
 
+/**
+ * The guest key for this app run: a random 128-bit id sent as the
+ * `guest_key` query parameter (a custom header would fail the CORS preflight
+ * when the shell is cross-origin). It finds a guest's response again within
+ * the run; a signed-in participant is found by their account.
+ */
+let guestKey: string | null = null;
+
+function currentGuestKey(): string {
+    if (guestKey === null) {
+        const bytes = new Uint8Array(16);
+        const cryptoApi = (globalThis as { crypto?: { getRandomValues?: (b: Uint8Array) => Uint8Array } }).crypto;
+        if (cryptoApi?.getRandomValues) {
+            cryptoApi.getRandomValues(bytes);
+        } else {
+            for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        guestKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return guestKey;
+}
+
+function sectionQuery(ref: ISurveySectionRef, extra: Record<string, string | number | boolean> = {}): Record<string, string | number | boolean> {
+    return { page_id: ref.pageId, section_id: ref.sectionId, guest_key: currentGuestKey(), ...extra };
+}
+
 /** Unwrap a host response into the inner API-envelope `data`, throwing on failure. */
 function unwrap<T>(res: {
     ok: boolean;
@@ -125,48 +158,26 @@ function unwrap<T>(res: {
     return (body?.data ?? null) as T;
 }
 
+/** A refusal's reason: `data.reason` in the SelfHelp envelope (or a bare `reason`). */
 function extractReason(body: unknown): string | undefined {
-    if (body && typeof body === 'object' && 'reason' in body) {
-        const reason = (body as { reason?: unknown }).reason;
-        if (typeof reason === 'string') return reason;
+    if (!body || typeof body !== 'object') return undefined;
+    const data = (body as { data?: unknown }).data;
+    if (data && typeof data === 'object' && typeof (data as { reason?: unknown }).reason === 'string') {
+        return (data as { reason: string }).reason;
     }
-    return undefined;
+    const reason = (body as { reason?: unknown }).reason;
+    return typeof reason === 'string' ? reason : undefined;
 }
 
 export async function loadPublishedSurvey(
     host: IMobileHostServices,
     key: string,
-    serverConfig?: Record<string, unknown>,
-    extraParams?: Record<string, string | number | boolean>,
+    ref: ISurveySectionRef,
 ): Promise<IPublishedSurvey> {
-    const query: Record<string, string | number | boolean> = {};
-    if (extraParams) {
-        for (const [k, v] of Object.entries(extraParams)) {
-            query[`extraParams[${k}]`] = v;
-        }
-    }
-    // Send the runtime-config echo as the `config` QUERY param, NOT a custom
-    // request header. The backend's `readRuntimeConfigFromRequest()` accepts
-    // body `config` -> `X-SurveyJs-Runtime-Config` header -> `?config=` (in
-    // that order), so the query form is equivalent. A custom request header
-    // would trigger a CORS preflight that the host's allow-list rejects
-    // (`Access-Control-Allow-Headers: content-type, authorization,
-    // x-client-type`), which surfaces as an axios "Network Error" whenever the
-    // mobile shell is cross-origin to the backend (Expo web export, the CMS
-    // mobile-preview iframe, or the RN debugger). Query params are not part of
-    // the CORS preflight, so this loads correctly cross-origin. The frontend
-    // keeps the header because it goes through a same-origin proxy (no CORS).
-    if (serverConfig) {
-        try {
-            query.config = JSON.stringify(serverConfig);
-        } catch {
-            /* non-serialisable config — load without the echo */
-        }
-    }
     const res = await host.request<{ data: IPublishedSurvey }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}`,
         method: 'GET',
-        query,
+        query: sectionQuery(ref),
     });
     return unwrap<IPublishedSurvey>(res);
 }
@@ -174,14 +185,13 @@ export async function loadPublishedSurvey(
 export async function fetchDraft(
     host: IMobileHostServices,
     key: string,
+    ref: ISurveySectionRef,
     responseId?: string,
 ): Promise<IDraftPayload | null> {
-    const query: Record<string, string | number | boolean> = {};
-    if (responseId) query.responseId = responseId;
     const res = await host.request<{ data: IDraftPayload | null }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
         method: 'GET',
-        query,
+        query: sectionQuery(ref, responseId ? { responseId } : {}),
     });
     return unwrap<IDraftPayload | null>(res);
 }
@@ -189,26 +199,31 @@ export async function fetchDraft(
 export async function saveProgress(
     host: IMobileHostServices,
     key: string,
+    ref: ISurveySectionRef,
     payload: { responseId?: string; pageNo: number; payload: Record<string, unknown> },
 ): Promise<IDraftPayload> {
     const res = await host.request<{ data: IDraftPayload }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
         method: 'PUT',
+        query: sectionQuery(ref),
         body: payload,
     });
     return unwrap<IDraftPayload>(res);
 }
 
+/** The server ignores any limit in `enforce`: it reads them from the section. */
 export async function submitSurvey(
     host: IMobileHostServices,
     key: string,
+    ref: ISurveySectionRef,
     answers: Record<string, unknown>,
     enforce?: ISubmissionEnforcePayload,
 ): Promise<ISubmitResult> {
     const res = await host.request<{ data: ISubmitResult }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/submit`,
         method: 'POST',
-        body: { answers, enforce: enforce ?? {} },
+        query: sectionQuery(ref),
+        body: { answers, enforce: { responseId: enforce?.responseId, editMode: enforce?.editMode ?? false, progress: enforce?.progress ?? {} } },
     });
     return unwrap<ISubmitResult>(res);
 }

@@ -55,7 +55,9 @@ describe('buildRuntimeConfigFromSection', () => {
 
 describe('extractSurveyId', () => {
     it('reads the survey-js field (string + { content } shapes) and nulls blanks', () => {
-        expect(extractSurveyId({ id: 1, fields: { 'survey-js': 'survey-42' } })).toBe('survey-42');
+        expect(extractSurveyId({ id: 1, fields: { survey_js: 'survey-42' } })).toBe('survey-42');
+        // A page published before the rename still names the old field.
+        expect(extractSurveyId({ id: 1, fields: { 'survey-js': 'survey-41' } })).toBe('survey-41');
         expect(extractSurveyId({ id: 1, fields: { 'survey-js': { content: '  s-7  ' } } })).toBe('s-7');
         expect(extractSurveyId({ id: 1, fields: { 'survey-js': '   ' } })).toBeNull();
         expect(extractSurveyId({ id: 1 })).toBeNull();
