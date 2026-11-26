@@ -69,7 +69,7 @@ declare module 'survey-core' {
         onCurrentPageChanged: IEvent<{ oldCurrentPage: { name: string }; newCurrentPage: { name: string }; isNextPage: boolean }>;
         onValueChanged: IEvent<{ name: string; value: unknown }>;
         onAfterRenderQuestion: IEvent<{ question: unknown; htmlElement: HTMLElement }>;
-        onUploadFiles: IEvent<{ name: string; files: File[]; callback: (status: string, value?: Array<{ file: File; content: string }>) => void; question: unknown }>;
+        onUploadFiles: IEvent<{ name: string; files: File[]; callback: (status: string, value?: Array<{ file: File; content: string }> | string) => void; question: unknown }>;
         onDownloadFile: IEvent<{ content: unknown; callback: (status: string, value?: string) => void }>;
         onClearFiles: IEvent<{ value: unknown; callback: (status: string) => void }>;
     }
@@ -79,6 +79,7 @@ declare module 'survey-core' {
         currentPageNo: number;
         elementIdPrefix: string;
         questionsOnPageMode: string;
+        readOnly: boolean;
         validate(fireCallback?: boolean, focusOnFirstError?: boolean): boolean;
         completedHtml: string;
         showCompletedPage: boolean;
@@ -99,11 +100,13 @@ declare module 'survey-core' {
         onCurrentPageChanged: IEvent<{ oldCurrentPage: { name: string }; newCurrentPage: { name: string }; isNextPage: boolean }>;
         onValueChanged: IEvent<{ name: string; value: unknown }>;
         onAfterRenderQuestion: IEvent<{ question: unknown; htmlElement: HTMLElement }>;
-        onUploadFiles: IEvent<{ name: string; files: File[]; callback: (status: string, value?: Array<{ file: File; content: string }>) => void; question: unknown }>;
+        onUploadFiles: IEvent<{ name: string; files: File[]; callback: (status: string, value?: Array<{ file: File; content: string }> | string) => void; question: unknown }>;
         onDownloadFile: IEvent<{ content: unknown; callback: (status: string, value?: string) => void }>;
         onClearFiles: IEvent<{ value: unknown; callback: (status: string) => void }>;
     }
     export function setLicenseKey(key: string): void;
+    /** Global SurveyJS settings; the plugin sets `commentSuffix` (see `runtime/storageSettings.ts`). */
+    export const settings: { commentSuffix: string; [key: string]: unknown };
     export const ComponentCollection: {
         Instance: {
             add: (descriptor: {
@@ -144,19 +147,10 @@ declare module 'survey-creator-react' {
 }
 
 // Optional commercial / heavy modules. Declared as `any` so the
-// runtime + dashboard pages can dynamically import them with full
+// runtime and the Answers tab can dynamically import them with full
 // TypeScript narrowing on the consumer side, but `tsc --noEmit` in
 // the plugin repo does not require the matching `@types/` to be
 // installed when the operator hasn't opted into the feature.
-declare module 'tabulator-tables' {
-    export const Tabulator: new (element: HTMLElement, options: Record<string, unknown>) => {
-        destroy: () => void;
-        replaceData: (data: Array<Record<string, unknown>>) => Promise<unknown>;
-        download: (format: string, filename: string, options?: Record<string, unknown>) => void;
-        setColumns: (columns: Array<Record<string, unknown>>) => void;
-    };
-}
-
 declare module 'survey-analytics' {
     export const VisualizationPanel: new (
         questions: Array<unknown>,

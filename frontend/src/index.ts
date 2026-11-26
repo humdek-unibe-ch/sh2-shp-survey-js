@@ -34,10 +34,10 @@ SPDX-License-Identifier: MPL-2.0
 import 'survey-core/survey-core.css';
 import 'survey-creator-core/survey-creator-core.css';
 import 'survey-analytics/survey.analytics.min.css';
-import 'survey-analytics/survey.analytics.tabulator.min.css';
-import 'tabulator-tables/dist/css/tabulator_site_dark.min.css';
+import 'leaflet/dist/leaflet.css';
 import './theme/mantine-adapter.css';
 import './custom-questions/custom-questions.css';
+import './admin/ui/admin-ui.css';
 
 import { definePlugin } from '@selfhelp/shared/plugin-sdk';
 import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
@@ -116,7 +116,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
             {
                 slug: 'surveys',
                 title: 'SurveyJS',
-                permission: 'surveyjs.survey.update',
+                permission: 'surveyjs.survey.read',
                 component: SurveyAdminPage as never,
             },
         ],
@@ -126,7 +126,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 label: 'SurveyJS',
                 icon: 'tabler-clipboard-list',
                 href: '/admin/plugins-host/sh2-shp-survey-js/surveys',
-                permission: 'surveyjs.survey.update',
+                permission: 'surveyjs.survey.read',
                 position: { section: 'admin', order: 300 },
             },
         ],
@@ -154,7 +154,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
             },
             {
                 key: 'surveys/{surveyId}/responses',
-                requiredPermission: 'surveyjs.survey.update',
+                requiredPermission: 'surveyjs.survey.read',
             },
         ],
         healthChecks: [

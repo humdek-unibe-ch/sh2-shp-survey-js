@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-06-29.
+Last verified: 2026-11-19.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -40,6 +40,7 @@ All default to the `admin` role:
 
 | Key | Allows |
 | --- | --- |
+| `surveyjs.survey.read` | Open the SurveyJS admin screens (page and menu entry), like `admin.page.read` for pages. |
 | `surveyjs.survey.create` | Create surveys. The creator's roles that hold it get all four rights on the new survey. |
 | `surveyjs.survey.update` | Edit the surveys the role has the update grant on. |
 | `surveyjs.survey.publish` | Publish or restore a version of a survey the role may update. |
@@ -61,7 +62,7 @@ on the survey, checked on section save and import (core H7).
 
 ## Data access
 
-- Owned tables: `surveys`, `survey_versions`, `survey_files` (Doctrine entities `Survey`, `SurveyVersion`, `SurveyFile`). Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
+- Owned tables: `surveys`, `survey_versions` (Doctrine entities `Survey`, `SurveyVersion`); older names stay listed so the purger drops them on hosts that still have them. Uploads are core form files. Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
 - Owned data-table prefix: `sh2_surveyjs_`.
 - Reads host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`, `lookups`, `languages`.
 - Writes host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`.
@@ -72,7 +73,7 @@ Submissions land in the host `data_tables` / `data_rows` / `data_cols` / `data_c
 
 | Topic | Required permission |
 | --- | --- |
-| `surveys/{surveyId}/responses` | `surveyjs.survey.update` |
+| `surveys/{surveyId}/responses` | `surveyjs.survey.read` |
 | `surveys/{surveyId}/editing` | `surveyjs.survey.update` |
 
 ## Feature flags
@@ -95,7 +96,7 @@ Entry `surveyjs_survey` in the core lookup `resourceTypes` (data access, H6).
 ## Styles and admin pages
 
 - Styles: `surveyjs` (embeds a published survey) and `gpx-map` (draws a route from `sample_points`); declared in the manifest with their fields (`styleGroups`, `fieldTypes`, `fields`, `styles[].fields`), which the host installer writes (rule 7.8). Both are `frontendStyles` and cannot have children; grouped under the plugin's `Plugin: SurveyJS` style group.
-- Admin page: slug `surveys`, label `SurveyJS`, permission `surveyjs.survey.update`, icon `tabler-clipboard-list`.
+- Admin page: slug `surveys`, label `SurveyJS`, permission `surveyjs.survey.read`, icon `tabler-clipboard-list`. The host opens the page only for users holding it.
 
 ## API routes
 
@@ -103,17 +104,21 @@ Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...`
 
 | Group | Base path | Permission |
 | --- | --- | --- |
-| List, read, versions, presence | `/admin/.../surveys[/{id}]`, `/versions` (GET) | any `surveyjs.survey.*` + read grant |
+| List, read, versions | `/admin/.../surveys[/{id}]`, `/versions` (GET) | any `surveyjs.survey.*` + read grant |
+| Presence | `/admin/.../surveys/{id}/presence` (POST) | `create`, `update`, `publish` or `delete` |
 | Create | `/admin/.../surveys` (POST) | `surveyjs.survey.create` |
 | Edit, draft | `/admin/.../surveys/{id}` (PUT), `/draft` | `surveyjs.survey.update` + update grant |
 | Publish, restore | `/admin/.../surveys/{id}/versions` (POST), `/restore` | `surveyjs.survey.publish` + update grant |
 | Delete | `/admin/.../surveys/{id}` (DELETE) | `surveyjs.survey.delete` + delete grant |
-| Dashboard, responses, PDF | `/admin/.../surveys/{id}/dashboard`, `/responses` | any `surveyjs.survey.*` + read grant on the data table |
-| Response delete | `/admin/.../responses/{rid}` (DELETE) | any `surveyjs.survey.*` + delete grant on the data table |
-| License key + health | `/admin/.../license-key`, `/health` | any `surveyjs.survey.*` |
+| Answers: counts, chart rows, one response, its PDF | `/admin/.../surveys/{id}/dashboard[/results]`, `/responses/{rid}[/pdf]` (GET) | any `surveyjs.survey.*` + read grant on the data table |
+| License key | `/admin/.../license-key` | any `surveyjs.survey.*` |
 | Public survey (published/submit/progress/edit/files) | `/plugins/.../published/{key}/...` | public; the core section check decides (page, section) |
 
-The health endpoint (`/admin/plugins/sh2-shp-survey-js/health`, service `humdek.surveyjs.health_check`) backs the manifest `health` declaration.
+The plugin has no route that lists, exports or deletes responses (removed in wave 8): that is the core Data screen, under the grant on the survey's data table.
+
+The list reply is `{items, canCreate}`; every survey in it and the single-survey reply carry `rights: {update, publish, delete}` (route permission plus grant) and `dataTableId` (null before the first response or without the read grant on the table), so the admin screen shows only the actions that will succeed. A refused save or publish says why in `data.reason`: `draft_conflict` (409, someone else saved the draft), `answered_question_renamed` (409, a question with answers renamed or removed; the draft is saved), `reserved_question_name` (422; the draft is saved).
+
+No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tagged `selfhelp.plugin.health_check`, and the host's report (`GET /admin/plugins/sh2-shp-survey-js/health`, the plugin's Health tab) runs it in process.
 
 ## Configuration
 

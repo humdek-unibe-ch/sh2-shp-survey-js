@@ -61,6 +61,7 @@
             "readDataTables",
             "writeDataTables",
             "lookupOwnGroup",
+            "lookupExtend",
             "frontendStyles",
             "mobileStyles",
             "adminPages",
@@ -90,6 +91,13 @@
         }
     },
     "permissions": [
+        {
+            "key": "surveyjs.survey.read",
+            "description": "Open the SurveyJS admin screens and see the surveys the role has the view grant on. Their answers also need the grant on the survey's data table.",
+            "defaultRoles": [
+                "admin"
+            ]
+        },
         {
             "key": "surveyjs.survey.create",
             "description": "Create surveys. The creator's roles that hold this permission get all four rights on the new survey.",
@@ -148,7 +156,7 @@
         {
             "key": "surveys/{surveyId}/responses",
             "description": "Realtime stream of new survey responses. New entries arrive without polling.",
-            "requiredPermission": "surveyjs.survey.update"
+            "requiredPermission": "surveyjs.survey.read"
         },
         {
             "key": "surveys/{surveyId}/editing",
@@ -294,6 +302,31 @@
             "translatable": true
         },
         {
+            "name": "label_survey_timeout",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
+            "name": "label_login_required",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
+            "name": "label_loading",
+            "type": "text",
+            "translatable": true
+        },
+        {
+            "name": "label_submitting",
+            "type": "text",
+            "translatable": true
+        },
+        {
+            "name": "btn_new_response_label",
+            "type": "text",
+            "translatable": true
+        },
+        {
             "name": "timeout",
             "type": "number"
         },
@@ -392,12 +425,57 @@
                 {
                     "name": "label_survey_done",
                     "title": "Label - Survey Done",
-                    "help": "Markdown shown when the survey is already completed and `once_per_*` blocks a re-run."
+                    "help": "Shown instead of the survey when the participant already answered and once per user or once per schedule blocks another answer. Empty: nothing is shown."
                 },
                 {
                     "name": "label_survey_not_active",
                     "title": "Label - Survey Not Active",
-                    "help": "Markdown shown when the survey is outside its `start_time` / `end_time` window."
+                    "help": "Shown instead of the survey outside its start and end time. Empty: nothing is shown."
+                },
+                {
+                    "name": "label_survey_timeout",
+                    "title": "Label - Survey Timeout",
+                    "help": "Shown when the time set in Timeout is over. Empty: nothing is shown."
+                },
+                {
+                    "name": "label_login_required",
+                    "title": "Label - Login Required",
+                    "help": "Shown instead of the survey to a visitor who is not signed in, when anonymous answers are not allowed. Empty: nothing is shown."
+                },
+                {
+                    "name": "label_loading",
+                    "title": "Label - Loading",
+                    "help": "Shown next to the spinner while the survey loads. Empty: nothing is shown."
+                },
+                {
+                    "name": "label_submitting",
+                    "title": "Label - Submitting",
+                    "help": "Shown next to the spinner while the answers are sent. Empty: nothing is shown."
+                },
+                {
+                    "name": "alert_success_title",
+                    "title": "Success Title",
+                    "help": "Title of the message shown after the survey is submitted, like a form's. Empty: nothing is shown."
+                },
+                {
+                    "name": "alert_success",
+                    "title": "Success Message",
+                    "help": "Text of the message shown after the survey is submitted, like a form's. Empty: nothing is shown."
+                },
+                {
+                    "name": "alert_error_title",
+                    "title": "Error Title",
+                    "help": "Title shown when the answers could not be sent. Empty: a default title is shown, so the participant always knows."
+                },
+                {
+                    "name": "alert_error",
+                    "title": "Error Message",
+                    "help": "Text shown when the answers could not be sent. Empty: a default text is shown, so the participant always knows."
+                },
+                {
+                    "name": "btn_new_response_label",
+                    "title": "Button - New Response",
+                    "help": "Label of the button that starts a new response after submitting. Never shown when once per user or once per schedule is on. Empty: nothing is shown."
                 },
                 {
                     "name": "timeout",
@@ -446,7 +524,7 @@
         {
             "slug": "surveys",
             "label": "SurveyJS",
-            "permission": "surveyjs.survey.update",
+            "permission": "surveyjs.survey.read",
             "icon": "tabler-clipboard-list"
         }
     ],
@@ -459,6 +537,7 @@
                 "GET"
             ],
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -485,6 +564,7 @@
                 "id": "\\d+"
             },
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -550,6 +630,7 @@
                 "id": "\\d+"
             },
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -581,6 +662,7 @@
                 "versionId": "\\d+"
             },
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -615,6 +697,7 @@
                 "id": "\\d+"
             },
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -632,23 +715,7 @@
                 "id": "\\d+"
             },
             "permissions": [
-                "surveyjs.survey.create",
-                "surveyjs.survey.update",
-                "surveyjs.survey.publish",
-                "surveyjs.survey.delete"
-            ]
-        },
-        {
-            "name": "surveyjs_admin_responses",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/responses",
-            "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::responses",
-            "methods": [
-                "GET"
-            ],
-            "requirements": {
-                "id": "\\d+"
-            },
-            "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -667,6 +734,7 @@
                 "rid": "[A-Za-z0-9_-]+"
             },
             "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -685,24 +753,7 @@
                 "rid": "[A-Za-z0-9_-]+"
             },
             "permissions": [
-                "surveyjs.survey.create",
-                "surveyjs.survey.update",
-                "surveyjs.survey.publish",
-                "surveyjs.survey.delete"
-            ]
-        },
-        {
-            "name": "surveyjs_admin_response_delete",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/responses/{rid}",
-            "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::deleteResponse",
-            "methods": [
-                "DELETE"
-            ],
-            "requirements": {
-                "id": "\\d+",
-                "rid": "[A-Za-z0-9_-]+"
-            },
-            "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -717,20 +768,7 @@
                 "GET"
             ],
             "permissions": [
-                "surveyjs.survey.create",
-                "surveyjs.survey.update",
-                "surveyjs.survey.publish",
-                "surveyjs.survey.delete"
-            ]
-        },
-        {
-            "name": "surveyjs_admin_health",
-            "path": "/admin/plugins/sh2-shp-survey-js/health",
-            "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysHealthController::__invoke",
-            "methods": [
-                "GET"
-            ],
-            "permissions": [
+                "surveyjs.survey.read",
                 "surveyjs.survey.create",
                 "surveyjs.survey.update",
                 "surveyjs.survey.publish",
@@ -815,35 +853,16 @@
             }
         },
         {
-            "name": "surveyjs_public_file_delete",
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/files/{fileId}",
-            "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::deleteFile",
-            "methods": [
-                "DELETE"
-            ],
-            "requirements": {
-                "key": "[a-zA-Z0-9_-]+",
-                "fileId": "\\d+"
-            }
-        },
-        {
             "name": "surveyjs_public_file_download",
-            "path": "/plugins/sh2-shp-survey-js/files/{fileId}",
+            "path": "/plugins/sh2-shp-survey-js/files",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::downloadFile",
             "methods": [
                 "GET"
-            ],
-            "requirements": {
-                "fileId": "\\d+"
-            }
+            ]
         }
     ],
     "scheduledJobs": [],
     "assets": [],
-    "health": {
-        "endpoint": "/admin/plugins/sh2-shp-survey-js/health",
-        "serviceId": "humdek.surveyjs.health_check"
-    },
     "labels": {
         "category": "forms",
         "namespace": "surveyjs"

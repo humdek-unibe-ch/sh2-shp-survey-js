@@ -3,7 +3,7 @@
 - **Audience:** everyone who decides, builds or reviews the SurveyJS 3 upgrade.
 - **Status:** draft for review. All questions are decided. Temporary: archived once the upgrade is done.
 - **Applies to:** `sh2-shp-survey-js` 0.3.4 and its upgrade to SurveyJS 3. Also touches `sh-selfhelp_backend`, `sh-selfhelp_shared` and `sh-selfhelp_frontend`; mobile later.
-- **Last verified:** 2026-11-17, from the code of 0.3.4, one test submission on a local instance, and core `main` at 0.1.44.
+- **Last verified:** 2026-11-19 (wave 8); 2026-11-17 from the code of 0.3.4, one test submission on a local instance, and core `main` at 0.1.44.
 - **Source of truth:** the code for what is wrong today; [concept.md](concept.md) for where the upgrade goes; `concepts.md`, `rules.md`, `plugins.md` and `findings.md` in the `sh2-concepts` repository for the rules.
 
 ## 1. Goal
@@ -14,7 +14,7 @@
 
 Web first, mobile after. Point 3 is the largest part.
 
-## 2. Decisions (2026-11-16, survey access 2026-11-17)
+## 2. Decisions (2026-11-16, survey access 2026-11-17 and 2026-11-18)
 
 | Topic | Decision |
 | --- | --- |
@@ -28,14 +28,17 @@ Web first, mobile after. Point 3 is the largest part.
 | Answers | One home: the data store. `survey_answer_links` dropped |
 | Unfinished surveys | A data row marked `started`, then `updated`, as in SelfHelp 1. `survey_response_drafts` dropped |
 | `survey_runs` | Dropped. Version, guest key and language are reserved columns in the response row; start, changes and finish come from core data history and the row's trigger |
-| Survey access | Surveys get their own resource type `survey` in core data access (H6). Permissions `surveyjs.survey.create`, `.update`, `.publish`, `.delete`; every admin endpoint checks the permission and the grant on that survey |
+| Survey access | Surveys get their own resource type `survey` in core data access (H6). Permissions `surveyjs.survey.read`, `.create`, `.update`, `.publish`, `.delete`; every admin endpoint checks the permission and the grant on that survey |
+| Opening the screens | `surveyjs.survey.read` opens the SurveyJS admin page and menu entry, like `admin.page.read` for pages; the host opens a plugin page only for users holding the permission it declares (decided 2026-11-18, to be added to `rules.md`) |
+| Role permissions win | Creating a survey gives the creator's roles the grant, not the permissions: editing or deleting even one's own survey needs `update` / `delete` (decided 2026-11-18) |
+| View with other rights | On the role screen, ticking create, update or delete on an item also ticks view, and unticking view clears the rest; for every resource type, not only surveys (decided 2026-11-18) |
 | New survey | The creator's roles that hold `surveyjs.survey.create` get all four rights on it, the same rule as pages (F14) and assets (6e). A non-admin cannot leave a survey with no managing role. Sharing a survey means granting it to another role |
 | Publishing | The publish permission plus the update grant on the survey |
 | Answers' access | When the survey's data table is created, the roles that can edit the survey also get a grant on the table (F15). After that the two grants are independent: a role can see the answers without editing the survey, or the other way round |
-| Placing a survey | Needs the update right on the page plus a view grant on the survey, checked on save and on import |
+| Placing a survey | Needs the update right on the page plus a view grant on the survey, checked on save and on import. Editors may only choose surveys they have access to (confirmed 2026-11-18) |
 | Response screens and exports | The plugin keeps the charts dashboard, one response drawn as the survey, and the PDF. It drops its response list and its CSV, Excel and JSON exports; the core data screens do this. Excel export is added to the core, for every data table (H5). Viewing, exporting and deleting answers use core data access, so the permissions `surveyjs.surveys.view-responses`, `export-*` and `delete-responses` are dropped |
 | Core catalogue rows | Follow rule 7.8: the host installer writes the plugin's styles, fields and permissions from the manifest (H3), built first as its own task |
-| Core additions | H1 to H6 (section 5) |
+| Core additions | H1 to H7 (section 5) |
 | Licence | The SurveyJS licence covers the developers, not the instances or their users. No question to SurveyJS needed |
 | Rules | The upgrade and all new SH2 work follow `concepts.md`, `rules.md`, `plugins.md` |
 
@@ -86,6 +89,7 @@ Sections point at their style and field values by id, not by name, so a rename c
 | H4 | A service a plugin calls to check "may this caller see page P, and is section S on it", returning the published section's fields. First check whether something like it exists | Problem 1 | Small to medium | approved |
 | H5 | Excel export in the core data screens, next to CSV and JSON, for every data table | Problem 12 | Small to medium | approved |
 | H6 | Plugins register their own data-access resource types. The `resourceTypes` lookup is closed to plugins today (`LookupPolicyRegistry`: `CLOSED`); it opens for types declared in `plugin.json`, written by the host installer and tagged with the plugin id, never by a plugin migration. `DataAccessSecurityService` and `role_data_access` accept them, the "Permissions for role" screen shows them next to pages, data tables, assets and groups, and purging the plugin removes their grants | Survey access | Small to medium | approved 2026-11-17 |
+| H7 | `SectionFieldBindingEvent`: when a section field is saved, a plugin may refuse the value (dispatched by `SectionTableBindingGuard`) | Placing a survey | Small | built; the rule it serves is decided, the hook itself is a new extension point (plugins.md, rule 7.1) |
 
 ## 6. Why these decisions
 
@@ -113,9 +117,30 @@ The work ships in waves, not as one large change. Each wave:
 | 8 | Admin screens: Creator on SurveyJS 3, dashboard on Chart.js, response list and exports removed; older developer documents rewritten | plugin (web) | 1, 4, 5 |
 | 9 | Mobile | plugin (mobile), mobile app | 7 |
 
-Waves 1 and 5 are built on the branch `feature/surveyjs-3-mantine` (2026-11-16, 2026-11-17), not yet reviewed or released.
+Waves 1 to 8 are built on the branch `feature/surveyjs-3-mantine` (the core parts on `feature/surveyjs-3-upgrade` in backend, frontend and shared), not yet reviewed or released. Wave 9 is built on its own branch, `feature/surveyjs-3-upgrade-mobile`, to be reviewed.
 
 Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Dropping `survey_response_drafts` in wave 5 discards surveys that are half filled at that moment; deploy it when no study is running, or tell participants.
+
+### Live checks and fixes (2026-11-18)
+
+- **Checked live** (Chrome, impersonating a role): survey permissions and grants (delete, publish, restore, creator gets the grant), answers behind the data table grant, placing a survey, once per user, once per window, not active, one row per response, upload folder, edit mode, `update_based_on`, redirect at end, `close_modal_on_save` in a page popup, Save PDF, an action on `finished` (job queued, then removed), deleting a user removes answers and files, `gpx-map`, a page published before the rename, and the same page published again.
+- **Fixed:** a plugin admin page opened by link without its permission (core); `surveyjs.survey.read`; default texts for empty state labels; a false "License not configured"; the role screen ticks view with other rights (core); `update_based_on` naming a column the core reserves (`record`, `user`, …) failed silently and is now ignored; Leaflet's stylesheet was never loaded, so every `gpx-map` broke the page layout (also on `main`); deleting a survey kept its data table and left its files on disk without their rows, and now deletes both (with the delete grant on the table).
+- **Texts (2026-11-19):** every text the participant sees is a translatable section field; empty shows nothing, only the error texts have a default.
+- **Open:** the mobile bridge on the wave 9 branch still sends a numeric file id and the old download route; it needs the `key` and the signed link when wave 9 resumes. It also still shows its own fixed texts instead of the section's.
+- **Uploads as core files (2026-11-19, checked live):** signed in and as a guest, upload, a refused type, submit with a key of another response (dropped), answers with links, a tampered link (403), the Data screen file columns and the core delivery and zip, and deleting the survey (table and files of both gone).
+- **Core role problems found while testing** are in `sh2-concepts/findings.md` (F208 to F218). The SurveyJS roles popup that lists only the caller's surveys (F215) is reverted until F210 is fixed.
+
+### Wave 8 as built (2026-11-19)
+
+- **Screens.** The survey list is its own screen (search, state filter, the host's table look, row actions view, edit, duplicate, archive, delete); a survey opens on its tabs Design, Answers, Versions, Settings. The place is kept in the query string with real history entries, so back and forward work; links from before (`view=designer|dashboard|responses`) still land.
+- **Rights in the screen** (the open point "read-only users still see New Survey"). A plugin cannot read the user's permissions, so the list reply is `{items, canCreate}` and every survey carries `rights: {update, publish, delete}` and `dataTableId`. `SurveyAccessService::rightsFor()` combines the route permissions (`UserPermissionService`, the request's user entity has no loaded roles) with the grant masks in one query and without an audit row per check. The screen only hides; every call is still checked.
+- **Creator.** Built once per survey; saving and publishing no longer rebuild it (undo and scroll kept). Read-only without the update right; a 409 on save or publish offers "load the saved version" or "overwrite"; leaving with unsaved changes asks first. The Design tab stays mounted while other tabs are open. Already on SurveyJS 3.2.5 since wave 1.
+- **Answers.** The plugin's response list, its delete route and the dashboard's Tabulator table are removed (routes `surveyjs_admin_responses`, `surveyjs_admin_response_delete`, event `response_deleted`, the summary's `recent`); the core Data screen does this and is linked. The Answers tab keeps counts, the charts (`survey-analytics` 3 draws with Chart.js by default, so no change was needed) and one response drawn as the survey, opened by record or response ID, with its PDF. Tabulator left the bundle (`plugin.esm.js` 132 to 113 kB, `plugin.css` 1037 to 993 kB).
+- **Look.** A plugin may not import host components, so `admin/ui/` copies the host's `PageHeader`, `ModalWrapper`, `EmptyState` and admin table styles. Proposed for `findings.md`: an admin UI kit in the plugin SDK, so plugin screens follow the host's look without copies.
+- **Docs.** `architecture.md`, `qa-scenarios.md`, the user guide and the manifest reference rewritten for the screens; the user guide's sections on key slugs, themes and a `surveyjsAnswers` style that does not exist are gone.
+- **Found in the live test (2026-11-19, fixed).** The admin list query left archived surveys out, so archiving made a survey vanish; it now returns them and the section picker hides them (except the one a section uses). A hidden tab's effects re-run when it shows again (Mantine 9 keeps hidden panels like React `Activity`), which rebuilt an empty Creator after switching tabs; the Creator is now built once per survey and edit right. Restore never made a new version (it points the current version back); the Versions tab marked the newest as current and the docs said otherwise; both corrected.
+- **Full test (2026-11-23).** Every screen tested again in Chrome, including errors, deep links, dark mode, empty states, the publish guard and the archive cycle. Found and fixed: a refused publish of a renamed answered question showed the draft-conflict choices, and the draft the publish call had saved left the editor with a stale draft hash (the next save then clashed with itself); refusals now carry `data.reason` and the editor reloads the survey after a non-conflict refusal. Smaller fixes: old links rewritten in the address bar, readable not-found and not-shared messages, "Enter a name." on blank names, no response lookup without responses, "Show active" after unarchiving, the archive note clears on the next action. Seen only in the automated browser: modals take 1 to 2 seconds to open and close, also the host's own `ModalWrapper`, so clicks right after are lost; most likely Chrome slowing timers in an unfocused window, to be checked by hand.
+- **Not done here.** Duplicate is still composed in the browser (create with the definition), now as a draft. Mercure delivery to the Answers tab was not checked live.
 
 ### Wave 9 as built (2026-11-18)
 
@@ -140,13 +165,13 @@ Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Drop
 - **Permissions and grants.** `SurveyAccessService` checks the grant on a survey (resource type `surveyjs_survey`, declared in the manifest's `lookups`, H6) after the route permission; the list is filtered by read grants; creating grants the creator's roles that hold `create` (admin excluded); deleting revokes the survey's grants. `SurveyJsDataAccessResourcesSubscriber` lists the surveys on the role screen.
 - **Answers.** Dashboard, responses, PDF, response delete and staff file access check the grant on the survey's data table. When `SurveyResponseStore` creates the table, the roles with the update grant on the survey get full rights on it (F15).
 - **Placing.** Needed a core hook: H7, `SectionFieldBindingEvent`, dispatched by `SectionTableBindingGuard` on section save and import. `SurveyJsSectionBindingSubscriber` refuses a survey the editor may not see. H7 is not in section 5 above; added during the build.
-- **Known limits.** A plugin route may only use the plugin's own permissions, so a role that may read a survey's data table but holds none of the four survey permissions uses the core data screens, not the plugin dashboard. The creator grant and the data-table grant were not run live with a non-admin account; unit tests cover the checks, the core tests cover H7.
+- **Known limits.** A plugin route may only use the plugin's own permissions, so a role that may read a survey's data table but holds no survey permission uses the core data screens, not the plugin dashboard. The grants were run live with a non-admin account on 2026-11-18 (see "Live checks and fixes").
 
 ### Wave 6a as built (2026-11-17)
 
 - **Calls name page and section.** The host passes `page` (`id`, `languageId`, `preview`, `routeParams`) to plugin styles through `PluginStyleHost` (frontend, shared SDK `IPluginStylePage`); the runtime sends them as query parameters on every public call. `SurveySectionResolver` runs the core check (H4) and reads the settings; the timezone is the participant's, else the CMS default. Variables come from H1; `dynamic_replacement`, the client config header and the `choices` endpoint are gone.
 - **Still on the client:** the `timeout` countdown. Its value now comes from the section, but the server cannot check it yet: a row's timestamp is its last change, and the start of a response is only in core data history. Open point.
-- **Not yet:** survey files are still served by signed URL, not through page and section (F165).
+- **Files (2026-11-19):** uploads are core form files of the response's row (F219). Staff open them in the core Data screen; participants and guests through a short signed link the plugin hands out with their answer (not yet through page and section, F165).
 
 ### Wave 5 as built (2026-11-17)
 
@@ -154,5 +179,5 @@ Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Drop
 - **Version check (rule 2.13).** The plugin writes as a trusted system writer (`RecordWriteContext` with no expected version), like other plugin writes: the participant never edits a row by number, only through the plugin, which finds the row itself. Every save still keeps a revision; progress is saved on page change and on the optional autosave interval, so the number of revisions follows those settings.
 - **Guest key.** The visitor cookie never reached a browser: the BFF drops cookies the backend sets. The web runtime now keeps a random 128-bit guest key in `localStorage` and sends it as `X-SurveyJs-Guest-Key`; the backend still accepts the signed cookie from clients that call it directly. A row keeps the guest key only when a guest wrote it. Open point for review: this is a plugin-side choice, a core way for plugins to keep a guest identity (for example a BFF-managed cookie) would replace it.
 - **Exports.** The plugin's CSV, Excel and JSON export routes and buttons are removed in this wave already (they read the dropped tables); the response list, detail, PDF and delete stay and read the store until wave 8. The `export-*` and response permissions stay until wave 6.
-- **Lost on upgrade.** Unfinished drafts, and the revision and visitor id of earlier responses (a plugin migration may not write core tables). Earlier guest responses (stored with user 1) no longer count for guest limits. Uploads under the old default folder must be moved to `var/form-files/surveyjs` or `SURVEYJS_UPLOAD_DIR` set.
+- **Lost on upgrade.** Unfinished drafts, and the revision and visitor id of earlier responses (a plugin migration may not write core tables). Earlier guest responses (stored with user 1) no longer count for guest limits. Files uploaded before are not carried over: uploads are now core form files of the response (2026-11-19).
 - **Not tested here.** Mercure delivery of `response_submitted` (no hub in the local check). The route rows of the removed export routes stay in a dev database until the next plugin update re-syncs routes.

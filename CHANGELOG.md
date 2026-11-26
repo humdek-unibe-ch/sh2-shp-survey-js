@@ -7,11 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7 and 9 (wave 8, the admin screens, is still open).
+SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
+
+- **Usage tab.** A survey's new Usage tab (`?view=usage`) lists the pages it is
+  placed on: page, section, published or not, and a link to the section in the
+  page editor. Pages the caller may not open are counted, never named. The
+  delete dialog lists the same pages. The data comes with `GET /surveys/{id}`
+  (`usage`), from the host's `SectionPlacementService` (backend `Unreleased`),
+  a stand-in until the host's own service for this lands.
 
 **Needs** a core with the section access check and section variables (H4, H1),
-plugin resource types and the section field check (H6, H7), and a frontend
-that passes `page` to plugin styles (`PluginStyleHost`); set the
+plugin resource types and the section field check (H6, H7), core form files
+for a record without a form (`FormFileUploadService::storeRecordFile`, value
+type `file` for data columns), and a frontend that passes `page` to plugin
+styles (`PluginStyleHost`), reads file keys inside answers and lends plugins
+its HTML sanitizer (`IPluginApi.sanitizeHtml`); set the
 `supports.core` / `compatibility.selfhelp` floors at release.
 
 Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer rule).
@@ -26,6 +36,137 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `close_modal_on_save`, and the refusal reason from the envelope. Without
   this the mobile part fails against a backend with wave 6 (400, no page or
   section).
+- **Admin screens redone (wave 8).** The survey list is its own screen with
+  search, a state filter and the host's table look; opening a survey shows its
+  tabs **Design**, **Answers**, **Versions**, **Settings**, and the browser's
+  back and forward buttons work. Buttons follow the caller's rights: the list
+  reply now is `{items, canCreate}` and each survey carries `rights`
+  (`update`, `publish`, `delete`) and `dataTableId`, so a read-only role no
+  longer sees **New survey**, edit, publish, restore or delete. The editor is
+  built once per survey (saving or publishing no longer reloads it and loses
+  undo), is read-only without the update right, offers "load the saved
+  version" or "overwrite" on a draft conflict, and warns before leaving with
+  unsaved changes. Duplicate makes an unpublished draft. Modals and tables
+  copy the host's `ModalWrapper` and admin table.
+- **More room for the editor.** On the Design tab the Creator fills the
+  screen's height instead of its 480px minimum; Save draft, Publish and the
+  draft state sit at the right of the tab row, with a **Full screen** button
+  that gives the editor the whole window. The survey header is one compact
+  line like the host's app screens (**All surveys**, name, state, survey ID
+  with a copy button).
+- **Archived surveys stay visible (wave 8 fix).** The admin list left them
+  out, so an archived survey vanished from every filter. The list now returns
+  them; archiving shows a note with **Undo** and **Show archived**. The
+  section's survey picker hides archived surveys, except one the section
+  already uses (marked "archived").
+- **Restore is described as it works.** It makes the chosen version current
+  again and resets the draft to it; it creates no new version. The Versions tab
+  marks the version participants get as current (it marked the newest) and
+  offers Restore on every other one.
+- **A refused publish is no longer shown as a conflict.** Save and publish
+  refusals carry `data.reason` (`draft_conflict`, `answered_question_renamed`,
+  `reserved_question_name`). Only a real conflict offers "load the saved
+  version" or "overwrite"; a renamed answered question shows the message, and
+  the editor carries on from the draft the server saved, so the next save is
+  not reported as a conflict with itself.
+- Smaller fixes from the full test: old links (`view=dashboard`) are rewritten
+  in the address bar; an unknown or unshared survey says so in words; a blank
+  name says "Enter a name."; the response lookup is hidden while a survey has
+  no responses; unarchiving offers "Show active"; the archive note clears on
+  the next action.
+- Fixes from the code review: Delete shows only with the delete grant on the
+  survey's data table too (once it has answers), as deleting checks; a survey
+  without responses shows 0 answers instead of "no access"; the editor no
+  longer warns about the user's own presence (the presence reply now carries
+  `userId`) and only users who may edit announce themselves; after a restore
+  the editor is rebuilt from the restored draft; a publish whose follow-up
+  reload fails is not reported as failed; the delete dialog stays open and
+  shows the error when deleting fails; the list looks up each data table once.
+- **The list's filter card works like the host's.** Full-width search with a
+  clear button, a **State** select, and **Apply Filters**, **Reset**,
+  **Refresh** (as on Users or Data); the filters take effect on Apply. The
+  State column, which read "Active" on every row, is gone; an archived survey
+  has an **Archived** badge next to its name.
+- **The editor follows saves made elsewhere.** A draft saved in another window
+  or by another editor now reaches an open editor: without unsaved edits it
+  loads the new draft and says so; with unsaved edits it keeps them, warns, and
+  offers **Load the saved version** (saving still asks before overwriting). A
+  new published version updates the header and the change count.
+- **Survey realtime reaches the screens.** No survey event ever arrived: the
+  plugin never granted its topics (the host subscribes only to granted topics),
+  and it sent events under names `usePluginRealtime` does not listen for. A new
+  `SurveyJsRealtimeGrantSubscriber` grants the answers topic for every survey a
+  user sees and the editing topic for every survey they may edit; events are
+  named `plugin/sh2-shp-survey-js/surveys/<id>/<topic>`. This also makes "someone
+  else is editing" and the Answers tab's live counts work.
+- **The editor's frame is clean.** The editor is clipped to its rounded frame
+  (its square corners covered the frame's border), and the line under the
+  side panel button joins the toolbar line instead of showing as a short
+  loose dash.
+- **Saving from the JSON Editor tab.** That tab takes its edits into the survey
+  only when it is left (surveyjs/survey-creator#7212), so Save draft and
+  Publish there sent the survey without them. Like the SelfHelp 1 plugin, they
+  now show a note to check the changes in the Designer tab first; an edit in
+  the JSON tab enables both buttons so the click reaches the note.
+- **The Preview tab has room around the survey.** The theme removes the
+  survey's own padding so it fills its page section; the Creator's preview now
+  adds the spacing a section would give (smaller on a phone or tablet screen).
+  Phones and tablets preview upright instead of SurveyJS's default landscape.
+- **No Answers eye without access to the answers.** A row whose count is a
+  dash has no eye, and its name opens Versions instead of an Answers tab that
+  only says "no access".
+- **SurveyJS shows up in the host's plugin health report.** `SurveyJsHealthCheck`
+  now implements the host's `PluginHealthCheckInterface` and carries the
+  `selfhelp.plugin.health_check` tag, so the plugin's Health tab and the doctor
+  list its subchecks (`database`, `license-key`; an unreadable table is a
+  failed subcheck, not an exception). Before, it had its own format and no tag,
+  and the host never ran it. The plugin's own route
+  `/admin/plugins/sh2-shp-survey-js/health` (`SurveysHealthController`) and the
+  manifest `health` block are removed: the route had the same address as the
+  host's report for this plugin and answered in its place.
+- **The Creator no longer paints over the host's banners.** Its z-indexes
+  (the side panel uses 1000) stay inside the editor frame, so the
+  impersonation banner shows in full.
+- **Fixes from the pre-PR review.**
+  - A guest key no longer opens a response a signed-in user owns: a signed-in
+    write clears the row's guest key, and guest lookups skip user rows. Before,
+    the next anonymous person on the same browser got that user's answers.
+  - Unsent answers the browser keeps (localStorage) carry their owner
+    (`state.viewer` of the published survey: `user:<id>` or `guest`) and go back
+    only to them, so after logging out the next person no longer sees a user's
+    unfinished answers.
+  - Once per user is all time even with a daily window: submit checks it the
+    way the lockout does (`SurveySectionSettings::limitWindow()`).
+  - Answer keys the core data table refuses no longer break every save. The
+    "Other" comment is stored as `<question>_Comment` (the runtime sets
+    SurveyJS's `commentSuffix`; a leftover `-Comment` is mapped). Publish and
+    restore refuse question names the core cannot store (letters, digits, `_`
+    and `.`, starting with a letter) or that the core reserves (`id`,
+    `deleted`, ...); panel names are not checked.
+  - A file question on the first page works without autosave: the runtime saves
+    progress before the first upload.
+  - After a submit the time limit and the autosave stop; **new response**
+    really starts a new answer; an edit link whose response cannot be opened
+    submits as a new answer instead of a refused edit.
+  - Restore runs the publish guards (409 or 422 with a reason, 404 for another
+    survey's version; the refusal shows in the restore dialog). The answered
+    question guard now counts only questions with stored answers, so an older
+    version without a newer, unanswered question can be restored.
+  - The Answers tab of a survey without answers opens for every survey reader
+    (empty charts) instead of being refused.
+- **The response list, its delete and the dashboard's results table are gone
+  (wave 8).** Listing, exporting and deleting answers is the core Data screen,
+  linked from the list and the survey. The Answers tab keeps the counts, the
+  charts (`survey-analytics`, Chart.js) and one response drawn as the survey
+  with its PDF. Routes `surveyjs_admin_responses` and
+  `surveyjs_admin_response_delete` and the `response_deleted` realtime event
+  are removed; the dashboard summary no longer has `recent`. Tabulator and its
+  stylesheets left the bundle.
+- **New permission `surveyjs.survey.read`** opens the SurveyJS admin screens,
+  like `admin.page.read` for pages. The admin page, its menu entry, the
+  read-only routes and the response stream use it; changing a survey still
+  needs `create`, `update`, `publish` or `delete`. Existing survey roles need
+  `read` added, or they no longer open the screens.
 - **Fields and styles come from the manifest (wave 7, rule 7.8).** `plugin.json`
   declares the style group, the `select-survey-js` field type, the plugin's
   fields and each style's field list; the host installer writes them.
@@ -102,11 +243,16 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   cookies the backend sets, so the `_sh_sjs_vid` cookie never reached a browser
   and guest resume and guest limits did not work on web. A row keeps the guest
   key only when a guest wrote it.
-- **Uploads move to the core form files folder.** The default upload directory
-  is now `var/form-files/surveyjs` (a kept volume: backed up, survives
-  updates) instead of `var/plugin-data/sh2-shp-survey-js/uploads` (lost on
-  update). **Upgrade step:** move existing uploads from the old folder to the
-  new one, or set `SURVEYJS_UPLOAD_DIR` to the old folder.
+- **Uploads are core form files.** An upload is stored by the core as a form
+  file of the response's row (`var/form-files/user_<id>/…` or `guest/…`, a kept
+  volume) and the answer names it by its key. The column is a file column, so
+  the Data screen shows, downloads and zips the files, and deleting the table,
+  a column or the user erases them, with no plugin code. The reserved column
+  `uploaded_files` names every upload as soon as it is made. An answer may only
+  name files of its own response. The core accepts audio, video and GPX up to
+  25 MB, with the content checked against the extension. Participants open
+  their files through short signed links (one hour). **Upgrade step:** files
+  uploaded before are not carried over (their rows are dropped).
 - The admin Responses list and detail read the data table and show unfinished
   responses; deleting a response is the core soft delete (history kept).
 - Publishing refuses a question named like a column the system writes
@@ -127,6 +273,38 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   not produce duplicate HTML ids.
 
 ### Fixed
+- **Deleting a survey deletes its answers.** The dialog said so, but the
+  survey's data table stayed, and the uploaded files stayed on disk without
+  their rows. The core now deletes the table, with its history and files. Once
+  the survey has answers, deleting it also needs the delete grant on its data
+  table.
+- **Section texts are sanitized by the host.** A text the editor wrote as
+  HTML went into the page unsanitized; it now goes through the host's
+  `sanitizeHtml` (the core pages' rules). On a host without it the HTML is
+  shown as plain text.
+- **A refused upload says why** (wrong type, too large, too many files)
+  under the question, instead of nothing.
+- **The manifest declares `lookupExtend`.** It adds the resource type
+  `surveyjs_survey` to a core lookup group; without the capability the
+  installer refused the plugin.
+- **`update_based_on` with a reserved column name.** A name the core keeps
+  for itself (`record`, `user`, `scope`, …) was dropped on save, so every
+  visit made a new row. Such a name is now ignored.
+- **`gpx-map` broke the page layout.** Leaflet's stylesheet was never loaded,
+  so the map tiles spilled out of the section; it is now part of the plugin
+  stylesheet.
+- **Every text the participant sees is a section field (translatable).**
+  New: `label_survey_timeout` (the timeout reused the "not active" text),
+  `label_login_required`, `label_loading`, `label_submitting` and
+  `btn_new_response_label`; the success and error messages use the core form
+  fields `alert_success_title`, `alert_success`, `alert_error_title` and
+  `alert_error`. An empty text shows nothing: no message, the spinner alone,
+  no "new response" button (never shown with once per user or per schedule
+  either). Only the error texts fall back to a default. After a submit the
+  success message shows, also with once per user; "survey done" is for
+  coming back.
+- **Licence badge.** The admin page no longer says "License not configured"
+  when the licence could not be read (for example without permission).
 - The browser could switch off a survey's limits: the backend believed the
   limits the client sent and checked no page or section (problem 1, F109).
 - The plugin's backend tests failed when run without the host (the plugin CI):
@@ -136,14 +314,20 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 - The PDF of a response printed answers that look like HTML unsanitized; on
   the HTML fallback (no dompdf) a guest could place markup an admin's browser
   ran. Such answers now go through the HTML sanitizer.
-- Deleting a user now deletes the files they uploaded to surveys (listener on
-  the core `UserDataCleanupEvent`); their answers go with the core data.
+- Deleting a user now deletes the files they uploaded to surveys; as core form
+  files they go with the user's data.
 - The Designer no longer shows "N unpublished changes" on a survey nobody
   edited. SurveyJS 3 renames some properties and drops default values when it
   loads a definition, so the published version is now normalized the same way
   (in design mode) before it is compared with the Creator's JSON.
 
 ### Removed
+- **The plugin's own file storage:** the table `survey_files` (dropped by
+  migration `Version20261117132938`), `SurveyFileStorage`, the user-cleanup
+  listener, the file delete route (clearing a file only changes the answer;
+  the file stays in the response's history) and the settings
+  `SURVEYJS_UPLOAD_DIR` and `SURVEYJS_UPLOAD_MAX_BYTES`. The download route is
+  now `GET /plugins/sh2-shp-survey-js/files?k=…&e=…&s=…`.
 - **Fields `survey-js-theme`, `dynamic_replacement`, `close_modal_at_end`
   (wave 7)** are no longer linked to the style. The installer leaves the field
   rows until the plugin is purged.
