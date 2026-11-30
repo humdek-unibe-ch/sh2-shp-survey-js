@@ -8,14 +8,16 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Controller\Api\V1;
 
+use Humdek\SurveyJsBundle\Service\SurveyJsLicense;
 use App\Exception\ServiceException;
-use App\Service\CMS\FormFileUploadService;
+use App\Plugin\Data\PluginRecordFilesInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Exception\SurveyFileException;
 use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
+use Humdek\SurveyJsBundle\Service\SurveyParticipantVersion;
 use Humdek\SurveyJsBundle\Service\SurveyFileAnswers;
 use Humdek\SurveyJsBundle\Service\SurveyResponseDraftService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
@@ -24,11 +26,9 @@ use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
 use Humdek\SurveyJsBundle\Service\SurveySectionResolver;
 use Humdek\SurveyJsBundle\Service\SurveySectionSettings;
 use Humdek\SurveyJsBundle\Service\VisitorIdResolver;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 
@@ -60,18 +60,17 @@ use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 #[AsController]
 final class SurveysPublicController
 {
-    /** Files that could run as a page are never shown in the browser, only downloaded. */
-    private const DOWNLOAD_ONLY_MIME_TYPES = ['text/html', 'application/xhtml+xml', 'text/xml', 'application/xml', 'application/gpx+xml'];
 
     public function __construct(
-        private readonly ?string $licenseKey,
+        private readonly SurveyJsLicense $license,
         private readonly SurveyRepository $surveys,
         private readonly SurveyJsApi $api,
         private readonly SurveyResponseService $responseService,
         private readonly SurveyResponseDraftService $draftService,
         private readonly SignedFileUrlService $signedUrls,
         private readonly SurveyFileAnswers $fileAnswers,
-        private readonly FormFileUploadService $formFiles,
+        private readonly PluginRecordFilesInterface $files,
+        private readonly SurveyParticipantVersion $participantVersion,
         private readonly SurveySectionResolver $sections,
         private readonly SurveyAccessService $access,
         private readonly VisitorIdResolver $visitor,
@@ -85,7 +84,8 @@ final class SurveysPublicController
         if (!$survey instanceof Survey || $survey->isArchived()) {
             return $this->api->failure('Not found.', 404);
         }
-        $version = $survey->getCurrentVersion();
+        // A signed-in participant keeps the version they started on (C19).
+        $version = $this->participantVersion->for($survey, $this->userId($request));
         if ($version === null) {
             return $this->api->failure('No published version.', 404);
         }
@@ -144,8 +144,9 @@ final class SurveysPublicController
         ];
         // The participant's PDF download needs the licence; only a section that
         // offers it gets it.
-        if ($settings->savePdf && is_string($this->licenseKey) && $this->licenseKey !== '') {
-            $response->headers->set('X-SurveyJs-License-Key', $this->licenseKey);
+        $licenseKey = $settings->savePdf ? $this->license->key() : null;
+        if ($licenseKey !== null) {
+            $response->headers->set('X-SurveyJs-License-Key', $licenseKey);
         }
         $this->api->success($payload['data'], 200, $response);
         $response->setPrivate();
@@ -371,7 +372,7 @@ final class SurveysPublicController
 
         return $this->api->success([
             'key' => $key,
-            'filename' => (string) ($uploaded->getClientOriginalName() ?: FormFileUploadService::nameOfKey($key)),
+            'filename' => (string) ($uploaded->getClientOriginalName() ?: $this->files->nameOf($key)),
             'mimeType' => (string) ($uploaded->getClientMimeType() ?: 'application/octet-stream'),
             'downloadUrl' => $this->signedUrls->url($key),
         ], 201, $response);
@@ -395,23 +396,11 @@ final class SurveysPublicController
         } catch (SurveyFileException $e) {
             return $this->api->failure($e->getMessage(), 403, $e->reason);
         }
-        $path = $this->formFiles->resolveKey($key);
-        if ($path === null) {
+        // The core's delivery rules for form files: markup is only downloaded, everything is sandboxed, nothing cached.
+        $download = $this->files->download(SurveyAccessService::PLUGIN_ID, $key);
+        if ($download === null) {
             return $this->api->failure('File missing on disk.', 410, SurveyFileException::REASON_NOT_FOUND);
         }
-
-        // Same delivery rules as the core's form files: markup is only downloaded,
-        // everything is sandboxed, nothing is cached.
-        $download = new BinaryFileResponse($path);
-        $downloadOnly = in_array($download->getFile()->getMimeType(), self::DOWNLOAD_ONLY_MIME_TYPES, true);
-        $download->setContentDisposition(
-            $downloadOnly ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
-            FormFileUploadService::nameOfKey($key),
-        );
-        $download->setPrivate();
-        $download->headers->addCacheControlDirective('no-store');
-        $download->headers->set('X-Content-Type-Options', 'nosniff');
-        $download->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
 
         return $download;
     }
@@ -509,9 +498,10 @@ final class SurveysPublicController
         return null;
     }
 
+    /** The survey a client names: by the id a section stores, or by its public key (sections saved before 0.4.0). */
     private function resolveSurvey(string $key): ?Survey
     {
-        return $this->surveys->findOneBySurveyId($key);
+        return ctype_digit($key) ? $this->surveys->find((int) $key) : $this->surveys->findOneBySurveyId($key);
     }
 
     /**

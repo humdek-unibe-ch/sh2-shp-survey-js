@@ -8,20 +8,15 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use App\Entity\DataTable;
-use App\Entity\Plugin\Plugin;
+use App\Plugin\Data\PluginDataTableInterface;
+use App\Plugin\Data\PluginRecordFilesInterface;
+use App\Plugin\Users\PluginRecordWriterInterface;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Exception\ServiceException;
-use App\Service\CMS\DataColumnService;
-use App\Service\CMS\DataService;
-use App\Service\CMS\FormFileUploadService;
-use App\Service\CMS\DataRevision\RecordWriteContext;
-use App\Service\Core\LookupService;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
@@ -30,8 +25,9 @@ use Humdek\SurveyJsBundle\Entity\SurveyVersion;
  * The one home of survey responses: one row per response in the core data
  * store, table `sh2_surveyjs_<survey id>` (concept section 4).
  *
- * A response is written through {@see DataService::saveData()} (rule 2.4), so
- * actions, audit, cache, history and user cleanup work with no plugin code.
+ * A response is written through the host's record writer (rule 7.16, C20), so
+ * actions, audit, cache, history ("via plugin") and user cleanup work with no
+ * plugin code; every write names the survey version it was answered on (C19).
  * It is read through {@see DataQueryEngine} (rule 2.7). The row's trigger says
  * where it stands: `started` (first progress save), `updated` (later saves),
  * `finished` (submitted). Besides the answers (keyed by the immutable question
@@ -63,21 +59,29 @@ class SurveyResponseStore
     /** Keys the core data store reads as row values, not cells. */
     public const SYSTEM_COLUMNS = ['record_id', 'id_users', 'trigger_type', 'entry_date', 'user_name', 'user_code', 'triggerType', 'id_action_trigger_types'];
 
-    private const PLUGIN_ID = 'sh2-shp-survey-js';
+    /** Trigger types of a row (the core's `actionTriggerTypes` lookup codes). */
+    public const TRIGGER_STARTED = 'started';
+    public const TRIGGER_UPDATED = 'updated';
+    public const TRIGGER_FINISHED = 'finished';
+
+    private const PLUGIN_ID = SurveyAccessService::PLUGIN_ID;
     private const DATA_TABLE_PREFIX = 'sh2_surveyjs_';
-    private const UNFINISHED_TRIGGERS = [
-        LookupService::ACTION_TRIGGER_TYPES_STARTED,
-        LookupService::ACTION_TRIGGER_TYPES_UPDATED,
-    ];
+    private const UNFINISHED_TRIGGERS = [self::TRIGGER_STARTED, self::TRIGGER_UPDATED];
 
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly DataService $dataService,
         private readonly DataQueryEngine $queries,
+        private readonly PluginRecordWriterInterface $writer,
+        private readonly PluginDataTableInterface $tables,
+        private readonly PluginRecordFilesInterface $files,
+        private readonly SurveyFileAnswers $fileAnswers,
         private readonly SurveyAccessService $access,
-        private readonly FormFileUploadService $files,
-        private readonly DataColumnService $columns,
     ) {
+    }
+
+    /** The survey version an answer is written for (C19), so a participant who started keeps it. */
+    public static function contentRef(Survey $survey, int $revision): string
+    {
+        return sprintf('res:%s:%d@v%d', SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId(), $revision);
     }
 
     /**
@@ -91,7 +95,7 @@ class SurveyResponseStore
         return $userId === null ? $guestKey : null;
     }
 
-    /** The core's key rule for a data column ({@see DataColumnService}): a question name must pass it. */
+    /** The core's key rule for a data column: a question name must pass it. */
     public static function isStorableKey(string $key): bool
     {
         return preg_match('/^[A-Za-z][A-Za-z0-9_.]{0,254}$/', $key) === 1;
@@ -140,11 +144,11 @@ class SurveyResponseStore
         ?array $rowKey = null,
     ): SurveyResponseRecord {
         $tableName = self::tableNameFor($survey);
-        $this->ensureDataTable($tableName, $survey);
-        $table = $this->table($survey);
+        // The roles that may edit the survey get its new answers table (F15).
+        $this->tables->ensure(self::PLUGIN_ID, $tableName, $survey->getName(), SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId());
         // A file answer may only name files uploaded to this response.
-        $owns = fn (string $key): bool => $existing !== null && $table !== null
-            && $this->files->isRecordFileKey($key, (int) $table->getId(), $existing->recordId);
+        $owns = fn (string $key): bool => $existing !== null
+            && $this->files->belongsToRecord(self::PLUGIN_ID, $tableName, $existing->recordId, $key);
         $fileColumns = [];
 
         // The storage key is the immutable question name; the title travels as
@@ -159,12 +163,12 @@ class SurveyResponseStore
                 $key === null
                 || in_array($key, self::RESERVED_COLUMNS, true)
                 || in_array($key, self::SYSTEM_COLUMNS, true)
-                || in_array($key, DataColumnService::RESERVED_KEYS, true)
+                || $this->tables->isReservedColumnKey($key)
             ) {
                 continue;
             }
-            $data[$key] = self::stringify(SurveyFileAnswers::toStored($cell['value'], $owns));
-            if (FormFileUploadService::keysIn($data[$key]) !== []) {
+            $data[$key] = self::stringify($this->fileAnswers->toStored($cell['value'], $owns));
+            if ($this->files->keysIn($data[$key]) !== []) {
                 $fileColumns[] = $key;
             }
             $title = $cell['title'] ?? null;
@@ -184,31 +188,17 @@ class SurveyResponseStore
             self::COL_LANGUAGE => $language ?? '',
             self::COL_PAGE => (string) max(0, $pageNo),
             'trigger_type' => $finished
-                ? LookupService::ACTION_TRIGGER_TYPES_FINISHED
-                : ($existing === null ? LookupService::ACTION_TRIGGER_TYPES_STARTED : LookupService::ACTION_TRIGGER_TYPES_UPDATED),
+                ? self::TRIGGER_FINISHED
+                : ($existing === null ? self::TRIGGER_STARTED : self::TRIGGER_UPDATED),
         ];
-        // A response a guest started and finishes signed in becomes theirs
-        // (core keeps a row's owner on update unless told otherwise).
-        if ($existing !== null && $existing->userId === null && $userId !== null) {
-            $data['id_users'] = $userId;
-        }
-
-        // A trusted plugin write: the owner is the signed-in user, or none for
-        // a guest (core never stores a guest as another user).
-        $recordId = $this->dataService->saveData(
-            $tableName,
-            $data,
-            LookupService::TRANSACTION_BY_BY_USER,
-            $existing !== null ? ['record_id' => $existing->recordId] : null,
-            false,
-            $labels === [] ? null : $labels,
-            new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM),
-        );
-        if ($recordId === false) {
-            throw new \RuntimeException(sprintf('Failed to save the response to survey "%s".', $survey->getSurveyId()));
-        }
-        if ($fileColumns !== [] && $table !== null) {
-            $this->columns->markFileColumns($table, $fileColumns);
+        // A signed-in participant's row is theirs; a response they started as a guest becomes theirs. A guest's row has no
+        // owner. The record writer refuses anything else; the page and section were checked before (rule 7.7).
+        $contentRef = self::contentRef($survey, $version->getRevision());
+        $recordId = $userId !== null
+            ? $this->writer->saveFor(self::PLUGIN_ID, $existing->userId ?? $userId, $userId, $tableName, $data, $contentRef, $existing?->recordId, columnLabels: $labels)
+            : $this->writer->saveWithoutOwner(self::PLUGIN_ID, $tableName, $data, $contentRef, $existing?->recordId, columnLabels: $labels);
+        if ($fileColumns !== []) {
+            $this->tables->markFileColumns(self::PLUGIN_ID, $tableName, $fileColumns);
         }
 
         return $this->findByRecordId($survey, $recordId)
@@ -226,28 +216,23 @@ class SurveyResponseStore
      */
     public function storeUpload(Survey $survey, SurveyResponseRecord $record, UploadedFile $file, string $questionName, ?int $userId): string
     {
-        $table = $this->table($survey) ?? throw new \RuntimeException('The survey has no data table yet.');
+        $tableName = self::tableNameFor($survey);
+        if ($this->tables->findId(self::PLUGIN_ID, $tableName) === null) {
+            throw new \RuntimeException('The survey has no data table yet.');
+        }
         if (count($record->uploadedFiles) >= self::MAX_UPLOADS) {
             throw new ServiceException(sprintf('A response may hold at most %d uploaded files.', self::MAX_UPLOADS), 400);
         }
-        $key = $this->files->storeRecordFile($file, (int) $table->getId(), $record->recordId, $questionName, $userId);
-        $this->columns->markFileColumns($table, [self::COL_UPLOADS]);
+        $key = $this->files->store(self::PLUGIN_ID, $tableName, $record->recordId, $questionName, $file);
+        $this->tables->markFileColumns(self::PLUGIN_ID, $tableName, [self::COL_UPLOADS]);
         if ($record->isFinished()) {
             return $key;
         }
 
-        $saved = $this->dataService->saveData(
-            self::tableNameFor($survey),
-            [self::COL_UPLOADS => json_encode([...$record->uploadedFiles, $key], JSON_UNESCAPED_SLASHES) ?: '[]'],
-            LookupService::TRANSACTION_BY_BY_USER,
-            ['record_id' => $record->recordId],
-            false,
-            null,
-            new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM),
-        );
-        if ($saved === false) {
-            throw new \RuntimeException('The upload could not be named in the response.');
-        }
+        $uploads = [self::COL_UPLOADS => json_encode([...$record->uploadedFiles, $key], JSON_UNESCAPED_SLASHES) ?: '[]'];
+        $userId !== null
+            ? $this->writer->saveFor(self::PLUGIN_ID, $record->userId ?? $userId, $userId, $tableName, $uploads, recordId: $record->recordId)
+            : $this->writer->saveWithoutOwner(self::PLUGIN_ID, $tableName, $uploads, recordId: $record->recordId);
 
         return $key;
     }
@@ -318,7 +303,7 @@ class SurveyResponseStore
         if ($owner === null) {
             return null;
         }
-        $filters = [$owner, new DataFilter('triggerType', DataFilter::OP_EQ, LookupService::ACTION_TRIGGER_TYPES_FINISHED)];
+        $filters = [$owner, new DataFilter('triggerType', DataFilter::OP_EQ, self::TRIGGER_FINISHED)];
         if ($from !== null) {
             $filters[] = new DataFilter('entry_date', DataFilter::OP_GTE, $from->format('Y-m-d H:i:s'));
         }
@@ -336,15 +321,15 @@ class SurveyResponseStore
      */
     public function list(Survey $survey, int $offset, int $limit, bool $finishedOnly = false): array
     {
-        $table = $this->table($survey);
-        if ($table === null) {
+        $tableId = $this->tableId($survey);
+        if ($tableId === null) {
             return ['records' => [], 'total' => 0];
         }
         $filters = $finishedOnly
-            ? [new DataFilter('triggerType', DataFilter::OP_EQ, LookupService::ACTION_TRIGGER_TYPES_FINISHED)]
+            ? [new DataFilter('triggerType', DataFilter::OP_EQ, self::TRIGGER_FINISHED)]
             : [];
         $result = $this->queries->run(new DataQuery(
-            tableId: (int) $table->getId(),
+            tableId: $tableId,
             filter: new DataFilterGroup(DataFilterGroup::MODE_AND, $filters),
             sorts: [new DataSort('record_id', DataSort::DESC)],
             limit: max(1, min($limit, 100)),
@@ -379,11 +364,10 @@ class SurveyResponseStore
     /** Soft-deletes a response (core keeps it and its history; trigger `deleted`). */
     public function delete(Survey $survey, SurveyResponseRecord $record): void
     {
-        $table = $this->table($survey);
-        if ($table === null) {
+        if ($this->tableId($survey) === null) {
             return;
         }
-        $this->dataService->deleteData((int) $table->getId(), $record->recordId, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_SYSTEM));
+        $this->writer->deleteRecord(self::PLUGIN_ID, $this->access->userId() ?? PluginRecordWriterInterface::SYSTEM_ACTOR, self::tableNameFor($survey), $record->recordId);
     }
 
     /**
@@ -394,12 +378,12 @@ class SurveyResponseStore
      */
     private function first(Survey $survey, array $filters, array $extraColumns = []): ?SurveyResponseRecord
     {
-        $table = $this->table($survey);
-        if ($table === null) {
+        $tableId = $this->tableId($survey);
+        if ($tableId === null) {
             return null;
         }
         $result = $this->queries->run(new DataQuery(
-            tableId: (int) $table->getId(),
+            tableId: $tableId,
             filter: new DataFilterGroup(DataFilterGroup::MODE_AND, $filters),
             sorts: [new DataSort('record_id', DataSort::DESC)],
             limit: 1,
@@ -435,53 +419,18 @@ class SurveyResponseStore
 
     public function hasDataTable(Survey $survey): bool
     {
-        return $this->table($survey) !== null;
+        return $this->tableId($survey) !== null;
     }
 
     /** Id of the survey's data table, null before the first response. */
     public function dataTableId(Survey $survey): ?int
     {
-        $id = $this->table($survey)?->getId();
-
-        return $id === null ? null : (int) $id;
+        return $this->tableId($survey);
     }
 
-    private function table(Survey $survey): ?DataTable
+    private function tableId(Survey $survey): ?int
     {
-        return $this->dataService->getDataTableByName(self::tableNameFor($survey));
-    }
-
-    private function ensureDataTable(string $tableName, Survey $survey): void
-    {
-        $plugin = $this->em->getRepository(Plugin::class)->findOneBy(['pluginId' => self::PLUGIN_ID]);
-        $existing = $this->em->getRepository(DataTable::class)->findOneBy(['name' => $tableName]);
-        if ($existing instanceof DataTable) {
-            $changed = false;
-            if ($existing->getDisplayName() === null || $existing->getDisplayName() === '') {
-                $existing->setDisplayName($survey->getName());
-                $changed = true;
-            }
-            if ($plugin instanceof Plugin && $existing->getPlugin() === null) {
-                $existing->setPlugin($plugin);
-                $changed = true;
-            }
-            if ($changed) {
-                $this->em->flush();
-            }
-            return;
-        }
-
-        // Created through Doctrine so the host's DataTableAdminAccessListener
-        // grants the admin role full rights on the new table.
-        $table = new DataTable();
-        $table->setName($tableName);
-        $table->setDisplayName($survey->getName());
-        if ($plugin instanceof Plugin) {
-            $table->setPlugin($plugin);
-        }
-        $this->em->persist($table);
-        $this->em->flush();
-        $this->access->grantDataTableToSurveyEditors($survey, $table);
+        return $this->tables->findId(self::PLUGIN_ID, self::tableNameFor($survey));
     }
 
     private static function stringify(mixed $value): string

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Controller\Api\V1;
 
+use Humdek\SurveyJsBundle\Service\SurveyJsLicense;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Humdek\SurveyJsBundle\Service\SurveyJsApi;
@@ -25,16 +26,15 @@ use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 final class SurveysLicenseController
 {
     public function __construct(
-        private readonly ?string $licenseKey,
+        private readonly SurveyJsLicense $license,
         private readonly SurveyJsApi $api,
     ) {
     }
 
     public function __invoke(): JsonResponse
     {
-        if ($this->licenseKey === null || $this->licenseKey === '') {
-            return $this->api->success(['licenseKey' => null, 'configured' => false]);
-        }
-        return $this->api->success(['licenseKey' => $this->licenseKey, 'configured' => true]);
+        $key = $this->license->key();
+
+        return $this->api->success(['licenseKey' => $key, 'configured' => $key !== null]);
     }
 }

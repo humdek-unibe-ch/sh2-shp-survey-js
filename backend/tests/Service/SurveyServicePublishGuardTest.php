@@ -8,7 +8,8 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Service\CMS\DataTableService;
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
+use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
@@ -294,6 +295,7 @@ final class SurveyServicePublishGuardTest extends TestCase
             $versions,
             $this->createMock(SurveyJsRealtimePublisher::class),
             $this->tablesWithAnswersTo($completedRuns > 0 ? ['mood_score'] : null),
+            $this->createMock(SurveyAccessService::class),
         );
     }
 
@@ -303,10 +305,12 @@ final class SurveyServicePublishGuardTest extends TestCase
      *
      * @param list<string>|null $answered
      */
-    private function tablesWithAnswersTo(?array $answered): DataTableService
+    /** The host's table door (C31): the answer columns of the survey's table, none before the first answer. */
+    private function tablesWithAnswersTo(?array $answered): PluginDataTableInterface
     {
-        $tables = $this->createMock(DataTableService::class);
-        $tables->method('getColumnsNames')->willReturn($answered === null ? false : ['record_id', 'id_users', ...$answered]);
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->method('columnNames')->willReturn($answered ?? []);
+        $tables->method('isReservedColumnKey')->willReturnCallback(static fn (string $key): bool => in_array($key, ['id', 'deleted', 'record_id', 'id_users'], true));
 
         return $tables;
     }

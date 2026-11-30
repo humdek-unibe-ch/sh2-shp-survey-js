@@ -31,7 +31,9 @@ final class SurveyJsRealtimeTest extends TestCase
     {
         $access = $this->createMock(SurveyAccessService::class);
         $access->method('canOpenAdmin')->willReturn(true);
-        $access->method('readableSurveyIdsOrNull')->willReturn([1, 2]);
+        $access->method('readable')->willReturnCallback(
+            static fn (array $surveys): array => array_values(array_filter($surveys, static fn (Survey $survey): bool => in_array($survey->getId(), [1, 2], true))),
+        );
         $access->method('rightsFor')->willReturn([
             1 => ['update' => true, 'publish' => false, 'delete' => false],
             2 => ['update' => false, 'publish' => false, 'delete' => false],
@@ -50,7 +52,7 @@ final class SurveyJsRealtimeTest extends TestCase
     {
         $access = $this->createMock(SurveyAccessService::class);
         $access->method('canOpenAdmin')->willReturn(false);
-        $access->expects(self::never())->method('readableSurveyIdsOrNull');
+        $access->expects(self::never())->method('readable');
 
         self::assertSame([], $this->grant($access, [$this->survey(1)])->getAllowedTopicIris());
     }

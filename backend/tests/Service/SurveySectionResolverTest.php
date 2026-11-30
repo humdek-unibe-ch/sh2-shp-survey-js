@@ -8,16 +8,14 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Entity\Lookup;
+use App\Plugin\Access\PluginCallerInterface;
+use App\Plugin\Data\PluginDataTableInterface;
 use App\Entity\Page;
-use App\Entity\User;
 use App\Exception\ServiceException;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\Effective\PublicSectionAccessService;
 use App\Service\CMS\Effective\PublicSectionScope;
 use App\Service\Core\InterpolationService;
-use App\Service\Core\UserContextAwareService;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Service\SurveySectionResolver;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -44,12 +42,13 @@ final class SurveySectionResolverTest extends TestCase
         }
     }
 
-    private ?User $user = null;
+    /** What the host says the caller's timezone is (their own, else the CMS default). */
+    private string $timezone = 'Europe/Zurich';
 
     public function testTheSettingsComeFromTheSectionNotFromTheRequest(): void
     {
         $this->fields = [
-            'survey_js' => [1 => 'SV_TEST'],
+            'survey_id' => [1 => 'SV_TEST'],
             'once_per_user' => [1 => '1'],
             'start_time' => [1 => '08:00'],
             'end_time' => [1 => '12:00'],
@@ -83,7 +82,7 @@ final class SurveySectionResolverTest extends TestCase
     public function testAnUpdateBasedOnColumnTheCoreReservesIsIgnored(): void
     {
         // The core drops `record` on save; keying rows by it would never find a row again.
-        $this->fields = ['survey_js' => [1 => 'SV_TEST'], 'update_based_on' => [1 => 'record']];
+        $this->fields = ['survey_id' => [1 => 'SV_TEST'], 'update_based_on' => [1 => 'record']];
         $request = Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']);
         self::assertNull($this->resolver()->resolve($request, new Survey('Test', 'SV_TEST'))->updateBasedOn);
 
@@ -93,9 +92,8 @@ final class SurveySectionResolverTest extends TestCase
 
     public function testASignedInParticipantsOwnTimezoneWins(): void
     {
-        $this->fields = ['survey_js' => [1 => 'SV_TEST']];
-        $this->user = new User();
-        $this->user->setTimezone((new Lookup())->setLookupCode('America/New_York'));
+        $this->fields = ['survey_id' => [1 => 'SV_TEST']];
+        $this->timezone = 'America/New_York';
 
         $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
 
@@ -104,7 +102,7 @@ final class SurveySectionResolverTest extends TestCase
 
     public function testACallWithoutPageOrSectionIsRefused(): void
     {
-        $this->fields = ['survey_js' => [1 => 'SV_TEST']];
+        $this->fields = ['survey_id' => [1 => 'SV_TEST']];
 
         foreach ([[], ['page_id' => '7'], ['page_id' => '0', 'section_id' => '5'], ['page_id' => 'x', 'section_id' => '5']] as $query) {
             try {
@@ -125,9 +123,36 @@ final class SurveySectionResolverTest extends TestCase
         self::assertTrue($settings->allowAnonymous, 'the section resolves through the old field name');
     }
 
+    public function testASectionNamesItsSurveyByIdAsTheHostBindsIt(): void
+    {
+        $this->fields = ['survey_id' => [1 => '42']];
+
+        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), $this->surveyWithId(42));
+
+        self::assertTrue($settings->allowAnonymous, 'the section resolves through the survey id');
+    }
+
+    public function testASectionWithAnotherSurveysIdIsRefused(): void
+    {
+        $this->fields = ['survey_id' => [1 => '43']];
+
+        $this->expectException(ServiceException::class);
+        $this->expectExceptionMessage('another survey');
+        $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), $this->surveyWithId(42));
+    }
+
+    public function testAPagePublishedBeforeTheIdStillShowsItsSurvey(): void
+    {
+        $this->fields = ['survey_js' => [1 => 'SV_TEST']];
+
+        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
+
+        self::assertTrue($settings->allowAnonymous, 'the section resolves through the field name of 0.3');
+    }
+
     public function testASectionShowingAnotherSurveyIsRefused(): void
     {
-        $this->fields = ['survey_js' => [1 => 'SV_OTHER']];
+        $this->fields = ['survey_id' => [1 => 'SV_OTHER']];
 
         $this->expectException(ServiceException::class);
         $this->expectExceptionMessage('another survey');
@@ -136,11 +161,19 @@ final class SurveySectionResolverTest extends TestCase
 
     public function testThePageSectionAndPreviewGoToTheCoreAccessCheck(): void
     {
-        $this->fields = ['survey_js' => [1 => 'SV_TEST']];
+        $this->fields = ['survey_id' => [1 => 'SV_TEST']];
         $access = $this->createMock(PublicSectionAccessService::class);
         $access->expects(self::once())->method('forSection')->with(7, 5, 'surveyjs', true)->willReturn($this->scope());
 
         $this->resolver($access)->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5', 'preview' => '1']), new Survey('Test', 'SV_TEST'));
+    }
+
+    private function surveyWithId(int $id): Survey
+    {
+        $survey = new Survey('Test', 'SV_TEST');
+        (new \ReflectionProperty(Survey::class, 'id'))->setValue($survey, $id);
+
+        return $survey;
     }
 
     private function resolver(?PublicSectionAccessService $access = null): SurveySectionResolver
@@ -149,12 +182,13 @@ final class SurveySectionResolverTest extends TestCase
             $access = $this->createMock(PublicSectionAccessService::class);
             $access->method('forSection')->willReturn($this->scope());
         }
-        $userContext = $this->createMock(UserContextAwareService::class);
-        $userContext->method('getCurrentUser')->willReturnCallback(fn (): ?User => $this->user);
-        $preferences = $this->createMock(CmsPreferenceService::class);
-        $preferences->method('getDefaultTimezone')->willReturn((new Lookup())->setLookupCode('Europe/Zurich'));
+        // The host answers the caller's timezone (C33) and which keys the data store keeps (C31).
+        $caller = $this->createMock(PluginCallerInterface::class);
+        $caller->method('timezone')->willReturnCallback(fn (): \DateTimeZone => new \DateTimeZone($this->timezone));
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->method('isReservedColumnKey')->willReturnCallback(static fn (string $key): bool => in_array($key, ['record', 'id_users', 'record_id'], true));
 
-        return new SurveySectionResolver($access, $this->createMock(InterpolationService::class), $userContext, $preferences);
+        return new SurveySectionResolver($access, $this->createMock(InterpolationService::class), $caller, $tables);
     }
 
     private function scope(): PublicSectionScope

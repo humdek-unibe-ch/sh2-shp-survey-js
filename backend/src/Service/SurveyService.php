@@ -8,8 +8,7 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use App\Service\CMS\DataColumnService;
-use App\Service\CMS\DataTableService;
+use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
@@ -36,7 +35,8 @@ final class SurveyService
         private readonly SurveyRepository $surveys,
         private readonly SurveyVersionRepository $versions,
         private readonly SurveyJsRealtimePublisher $realtime,
-        private readonly DataTableService $dataTables,
+        private readonly PluginDataTableInterface $tables,
+        private readonly SurveyAccessService $access,
     ) {
     }
 
@@ -53,6 +53,8 @@ final class SurveyService
             $survey->setDraftDefinition($definition, $userId);
             $this->em->persist($survey);
             $this->em->flush();
+            // In the same transaction: a survey nobody may manage is never left behind.
+            $this->access->grantCreator($survey);
             return $survey;
         });
     }
@@ -139,7 +141,7 @@ final class SurveyService
     public function delete(Survey $survey): void
     {
         $this->em->wrapInTransaction(function () use ($survey): void {
-            $this->dataTables->deleteDataTable(SurveyResponseStore::tableNameFor($survey));
+            $this->tables->delete(SurveyAccessService::PLUGIN_ID, SurveyResponseStore::tableNameFor($survey));
             $this->em->remove($survey);
             $this->em->flush();
         });
@@ -164,8 +166,8 @@ final class SurveyService
         // A question has stored answers when the survey's data table has its
         // column (SurveyJS sends only answered questions, and every answer key
         // is a column). A question nobody answered may still go.
-        $columns = $this->dataTables->getColumnsNames(SurveyResponseStore::tableNameFor($survey));
-        if ($columns === false) {
+        $columns = $this->tables->columnNames(SurveyAccessService::PLUGIN_ID, SurveyResponseStore::tableNameFor($survey));
+        if ($columns === []) {
             return;
         }
 
@@ -201,12 +203,12 @@ final class SurveyService
      */
     private function assertStorableQuestionNames(array $definition): void
     {
-        $reserved = [...SurveyResponseStore::RESERVED_COLUMNS, ...SurveyResponseStore::SYSTEM_COLUMNS, ...DataColumnService::RESERVED_KEYS];
+        $reserved = [...SurveyResponseStore::RESERVED_COLUMNS, ...SurveyResponseStore::SYSTEM_COLUMNS];
         $taken = [];
         $invalid = [];
         foreach (array_keys($this->collectQuestionNames($definition, false)) as $name) {
             $name = (string) $name;
-            if (in_array($name, $reserved, true)) {
+            if (in_array($name, $reserved, true) || $this->tables->isReservedColumnKey($name)) {
                 $taken[] = $name;
             } elseif (!SurveyResponseStore::isStorableKey($name)) {
                 $invalid[] = $name;

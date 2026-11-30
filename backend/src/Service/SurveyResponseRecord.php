@@ -8,9 +8,7 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use App\Service\CMS\FormFileUploadService;
 
-use App\Service\Core\LookupService;
 
 /**
  * One survey response as {@see SurveyResponseStore} reads it from the data
@@ -72,13 +70,25 @@ final class SurveyResponseRecord
             language: $text(SurveyResponseStore::COL_LANGUAGE) !== '' ? $text(SurveyResponseStore::COL_LANGUAGE) : null,
             pageNo: (int) $text(SurveyResponseStore::COL_PAGE),
             answers: $answers,
-            uploadedFiles: FormFileUploadService::keysIn(is_string($row[SurveyResponseStore::COL_UPLOADS] ?? null) ? $row[SurveyResponseStore::COL_UPLOADS] : null),
+            uploadedFiles: self::uploads($row[SurveyResponseStore::COL_UPLOADS] ?? null),
         );
     }
 
     public function isFinished(): bool
     {
-        return $this->trigger === LookupService::ACTION_TRIGGER_TYPES_FINISHED;
+        return $this->trigger === SurveyResponseStore::TRIGGER_FINISHED;
+    }
+
+    /**
+     * The file keys of the uploads column: the plugin writes it as a JSON list.
+     *
+     * @return list<string>
+     */
+    private static function uploads(mixed $value): array
+    {
+        $keys = is_string($value) && $value !== '' ? json_decode($value, true) : null;
+
+        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : [];
     }
 
     /**

@@ -8,147 +8,122 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Entity\DataTable;
-use App\Entity\User;
+use App\Plugin\Access\PluginCallerInterface;
+use App\Plugin\Data\PluginDataTableInterface;
 use App\Plugin\Event\DataAccessResourcesEvent;
-use App\Plugin\Event\SectionFieldBindingEvent;
-use App\Service\CMS\Admin\AdminDataAccessService;
-use App\Service\CMS\UserPermissionService;
-use App\Service\Core\LookupService;
-use App\Service\Core\UserContextAwareService;
-use App\Service\Security\DataAccessSecurityService;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\EntityRepository;
+use App\Plugin\Resource\PluginResourceServiceInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsDataAccessResourcesSubscriber;
-use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsSectionBindingSubscriber;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A survey is a resource of core data access (`surveyjs_survey`, H6): the
- * grant on the survey decides who edits it, the grant on its data table who
- * sees its answers, and placing it on a page needs a view grant (H7).
+ * Who may do what with a survey: the plugin asks the host (C3, C31, C33) and
+ * keeps no grant logic of its own. The route permission says what a role may
+ * do at all, the grant on which surveys; the answers follow the grant on the
+ * survey's data table.
  */
 #[AllowMockObjectsWithoutExpectations]
 final class SurveyAccessTest extends TestCase
 {
-    private DataAccessSecurityService&MockObject $security;
-
-    /** @var array<string, bool> "resourceType:resourceId:permission" => granted */
+    /** @var array<int, array{can_view: bool, can_update: bool, can_delete: bool}> the host's grants of user 7, by survey id */
     private array $grants = [];
+    /** @var array{can_view: bool, can_update: bool, can_delete: bool} the host's rights of user 7 on the answers table */
+    private array $tableRights = ['can_view' => false, 'can_update' => false, 'can_delete' => false];
+    /** @var list<array{string, list<mixed>}> what the plugin told the host */
+    private array $told = [];
 
-    private bool $admin = false;
-
-    private ?DataTable $table = null;
-
-    protected function setUp(): void
+    public function testASurveyGrantIsAskedOfTheHostUnderThePluginType(): void
     {
-        if (!class_exists(SectionFieldBindingEvent::class)) {
-            self::markTestSkipped('Needs a host with SectionFieldBindingEvent (H7).');
-        }
-        $this->security = $this->createMock(DataAccessSecurityService::class);
-        $this->security->method('userHasAdminRole')->willReturnCallback(fn (): bool => $this->admin);
-        $this->security->method('hasPermission')->willReturnCallback(
-            fn (int $userId, string $type, int $id, int $permission): bool => $this->admin || ($this->grants["$type:$id:$permission"] ?? false),
-        );
-    }
+        $this->grants[4] = ['can_view' => true, 'can_update' => true, 'can_delete' => false];
 
-    public function testASurveyGrantIsCheckedUnderThePluginResourceType(): void
-    {
-        $this->grants['surveyjs_survey:4:' . SurveyAccessService::UPDATE] = true;
-
-        self::assertTrue($this->access()->userCan(7, $this->survey(4), SurveyAccessService::UPDATE));
-        self::assertFalse($this->access()->userCan(7, $this->survey(5), SurveyAccessService::UPDATE), 'a grant is per survey');
-        self::assertFalse($this->access()->userCan(7, new Survey('New', 'SV_NEW'), SurveyAccessService::READ), 'a survey not yet saved has no grants');
+        self::assertTrue($this->access()->can($this->survey(4), SurveyAccessService::UPDATE));
+        self::assertFalse($this->access()->can($this->survey(4), SurveyAccessService::DELETE));
+        self::assertFalse($this->access()->can($this->survey(5), SurveyAccessService::UPDATE), 'a grant is per survey');
+        self::assertFalse($this->access()->can(new Survey('New', 'SV_NEW'), SurveyAccessService::READ), 'a survey not yet saved has no grants');
     }
 
     public function testTheAnswersNeedTheGrantOnTheSurveysDataTable(): void
     {
-        $this->table = $this->dataTable(31);
-        $this->grants['data_table:31:' . SurveyAccessService::READ] = true;
-        $access = $this->access(signedIn: true);
+        $this->grants[4] = ['can_view' => true, 'can_update' => true, 'can_delete' => true];
+        self::assertFalse($this->access()->canOnResponses($this->survey(4), SurveyAccessService::READ), 'the survey grant does not open the answers');
 
-        self::assertTrue($access->canOnResponses($this->survey(4), SurveyAccessService::READ));
-        self::assertFalse($access->canOnResponses($this->survey(4), SurveyAccessService::DELETE), 'reading the answers is not deleting them');
-    }
-
-    public function testBeforeTheFirstResponseOnlyTheAdminSeesTheAnswers(): void
-    {
-        self::assertFalse($this->access(signedIn: true)->canOnResponses($this->survey(4), SurveyAccessService::READ));
-
-        $this->admin = true;
-        self::assertTrue($this->access(signedIn: true)->canOnResponses($this->survey(4), SurveyAccessService::READ));
+        $this->tableRights = ['can_view' => true, 'can_update' => false, 'can_delete' => false];
+        self::assertTrue($this->access()->canOnResponses($this->survey(4), SurveyAccessService::READ));
+        self::assertFalse($this->access()->canOnResponses($this->survey(4), SurveyAccessService::DELETE));
     }
 
     public function testAGuestHasNoRightsOnSurveysOrAnswers(): void
     {
-        $this->admin = true;
-        $access = $this->access(signedIn: false);
+        $this->grants[4] = ['can_view' => true, 'can_update' => true, 'can_delete' => true];
+        $this->tableRights = ['can_view' => true, 'can_update' => true, 'can_delete' => true];
+        $guest = $this->access(signedIn: false);
 
-        self::assertFalse($access->can($this->survey(4), SurveyAccessService::READ));
-        self::assertFalse($access->canOnResponses($this->survey(4), SurveyAccessService::READ));
+        self::assertFalse($guest->can($this->survey(4), SurveyAccessService::READ));
+        self::assertFalse($guest->canOnResponses($this->survey(4), SurveyAccessService::READ));
+        self::assertSame([], $guest->readable([$this->survey(4)]));
+        self::assertFalse($guest->canCreate());
     }
 
-    public function testPlacingASurveyNeedsAViewGrantOnIt(): void
+    public function testTheListShowsOnlyTheSurveysTheCallerMayView(): void
     {
-        $this->grants['surveyjs_survey:4:' . SurveyAccessService::READ] = true;
-        $surveys = $this->createMock(SurveyRepository::class);
-        $surveys->method('findOneBySurveyId')->willReturnCallback(fn (string $key): ?Survey => match ($key) {
-            'SV_SEEN' => $this->survey(4),
-            'SV_HIDDEN' => $this->survey(5),
-            default => null,
-        });
-        $subscriber = new SurveyJsSectionBindingSubscriber($surveys, $this->access());
+        $this->grants[4] = ['can_view' => true, 'can_update' => false, 'can_delete' => false];
+        $this->grants[5] = ['can_view' => false, 'can_update' => false, 'can_delete' => false];
 
-        $hidden = new SectionFieldBindingEvent('survey_js', 'select-survey-js', 'SV_HIDDEN', 7);
-        $subscriber->onBinding($hidden);
-        self::assertNotNull($hidden->getDenial());
+        $readable = $this->access()->readable([$this->survey(4), $this->survey(5), $this->survey(6)]);
 
-        foreach ([['survey_js', 'SV_SEEN'], ['survey_js', 'SV_UNKNOWN'], ['title', 'SV_HIDDEN']] as [$field, $value]) {
-            $event = new SectionFieldBindingEvent($field, null, $value, 7);
-            $subscriber->onBinding($event);
-            self::assertNull($event->getDenial(), "$field=$value");
-        }
+        self::assertSame([4], array_map(static fn (Survey $survey): ?int => $survey->getId(), $readable));
     }
 
     public function testTheAdminScreenOffersAnActionOnlyWithItsPermissionAndTheMatchingGrant(): void
     {
         $surveys = [$this->survey(4), $this->survey(5), $this->survey(6)];
-        $editor = ['surveyjs.survey.read', 'surveyjs.survey.update', 'surveyjs.survey.delete'];
-        $masks = [
-            4 => SurveyAccessService::READ | SurveyAccessService::UPDATE | SurveyAccessService::DELETE,
-            5 => SurveyAccessService::READ,
+        $editor = ['surveyjs.survey.update', 'surveyjs.survey.delete'];
+        $grants = [
+            4 => ['can_view' => true, 'can_update' => true, 'can_delete' => true],
+            5 => ['can_view' => true, 'can_update' => false, 'can_delete' => false],
         ];
 
-        $rights = SurveyAccessService::rightsFromGrants($surveys, $editor, $masks);
-
-        self::assertSame(['update' => true, 'publish' => false, 'delete' => true], $rights[4], 'no publish permission: no publish');
-        self::assertSame(['update' => false, 'publish' => false, 'delete' => false], $rights[5], 'a view grant allows no change');
+        $rights = SurveyAccessService::rightsFromGrants($surveys, $editor, $grants);
+        self::assertSame(['update' => true, 'publish' => false, 'delete' => true], $rights[4], 'no publish permission, no publish');
+        self::assertSame(['update' => false, 'publish' => false, 'delete' => false], $rights[5], 'a view grant only');
         self::assertSame(['update' => false, 'publish' => false, 'delete' => false], $rights[6], 'no grant at all');
 
-        $publisher = SurveyAccessService::rightsFromGrants($surveys, ['surveyjs.survey.publish'], $masks);
-        self::assertTrue($publisher[4]['publish'], 'publishing needs the publish permission and the update grant');
-        self::assertFalse($publisher[4]['update'], 'publishing is not editing');
+        $publisher = SurveyAccessService::rightsFromGrants($surveys, ['surveyjs.survey.publish'], $grants);
+        self::assertSame(['update' => false, 'publish' => true, 'delete' => false], $publisher[4], 'publishing needs the update grant');
     }
 
-    public function testTheAdminRoleMayDoWhatItsPermissionsAllowOnEverySurvey(): void
+    public function testTheRightsCombineThePermissionsTheCallerHoldsWithTheHostsGrants(): void
     {
-        $all = ['surveyjs.survey.update', 'surveyjs.survey.publish', 'surveyjs.survey.delete'];
+        $this->grants[4] = ['can_view' => true, 'can_update' => true, 'can_delete' => true];
 
-        $rights = SurveyAccessService::rightsFromGrants([$this->survey(4)], $all, null);
+        $rights = $this->access(permissions: ['surveyjs.survey.update'])->rightsFor([$this->survey(4)]);
 
-        self::assertSame(['update' => true, 'publish' => true, 'delete' => true], $rights[4]);
+        self::assertSame(['update' => true, 'publish' => false, 'delete' => false], $rights[4]);
     }
 
     public function testOnlyARoleWithTheCreatePermissionMayCreateASurvey(): void
     {
-        self::assertTrue($this->access(permissions: ['surveyjs.survey.read', 'surveyjs.survey.create'])->canCreate());
-        self::assertFalse($this->access(permissions: ['surveyjs.survey.read'])->canCreate(), 'a read-only user gets no New Survey button');
-        self::assertFalse($this->access(signedIn: false)->canCreate());
+        self::assertFalse($this->access(permissions: ['surveyjs.survey.update'])->canCreate());
+        self::assertTrue($this->access(permissions: ['surveyjs.survey.create'])->canCreate());
+        self::assertTrue($this->access(permissions: ['surveyjs.survey.read'])->canOpenAdmin());
+        self::assertFalse($this->access()->canOpenAdmin());
+    }
+
+    public function testCreatingChangingAndDeletingASurveyIsToldToTheHost(): void
+    {
+        $access = $this->access();
+        $access->grantCreator($this->survey(4));
+        $access->changed($this->survey(4), true);
+        $access->deleted(4);
+
+        self::assertSame([
+            ['grantCreator', ['surveyjs.survey.create', 'surveyjs_survey', 4]],
+            ['changed', ['surveyjs_survey', 4, true]],
+            ['deleted', ['surveyjs_survey', 4]],
+        ], $this->told);
     }
 
     public function testTheRoleScreenListsTheSurveysUnderTheirOwnTypeOnly(): void
@@ -167,26 +142,47 @@ final class SurveyAccessTest extends TestCase
     }
 
     /**
-     * @param list<string> $permissions
+     * The access service on the host doors, for user 7 (or a visitor).
+     *
+     * @param list<string> $permissions the survey permissions user 7 holds
      */
     private function access(bool $signedIn = true, array $permissions = []): SurveyAccessService
     {
-        $repository = $this->createMock(EntityRepository::class);
-        $repository->method('findOneBy')->willReturnCallback(fn (): ?DataTable => $this->table);
-        $em = $this->createMock(EntityManagerInterface::class);
-        $em->method('getRepository')->willReturn($repository);
+        $resources = $this->createMock(PluginResourceServiceInterface::class);
+        $resources->method('rightsFor')->willReturnCallback(function (string $type, array $ids, int $userId): array {
+            self::assertSame('surveyjs_survey', $type);
+            self::assertSame(7, $userId);
+            $out = [];
+            foreach ($ids as $id) {
+                $out[$id] = $this->grants[$id] ?? ['can_view' => false, 'can_update' => false, 'can_delete' => false];
+            }
 
-        $user = $this->createMock(User::class);
-        $user->method('getId')->willReturn(7);
-        $userContext = $this->createMock(UserContextAwareService::class);
-        $userContext->method('getCurrentUser')->willReturn($signedIn ? $user : null);
+            return $out;
+        });
+        $resources->method('grantCreator')->willReturnCallback(function (string $permission, string $type, int $id): void {
+            $this->told[] = ['grantCreator', [$permission, $type, $id]];
+        });
+        $resources->method('changed')->willReturnCallback(function (string $type, int $id, bool $published): void {
+            $this->told[] = ['changed', [$type, $id, $published]];
+        });
+        $resources->method('deleted')->willReturnCallback(function (string $type, int $id): void {
+            $this->told[] = ['deleted', [$type, $id]];
+        });
 
-        $lookups = (new \ReflectionClass(LookupService::class))->newInstanceWithoutConstructor();
+        $caller = $this->createMock(PluginCallerInterface::class);
+        $caller->method('userId')->willReturn($signedIn ? 7 : null);
+        $caller->method('holds')->willReturnCallback(
+            static fn (string $pluginId, string $permission): bool => $signedIn && $pluginId === 'sh2-shp-survey-js' && in_array($permission, $permissions, true),
+        );
 
-        $userPermissions = $this->createMock(UserPermissionService::class);
-        $userPermissions->method('getUserPermissions')->willReturn($permissions);
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->method('rightsOn')->willReturnCallback(function (string $pluginId, string $tableName, int $userId): array {
+            self::assertSame('sh2_surveyjs_sv_4', $tableName);
 
-        return new SurveyAccessService($em, $this->security, $this->createMock(AdminDataAccessService::class), $lookups, $userContext, $userPermissions);
+            return $this->tableRights;
+        });
+
+        return new SurveyAccessService($resources, $caller, $tables);
     }
 
     private function survey(int $id, string $name = 'Test'): Survey
@@ -195,13 +191,5 @@ final class SurveyAccessTest extends TestCase
         (new \ReflectionProperty(Survey::class, 'id'))->setValue($survey, $id);
 
         return $survey;
-    }
-
-    private function dataTable(int $id): DataTable
-    {
-        $table = $this->createMock(DataTable::class);
-        $table->method('getId')->willReturn($id);
-
-        return $table;
     }
 }

@@ -8,13 +8,13 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Entity\DataTable;
+use App\Plugin\Data\PluginDataTableInterface;
+use App\Plugin\Data\PluginRecordFilesInterface;
+use App\Plugin\Users\PluginRecordWriterInterface;
+use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
+use Humdek\SurveyJsBundle\Service\SurveyFileAnswers;
 use App\Exception\ServiceException;
-use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataQuery\DataQueryEngine;
-use App\Service\CMS\DataService;
-use App\Service\CMS\FormFileUploadService;
-use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
@@ -32,18 +32,17 @@ final class SurveyUploadLimitTest extends TestCase
 {
     public function testAResponseThatIsFullRefusesTheNextUpload(): void
     {
-        $data = $this->createMock(DataService::class);
-        $data->method('getDataTableByName')->willReturn($this->createMock(DataTable::class));
-        $files = $this->createMock(FormFileUploadService::class);
-        $files->expects(self::never())->method('storeRecordFile');
-
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->method('findId')->willReturn(1);
+        $files = $this->createMock(PluginRecordFilesInterface::class);
+        $files->expects(self::never())->method('store');
         $store = new SurveyResponseStore(
-            $this->createMock(EntityManagerInterface::class),
-            $data,
             $this->createMock(DataQueryEngine::class),
-            $this->createMock(SurveyAccessService::class),
+            $this->createMock(PluginRecordWriterInterface::class),
+            $tables,
             $files,
-            $this->createMock(DataColumnService::class),
+            new SurveyFileAnswers(new SignedFileUrlService('secret'), $files),
+            $this->createMock(SurveyAccessService::class),
         );
         $keys = array_map(static fn (int $n): string => 'uploads/form-files/guest/table_1/record_2/field_q/' . $n . '_aaaaaaaa_f.png', range(1, SurveyResponseStore::MAX_UPLOADS));
         $record = SurveyResponseRecord::fromRow([

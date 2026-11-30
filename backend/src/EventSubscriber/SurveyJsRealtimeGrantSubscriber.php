@@ -43,11 +43,7 @@ final class SurveyJsRealtimeGrantSubscriber implements EventSubscriberInterface
         if (!$this->access->canOpenAdmin()) {
             return;
         }
-        $readable = $this->access->readableSurveyIdsOrNull();
-        $visible = array_values(array_filter(
-            $this->surveys->findAllNewestFirst(),
-            static fn (Survey $survey): bool => $readable === null || in_array((int) $survey->getId(), $readable, true),
-        ));
+        $visible = $this->access->readable($this->surveys->findAllNewestFirst());
         $rights = $this->access->rightsFor($visible);
 
         foreach ($visible as $survey) {

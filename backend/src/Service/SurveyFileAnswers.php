@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use App\Service\CMS\FormFileUploadService;
+use App\Plugin\Data\PluginRecordFilesInterface;
 
 /**
  * File answers between the survey and the store. Uploads are core form files
@@ -25,6 +25,7 @@ final class SurveyFileAnswers
 {
     public function __construct(
         private readonly SignedFileUrlService $links,
+        private readonly PluginRecordFilesInterface $files,
     ) {
     }
 
@@ -34,29 +35,34 @@ final class SurveyFileAnswers
      *
      * @param callable(string): bool $owns
      */
-    public static function toStored(mixed $value, callable $owns): mixed
+    public function toStored(mixed $value, callable $owns): mixed
     {
         if (is_string($value)) {
-            return self::isKey($value) && !$owns($value) ? null : $value;
+            return $this->isKey($value) && !$owns($value) ? null : $value;
         }
         if (!is_array($value)) {
             return $value;
         }
         $isList = array_is_list($value);
         if (!$isList) {
+            if (is_string($value['content'] ?? null) && str_starts_with($value['content'], 'data:')) {
+                // A file's content inline (SurveyJS "store as text") is never kept in a cell:
+                // only an upload, named by its key (rule 7.3), so the entry goes.
+                return null;
+            }
             $pointer = is_string($value['content'] ?? null) ? json_decode($value['content'], true) : null;
             if (is_array($pointer) && is_string($pointer['key'] ?? null)) {
                 $value['content'] = $pointer['key'];
             }
-            $named = (is_string($value['content'] ?? null) && self::isKey($value['content']))
-                || (is_string($value['key'] ?? null) && self::isKey($value['key']));
+            $named = (is_string($value['content'] ?? null) && $this->isKey($value['content']))
+                || (is_string($value['key'] ?? null) && $this->isKey($value['key']));
             if ($named) {
                 unset($value['url'], $value['downloadUrl']);
             }
         }
         $out = [];
         foreach ($value as $name => $item) {
-            $stored = self::toStored($item, $owns);
+            $stored = $this->toStored($item, $owns);
             if ($stored === null && $item !== null) {
                 if ($isList || in_array($name, ['content', 'key'], true)) {
                     // A file entry whose file is not this response's goes as a whole.
@@ -79,18 +85,18 @@ final class SurveyFileAnswers
             return $value;
         }
         if (!array_is_list($value)) {
-            if (is_string($value['content'] ?? null) && self::isKey($value['content'])) {
+            if (is_string($value['content'] ?? null) && $this->isKey($value['content'])) {
                 $key = $value['content'];
                 $value['content'] = json_encode([
                     'key' => $key,
                     'url' => $this->links->url($key),
-                    'filename' => is_string($value['name'] ?? null) ? $value['name'] : FormFileUploadService::nameOfKey($key),
+                    'filename' => is_string($value['name'] ?? null) ? $value['name'] : $this->files->nameOf($key),
                     'mimeType' => is_string($value['type'] ?? null) ? $value['type'] : '',
                 ], JSON_UNESCAPED_SLASHES);
 
                 return $value;
             }
-            if (is_string($value['key'] ?? null) && self::isKey($value['key'])) {
+            if (is_string($value['key'] ?? null) && $this->isKey($value['key'])) {
                 $value['url'] = $this->links->url($value['key']);
             }
         }
@@ -114,8 +120,8 @@ final class SurveyFileAnswers
         return $answers;
     }
 
-    public static function isKey(string $value): bool
+    public function isKey(string $value): bool
     {
-        return str_starts_with($value, FormFileUploadService::UPLOAD_DIR);
+        return $this->files->isFileKey($value);
     }
 }

@@ -3,7 +3,7 @@
     "name": "SurveyJS",
     "description": "SurveyJS v3 integration for SelfHelp CMS. Provides a Mantine-themed Survey Creator (admin), a survey runtime style, and a public submission pipeline that writes into the existing data_tables / data_rows / data_cells. Includes optional GPX, Video, and rich-text custom question types.",
     "version": "0.3.4",
-    "pluginApiVersion": "0.1.0",
+    "pluginApiVersion": "0.3.0",
     "author": {
         "name": "Humdek, University of Bern",
         "email": "selfhelp@unibe.ch",
@@ -12,13 +12,13 @@
     "license": "MPL-2.0",
     "homepage": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js",
     "compatibility": {
-        "selfhelp": ">=0.1.0",
+        "selfhelp": ">=0.1.53",
         "php": "^8.4",
         "node": "^22",
         "react": "^19",
         "reactNative": "^0.83",
         "expoSdk": "^55",
-        "mobile": ">=0.2.0"
+        "mobile": ">=0.4.0"
     },
     "dependencies": [],
     "conflicts": [
@@ -129,10 +129,6 @@
     ],
     "dataAccess": {
         "ownedTables": [
-            "survey_answer_links",
-            "survey_files",
-            "survey_response_drafts",
-            "survey_runs",
             "survey_versions",
             "surveys"
         ],
@@ -152,6 +148,15 @@
             "data_cells"
         ]
     },
+    "settings": [
+        {
+            "key": "license_key",
+            "label": "SurveyJS licence key",
+            "type": "string",
+            "secret": true,
+            "envOverride": "SURVEYJS_LICENSE_KEY"
+        }
+    ],
     "realtimeTopics": [
         {
             "key": "surveys/{surveyId}/responses",
@@ -249,9 +254,10 @@
     ],
     "fields": [
         {
-            "name": "survey_js",
+            "name": "survey_id",
             "type": "select-survey-js",
             "renamedFrom": [
+                "survey_js",
                 "survey-js"
             ]
         },
@@ -352,9 +358,9 @@
             "group": "Plugin: SurveyJS",
             "fields": [
                 {
-                    "name": "survey_js",
+                    "name": "survey_id",
                     "title": "Survey",
-                    "help": "Select the SurveyJS survey to render on this section. The section stores the survey id and the runtime resolves the published survey key automatically.",
+                    "help": "Select the SurveyJS survey to render on this section. The section stores the survey's id; you may place only surveys you can view.",
                     "default": ""
                 },
                 {
@@ -500,7 +506,10 @@
                     "default": "0",
                     "help": "Give each guest a private key in the link, so guests who share one invite link do not see each other's answers and can continue on another device. The link works as a password."
                 }
-            ]
+            ],
+            "resourceFields": {
+                "survey_id": "surveyjs_survey"
+            }
         },
         {
             "name": "gpx-map",
@@ -777,6 +786,7 @@
         },
         {
             "name": "surveyjs_public_published",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::published",
             "methods": [
@@ -788,6 +798,7 @@
         },
         {
             "name": "surveyjs_public_submit",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/submit",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::submit",
             "methods": [
@@ -799,6 +810,7 @@
         },
         {
             "name": "surveyjs_public_progress_get",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressGet",
             "methods": [
@@ -810,6 +822,7 @@
         },
         {
             "name": "surveyjs_public_progress_put",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressPut",
             "methods": [
@@ -821,6 +834,7 @@
         },
         {
             "name": "surveyjs_public_progress_delete",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressDelete",
             "methods": [
@@ -832,6 +846,7 @@
         },
         {
             "name": "surveyjs_public_edit",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/edit",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::editResponse",
             "methods": [
@@ -843,6 +858,7 @@
         },
         {
             "name": "surveyjs_public_upload",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/published/{key}/files",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::uploadFile",
             "methods": [
@@ -854,6 +870,7 @@
         },
         {
             "name": "surveyjs_public_file_download",
+            "public": true,
             "path": "/plugins/sh2-shp-survey-js/files",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::downloadFile",
             "methods": [

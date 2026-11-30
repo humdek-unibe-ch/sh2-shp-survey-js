@@ -7,19 +7,19 @@ SPDX-License-Identifier: MPL-2.0
 declare(strict_types=1);
 
 /**
- * PHPStan stubs for host event classes the plugin subscribes to.
+ * PHPStan stubs for the host classes the plugin uses.
  *
- * The runtime classes live in `App\Plugin\Event\*` inside the host
- * (`humdek-unibe-ch/sh-selfhelp_backend`). When PHPStan runs in this
- * plugin repo's CI it does NOT have the host repo on the autoload
- * path, so the imports inside `EventSubscriber/Survey*Subscriber.php`
- * would trip `class.notFound`. The stubs below mirror only the
- * public surface the plugin actually consumes — keep them in sync
- * with `sh-selfhelp_backend/src/Plugin/Event/*.php`.
+ * The plugin's CI runs PHPStan without the host repository
+ * (`humdek-unibe-ch/sh-selfhelp_backend`) on the autoload path, so every
+ * host class the plugin imports is mirrored here: the plugin API (the
+ * `App\Plugin\...` events and doors, plugins.md section 2a), the read side of
+ * `DataQueryEngine`, and the public-section helpers. Only the public surface
+ * the plugin calls is mirrored; keep it in sync with the host's
+ * `src/Plugin/` and the classes named below.
  *
- * These stubs are loaded by `phpstan.neon.dist` via `bootstrapFiles`,
- * NOT included from any runtime PHP file. They never reach a running
- * Symfony kernel.
+ * Loaded by `phpstan.neon.dist` (`bootstrapFiles`) and by the dev autoloader
+ * for tests, never by a running Symfony kernel. Every stub is guarded, so the
+ * real host class wins when it is loaded.
  */
 
 namespace App\Plugin\Event {
@@ -85,119 +85,252 @@ namespace App\Plugin\Event {
     }
 }
 
+namespace App\Plugin\Event {
+    if (!\class_exists(DataAccessResourcesEvent::class, false)) {
+        /** Mirrors the host event that lists a plugin's items on the role screen (C5). */
+        final class DataAccessResourcesEvent extends \Symfony\Contracts\EventDispatcher\Event
+        {
+            /** @var array<int, array{id: int, name: string, description: string|null}> */
+            private array $resources = [];
+
+            public function __construct(public readonly string $resourceTypeCode)
+            {
+            }
+
+            public function addResource(int $id, string $name, ?string $description = null): void
+            {
+                $this->resources[$id] = ['id' => $id, 'name' => $name, 'description' => $description];
+            }
+
+            /** @return list<array{id: int, name: string, description: string|null}> */
+            public function getResources(): array
+            {
+                $resources = array_values($this->resources);
+                usort($resources, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+
+                return $resources;
+            }
+        }
+    }
+    if (!\class_exists(PluginRealtimePermissionEvent::class, false)) {
+        /** Mirrors the host event that grants a user's stream its plugin topics. */
+        final class PluginRealtimePermissionEvent extends \Symfony\Contracts\EventDispatcher\Event
+        {
+            /** @var list<string> */
+            private array $allowed = [];
+
+            public function __construct(public readonly \App\Entity\User $user)
+            {
+            }
+
+            public function allowTopic(string $topicIri): void
+            {
+                $this->allowed[] = $topicIri;
+            }
+
+            public function denyTopic(string $topicIri): void
+            {
+            }
+
+            /** @return array<int, string> */
+            public function getAllowedTopicIris(): array
+            {
+                return $this->allowed;
+            }
+        }
+    }
+}
+
 namespace App\Plugin\Realtime {
     if (!\interface_exists(PluginRealtimePublisherInterface::class, false)) {
         interface PluginRealtimePublisherInterface
         {
             /**
-             * @param array<string,mixed> $payload
-             * @param array<string,mixed> $options
+             * @param array<string, mixed> $payload
+             * @param array<string, mixed> $options
              */
-            public function publish(string $pluginId, string $topic, array $payload, array $options = []): void;
+            public function publish(string $pluginId, string $topicKey, array $payload, array $options = []): void;
+
+            /** @param array<string, string|int> $topicParams */
+            public function resolveTopicIri(string $pluginId, string $topicKey, array $topicParams = []): string;
         }
     }
 }
 
-namespace App\Plugin\Event {
-    if (!\class_exists(UserDataCleanupEvent::class, false)) {
-        /** Mirrors the host event dispatched while a user's data is removed. */
-        final class UserDataCleanupEvent extends \Symfony\Contracts\EventDispatcher\Event
+namespace App\Plugin\Health {
+    if (!\interface_exists(PluginHealthCheckInterface::class, false)) {
+        interface PluginHealthCheckInterface
         {
-            public function getUserId(): int
-            {
-                return 0;
-            }
+            public function getPluginId(): string;
 
             /**
-             * @param \Closure(): void $callback
+             * @return array{
+             *   status: 'ok'|'warning'|'failed',
+             *   subchecks: list<array{name: string, status: 'ok'|'warning'|'failed', message: string, metadata?: array<string, mixed>}>,
+             *   metadata?: array<string, mixed>
+             * }
              */
-            public function afterCommit(\Closure $callback): void
-            {
-            }
+            public function runHealthCheck(): array;
         }
     }
 }
 
-namespace App\Entity\Plugin {
-    if (!\class_exists(Plugin::class, false)) {
-        /** Mirrors the host plugin entity (only its type is used). */
-        class Plugin
+namespace App\Plugin\Settings {
+    if (!\interface_exists(PluginSettingsInterface::class, false)) {
+        /** Mirrors the host plugin settings (C14). */
+        interface PluginSettingsInterface
         {
+            public function get(string $pluginId, string $key): string|int|float|bool|null;
+        }
+    }
+}
+
+namespace App\Plugin\Access {
+    if (!\interface_exists(PluginCallerInterface::class, false)) {
+        /** Mirrors the host's "who is calling" door (C33). */
+        interface PluginCallerInterface
+        {
+            public function userId(): ?int;
+
+            public function timezone(): \DateTimeZone;
+
+            public function holds(string $pluginId, string $permission): bool;
+        }
+    }
+}
+
+namespace App\Plugin\Resource {
+    if (!\interface_exists(PluginResourceServiceInterface::class, false)) {
+        /** Mirrors the host resource hooks (C3, C19). */
+        interface PluginResourceServiceInterface
+        {
+            public function changed(string $type, int $id, bool $published): void;
+
+            public function deleted(string $type, int $id): void;
+
+            public function grantCreator(string $createPermission, string $type, int $id): void;
+
+            /**
+             * @param list<int> $ids
+             * @return array<int, array{can_view: bool, can_update: bool, can_delete: bool}>
+             */
+            public function rightsFor(string $type, array $ids, int $userId): array;
+
+            public function pinnedVersion(int $userId, int $dataTableId, string $type, int $id): ?int;
+        }
+    }
+}
+
+namespace App\Plugin\Data {
+    if (!\interface_exists(PluginDataTableInterface::class, false)) {
+        /** Mirrors the host door to a plugin's own data tables (C31). */
+        interface PluginDataTableInterface
+        {
+            public function ensure(string $pluginId, string $tableName, string $displayName, ?string $grantEditorsOfType = null, ?int $grantEditorsOfId = null): int;
+
+            public function findId(string $pluginId, string $tableName): ?int;
+
+            /** @return list<string> */
+            public function columnNames(string $pluginId, string $tableName): array;
+
+            /** @param list<string> $fieldKeys */
+            public function markFileColumns(string $pluginId, string $tableName, array $fieldKeys): void;
+
+            public function delete(string $pluginId, string $tableName): void;
+
+            /** @return array{can_view: bool, can_update: bool, can_delete: bool} */
+            public function rightsOn(string $pluginId, string $tableName, int $userId): array;
+
+            public function isReservedColumnKey(string $fieldKey): bool;
+        }
+    }
+    if (!\interface_exists(PluginRecordFilesInterface::class, false)) {
+        /** Mirrors the host door to the files of a plugin's records (C32). */
+        interface PluginRecordFilesInterface
+        {
+            public function store(string $pluginId, string $tableName, int $recordId, string $fieldKey, \Symfony\Component\HttpFoundation\File\UploadedFile $file): string;
+
+            public function belongsToRecord(string $pluginId, string $tableName, int $recordId, string $key): bool;
+
+            public function isFileKey(string $value): bool;
+
+            /** @return list<string> */
+            public function keysIn(?string $value): array;
+
+            public function nameOf(string $key): string;
+
+            public function download(string $pluginId, string $key): ?\Symfony\Component\HttpFoundation\Response;
+        }
+    }
+}
+
+namespace App\Plugin\Users {
+    if (!\interface_exists(PluginRecordWriterInterface::class, false)) {
+        /** Mirrors the host record writer (C20). */
+        interface PluginRecordWriterInterface
+        {
+            public const SYSTEM_ACTOR = 0;
+
+            /**
+             * @param array<string, mixed> $data
+             * @param array<string, string> $columnLabels
+             */
+            public function saveFor(string $pluginId, int $ownerUserId, int $actorUserId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int;
+
+            /**
+             * @param array<string, mixed> $data
+             * @param array<string, string> $columnLabels
+             */
+            public function saveWithoutOwner(string $pluginId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int;
+
+            public function deleteRecord(string $pluginId, int $actorUserId, string $tableName, int $recordId): void;
         }
     }
 }
 
 namespace App\Entity {
-    if (!\class_exists(DataTable::class, false)) {
-        /** Mirrors the host data table entity surface the response store uses. */
-        class DataTable
+    if (!\class_exists(User::class, false)) {
+        class User
         {
             public function getId(): ?int
             {
                 return null;
             }
+        }
+    }
+    if (!\class_exists(Page::class, false)) {
+        class Page
+        {
+        }
+    }
+}
 
-            public function setName(string $name): static
+namespace App\Exception {
+    if (!\class_exists(ServiceException::class, false)) {
+        /** Mirrors the host service exception the doors throw (the code is the HTTP status). */
+        class ServiceException extends \Exception
+        {
+            /** @param array<string, mixed>|null $data */
+            public function __construct(string $message, int $code = 400, ?array $data = null)
             {
-                return $this;
-            }
-
-            public function getDisplayName(): ?string
-            {
-                return null;
-            }
-
-            public function setDisplayName(?string $displayName): static
-            {
-                return $this;
-            }
-
-            public function getPlugin(): ?\App\Entity\Plugin\Plugin
-            {
-                return null;
-            }
-
-            public function setPlugin(?\App\Entity\Plugin\Plugin $plugin): static
-            {
-                return $this;
+                parent::__construct($message, $code);
             }
         }
     }
 }
 
 namespace App\Service\Core {
-    if (!\class_exists(LookupService::class, false)) {
-        /** Mirrors the host lookup codes the plugin writes. */
-        class LookupService
+    if (!\class_exists(InterpolationService::class, false)) {
+        class InterpolationService
         {
-            public const DATA_REVISION_SOURCES_FORM = 'form';
-            public const DATA_REVISION_SOURCES_SYSTEM = 'system';
-            public const ACTION_TRIGGER_TYPES_STARTED = 'started';
-            public const ACTION_TRIGGER_TYPES_FINISHED = 'finished';
-            public const ACTION_TRIGGER_TYPES_UPDATED = 'updated';
-            public const TRANSACTION_BY_BY_USER = 'by_user';
-            public const RESOURCE_TYPES = 'resourceTypes';
-            public const RESOURCE_TYPES_DATA_TABLE = 'data_table';
-
-            public function getLookupIdByCode(string $typeCode, string $lookupCode): ?int
+            /**
+             * @param array<array-key, mixed> $contentArray
+             * @param array<array-key, mixed> ...$dataArrays
+             * @return array<array-key, mixed>
+             */
+            public function interpolateArray(array $contentArray, array ...$dataArrays): array
             {
-                return null;
-            }
-        }
-    }
-}
-
-namespace App\Service\CMS\DataRevision {
-    if (!\class_exists(RecordWriteContext::class, false)) {
-        /** Mirrors the host write context (trusted writers pass no version). */
-        final class RecordWriteContext
-        {
-            public function __construct(
-                public string $source = 'form',
-                public ?int $expectedVersion = null,
-                public ?int $restoredFromVersion = null,
-                public bool $interactive = false,
-            ) {
+                return $contentArray;
             }
         }
     }
@@ -303,200 +436,6 @@ namespace App\Service\CMS\DataQuery {
     }
 }
 
-namespace App\Service\CMS {
-    if (!\class_exists(DataColumnService::class, false)) {
-        /** Mirrors the host's reserved data column keys and the call that marks upload columns. */
-        class DataColumnService
-        {
-            public const RESERVED_KEYS = ['id', 'id_users', 'record_id', 'entry_date', 'user_name', 'user_code', 'triggerType', 'trigger_type', 'language_id', 'deleted', 'record', 'scope', 'user', 'metadata'];
-
-            /** @param list<string> $fieldKeys */
-            public function markFileColumns(\App\Entity\DataTable $dataTable, array $fieldKeys): void
-            {
-            }
-        }
-    }
-
-    if (!\class_exists(DataService::class, false)) {
-        /**
-         * Mirrors the host `App\Service\CMS\DataService` surface the SurveyJS
-         * response store uses (write and delete path, rule 2.4).
-         */
-        class DataService
-        {
-            /**
-             * @param array<string, mixed> $data
-             * @param array<string, mixed>|null $updateBasedOn
-             * @param array<string, string|null>|null $fieldLabels
-             */
-            public function saveData(
-                string $tableName,
-                array $data,
-                string $transactionBy = 'by_user',
-                ?array $updateBasedOn = null,
-                bool $ownEntriesOnly = true,
-                ?array $fieldLabels = null,
-                ?\App\Service\CMS\DataRevision\RecordWriteContext $context = null,
-            ): int|false {
-                return false;
-            }
-
-            public function deleteData(int $dataTableId, int $recordId, bool $ownEntriesOnly = true, ?\App\Service\CMS\DataRevision\RecordWriteContext $context = null): bool
-            {
-                return false;
-            }
-
-            public function getDataTableByName(string $tableName): ?\App\Entity\DataTable
-            {
-                return null;
-            }
-        }
-    }
-
-    if (!\class_exists(FormFileUploadService::class, false)) {
-        /** Mirrors the host `App\Service\CMS\FormFileUploadService` surface survey uploads use. */
-        class FormFileUploadService
-        {
-            public const UPLOAD_DIR = 'uploads/form-files/';
-
-            public function storeRecordFile(\Symfony\Component\HttpFoundation\File\UploadedFile $file, int $dataTableId, int $recordId, string $fieldKey, ?int $userId): string
-            {
-                return '';
-            }
-
-            public function isRecordFileKey(string $key, int $dataTableId, int $recordId): bool
-            {
-                return false;
-            }
-
-            public function resolveKey(string $key): ?string
-            {
-                return null;
-            }
-
-            public static function nameOfKey(string $key): string
-            {
-                return preg_replace('/^\d+_[0-9a-f]{8}_/', '', basename($key)) ?? basename($key);
-            }
-
-            /** @return list<string> */
-            public static function keysIn(?string $value): array
-            {
-                $decoded = $value !== null && $value !== '' ? json_decode($value, true) : null;
-                $leaves = [];
-                if (is_array($decoded)) {
-                    array_walk_recursive($decoded, static function (mixed $leaf) use (&$leaves): void {
-                        $leaves[] = $leaf;
-                    });
-                } elseif ($value !== null) {
-                    $leaves[] = $value;
-                }
-
-                return array_values(array_unique(array_filter(
-                    $leaves,
-                    static fn (mixed $leaf): bool => is_string($leaf) && str_starts_with($leaf, self::UPLOAD_DIR) && !str_contains($leaf, '..'),
-                )));
-            }
-        }
-    }
-
-    if (!\class_exists(DataTableService::class, false)) {
-        /** Mirrors the host `App\Service\CMS\DataTableService` call the survey delete uses. */
-        class DataTableService
-        {
-            public function deleteDataTable(string $tableName): bool
-            {
-                return false;
-            }
-        }
-    }
-}
-
-namespace App\Exception {
-    if (!\class_exists(ServiceException::class, false)) {
-        /** Mirrors the host service exception (the code is the HTTP status). */
-        class ServiceException extends \Exception
-        {
-            /**
-             * @param array<string, mixed>|null $data
-             */
-            public function __construct(string $message, int $code = 400, ?array $data = null)
-            {
-                parent::__construct($message, $code);
-            }
-        }
-    }
-}
-
-namespace App\Entity {
-    if (!\class_exists(Lookup::class, false)) {
-        class Lookup
-        {
-            public function getLookupCode(): ?string
-            {
-                return null;
-            }
-        }
-    }
-    if (!\class_exists(User::class, false)) {
-        class User
-        {
-            public function getId(): ?int
-            {
-                return null;
-            }
-
-            public function getTimezone(): ?Lookup
-            {
-                return null;
-            }
-        }
-    }
-    if (!\class_exists(Page::class, false)) {
-        class Page
-        {
-        }
-    }
-}
-
-namespace App\Service\Core {
-    if (!\class_exists(UserContextAwareService::class, false)) {
-        class UserContextAwareService
-        {
-            public function getCurrentUser(): ?\App\Entity\User
-            {
-                return null;
-            }
-        }
-    }
-    if (!\class_exists(InterpolationService::class, false)) {
-        class InterpolationService
-        {
-            /**
-             * @param array<array-key, mixed> $contentArray
-             * @param array<array-key, mixed> ...$dataArrays
-             * @return array<array-key, mixed>
-             */
-            public function interpolateArray(array $contentArray, array ...$dataArrays): array
-            {
-                return $contentArray;
-            }
-        }
-    }
-}
-
-namespace App\Service\CMS {
-    if (!\class_exists(CmsPreferenceService::class, false)) {
-        class CmsPreferenceService
-        {
-            public function getDefaultTimezone(): ?\App\Entity\Lookup
-            {
-                return null;
-            }
-        }
-    }
-}
-
 namespace App\Service\CMS\Effective {
     if (!\class_exists(PublicSectionScope::class, false)) {
         /** Mirrors the host scope of a public section (H4). */
@@ -535,136 +474,6 @@ namespace App\Service\CMS\Effective {
             public function variables(PublicSectionScope $scope, int $languageId, array $routeParams = []): array
             {
                 return [];
-            }
-        }
-    }
-}
-
-namespace App\Entity {
-    if (!\class_exists(Role::class, false)) {
-        class Role
-        {
-            public function getId(): ?int
-            {
-                return null;
-            }
-
-            public function getName(): string
-            {
-                return '';
-            }
-        }
-    }
-    if (!\class_exists(RoleDataAccess::class, false)) {
-        class RoleDataAccess
-        {
-            public function getId(): ?int
-            {
-                return null;
-            }
-
-            public function getRole(): Role
-            {
-                return new Role();
-            }
-
-            public function getCrudPermissions(): int
-            {
-                return 0;
-            }
-        }
-    }
-}
-
-namespace App\Service\Security {
-    if (!\class_exists(DataAccessSecurityService::class, false)) {
-        /** Mirrors the host data-access checks (role_data_access grants). */
-        class DataAccessSecurityService
-        {
-            public const PERMISSION_CREATE = 1;
-            public const PERMISSION_READ = 2;
-            public const PERMISSION_UPDATE = 4;
-            public const PERMISSION_DELETE = 8;
-            public const ADMIN_ROLE_NAME = 'admin';
-
-            public function hasPermission(int $userId, string $resourceType, int $resourceId, int $requiredPermission): bool
-            {
-                return false;
-            }
-
-            public function userHasAdminRole(int $userId): bool
-            {
-                return false;
-            }
-        }
-    }
-}
-
-namespace App\Service\CMS\Admin {
-    if (!\class_exists(AdminDataAccessService::class, false)) {
-        /** Mirrors the one host writer of role_data_access grants. */
-        class AdminDataAccessService
-        {
-            public function addRolePermission(int $roleId, \stdClass $permissionData): \App\Entity\RoleDataAccess
-            {
-                return new \App\Entity\RoleDataAccess();
-            }
-
-            public function deleteRolePermission(int $roleId, int $permissionId): void
-            {
-            }
-        }
-    }
-}
-
-namespace App\Plugin\Event {
-    if (!\class_exists(DataAccessResourcesEvent::class, false)) {
-        final class DataAccessResourcesEvent extends \Symfony\Contracts\EventDispatcher\Event
-        {
-            /** @var array<int, array{id: int, name: string, description: string|null}> */
-            private array $resources = [];
-
-            public function __construct(public readonly string $resourceTypeCode)
-            {
-            }
-
-            public function addResource(int $id, string $name, ?string $description = null): void
-            {
-                $this->resources[$id] = ['id' => $id, 'name' => $name, 'description' => $description];
-            }
-
-            /** @return list<array{id: int, name: string, description: string|null}> */
-            public function getResources(): array
-            {
-                $resources = array_values($this->resources);
-                usort($resources, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
-
-                return $resources;
-            }
-        }
-    }
-    if (!\class_exists(SectionFieldBindingEvent::class, false)) {
-        /** Mirrors the host event of H7 (a section field value being authored). */
-        final class SectionFieldBindingEvent extends \Symfony\Contracts\EventDispatcher\Event
-        {
-            public function __construct(
-                public readonly string $fieldName,
-                public readonly ?string $fieldTypeName,
-                public readonly string $value,
-                public readonly int $userId,
-            ) {
-            }
-
-            private ?string $denial = null;
-
-            public function deny(string $reason): void
-            {
-                $this->denial ??= $reason;
-            }
-
-            public function getDenial(): ?string
-            {
-                return $this->denial;
             }
         }
     }

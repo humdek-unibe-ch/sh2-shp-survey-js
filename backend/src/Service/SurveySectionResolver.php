@@ -9,11 +9,11 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Service;
 
 use App\Exception\ServiceException;
-use App\Service\CMS\CmsPreferenceService;
-use App\Service\CMS\DataColumnService;
+use App\Plugin\Access\PluginCallerInterface;
+use App\Plugin\Data\PluginDataTableInterface;
 use App\Service\CMS\Effective\PublicSectionAccessService;
+use App\Service\CMS\Effective\PublicSectionScope;
 use App\Service\Core\InterpolationService;
-use App\Service\Core\UserContextAwareService;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,16 +28,36 @@ use Symfony\Component\HttpFoundation\Response;
 class SurveySectionResolver
 {
     public const STYLE_NAME = 'surveyjs';
-    public const FIELD_SURVEY = 'survey_js';
-    /** The field's name before the upgrade, still in pages published before it. */
-    public const FIELD_SURVEY_OLD = 'survey-js';
+    /** The survey's id (a section saved before 0.4.0 may still hold its key). */
+    public const FIELD_SURVEY = 'survey_id';
+    /** The field's earlier names, still in pages published before the renames. */
+    public const FIELD_SURVEY_OLD = ['survey_js', 'survey-js'];
 
     public function __construct(
         private readonly PublicSectionAccessService $access,
         private readonly InterpolationService $interpolation,
-        private readonly UserContextAwareService $userContext,
-        private readonly CmsPreferenceService $cmsPreferences,
+        private readonly PluginCallerInterface $caller,
+        private readonly PluginDataTableInterface $tables,
     ) {
+    }
+
+    /** What the section's survey field holds: an id, or a key in a section saved before 0.4.0. */
+    public static function sectionSurvey(PublicSectionScope $scope): string
+    {
+        foreach ([self::FIELD_SURVEY, ...self::FIELD_SURVEY_OLD] as $field) {
+            $value = trim($scope->field($field));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
+    /** Whether a field value (an id, or a key from before 0.4.0) names the survey. */
+    public static function names(string $value, Survey $survey): bool
+    {
+        return $value !== '' && ($value === (string) $survey->getId() || $value === $survey->getSurveyId());
     }
 
     /**
@@ -55,11 +75,7 @@ class SurveySectionResolver
         $preview = in_array($params['preview'] ?? null, [true, 1, '1', 'true'], true);
         $scope = $this->access->forSection($pageId, $sectionId, self::STYLE_NAME, $preview);
 
-        $surveyKey = trim($scope->field(self::FIELD_SURVEY));
-        if ($surveyKey === '') {
-            $surveyKey = trim($scope->field(self::FIELD_SURVEY_OLD));
-        }
-        if ($surveyKey !== $survey->getSurveyId()) {
+        if (!self::names(self::sectionSurvey($scope), $survey)) {
             throw new ServiceException('The section shows another survey.', Response::HTTP_BAD_REQUEST);
         }
 
@@ -93,7 +109,7 @@ class SurveySectionResolver
             urlParams: $flag('url_params'),
             labelSurveyDone: $label('label_survey_done'),
             labelSurveyNotActive: $label('label_survey_not_active'),
-            updateBasedOn: self::column($text('update_based_on')),
+            updateBasedOn: $this->column($text('update_based_on')),
             autoSessionKey: $flag('auto_session_key'),
         );
     }
@@ -121,16 +137,7 @@ class SurveySectionResolver
     /** The participant's timezone, else the CMS default, else UTC. */
     private function timezone(): \DateTimeZone
     {
-        $code = $this->userContext->getCurrentUser()?->getTimezone()?->getLookupCode()
-            ?? $this->cmsPreferences->getDefaultTimezone()?->getLookupCode();
-        if (is_string($code) && $code !== '') {
-            try {
-                return new \DateTimeZone($code);
-            } catch (\Exception) {
-            }
-        }
-
-        return new \DateTimeZone('UTC');
+        return $this->caller->timezone();
     }
 
     /**
@@ -161,12 +168,12 @@ class SurveySectionResolver
      * A usable `update_based_on` column name: a data column key, not one the
      * plugin or the core writes itself; anything else is ignored.
      */
-    private static function column(?string $name): ?string
+    private function column(?string $name): ?string
     {
         if ($name === null || preg_match('/^[a-z][a-z0-9_]{0,99}$/', $name) !== 1
             || in_array($name, [...SurveyResponseStore::RESERVED_COLUMNS, ...SurveyResponseStore::SYSTEM_COLUMNS], true)
             // The core drops these keys on save, so the row could never be found again.
-            || in_array($name, DataColumnService::RESERVED_KEYS, true)) {
+            || $this->tables->isReservedColumnKey($name)) {
             return null;
         }
 

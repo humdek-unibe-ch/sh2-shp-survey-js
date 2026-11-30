@@ -24,7 +24,7 @@ final class SurveyJsHealthCheck implements PluginHealthCheckInterface
 
     public function __construct(
         private readonly EntityManagerInterface $em,
-        private readonly ?string $licenseKey,
+        private readonly SurveyJsLicense $license,
     ) {
     }
 
@@ -65,8 +65,8 @@ final class SurveyJsHealthCheck implements PluginHealthCheckInterface
     /** @return array{name: string, status: 'ok'|'warning', message: string} */
     private function licenseKey(): array
     {
-        return $this->licenseKey !== null && $this->licenseKey !== ''
+        return $this->license->key() !== null
             ? ['name' => 'license-key', 'status' => 'ok', 'message' => 'License key configured.']
-            : ['name' => 'license-key', 'status' => 'warning', 'message' => 'No SURVEYJS_LICENSE_KEY set; the Creator and Dashboard run unlicensed.'];
+            : ['name' => 'license-key', 'status' => 'warning', 'message' => 'No licence key set (plugin settings or SURVEYJS_LICENSE_KEY); the Creator and Dashboard run unlicensed.'];
     }
 }

@@ -12,7 +12,6 @@ use Humdek\SurveyJsBundle\Controller\Api\V1\SurveysPublicController;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsDataAccessResourcesSubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsLookupRegistrySubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsRealtimeTopicSubscriber;
-use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsSectionBindingSubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsStyleRegistrySubscriber;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
@@ -82,21 +81,15 @@ return static function (ContainerConfigurator $configurator): void {
 
     // Found by the host's plugin health report through this tag.
     $services->set(SurveyJsHealthCheck::class)
-        ->arg('$licenseKey', '%env(default::SURVEYJS_LICENSE_KEY)%')
         ->tag('selfhelp.plugin.health_check');
 
-    $services->set(SurveysLicenseController::class)
-        ->arg('$licenseKey', '%env(default::SURVEYJS_LICENSE_KEY)%')
-        ->tag('controller.service_arguments');
+    $services->set(SurveysLicenseController::class)->tag('controller.service_arguments');
 
     $services->set(SurveysAdminController::class)->tag('controller.service_arguments');
-    $services->set(SurveysPublicController::class)
-        ->arg('$licenseKey', '%env(default::SURVEYJS_LICENSE_KEY)%')
-        ->tag('controller.service_arguments');
+    $services->set(SurveysPublicController::class)->tag('controller.service_arguments');
 
     $services->set(SurveyJsStyleRegistrySubscriber::class)->tag('kernel.event_subscriber');
     $services->set(SurveyJsLookupRegistrySubscriber::class)->tag('kernel.event_subscriber');
     $services->set(SurveyJsRealtimeTopicSubscriber::class)->tag('kernel.event_subscriber');
     $services->set(SurveyJsDataAccessResourcesSubscriber::class)->tag('kernel.event_subscriber');
-    $services->set(SurveyJsSectionBindingSubscriber::class)->tag('kernel.event_subscriber');
 };

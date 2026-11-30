@@ -8,7 +8,8 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Service\CMS\DataTableService;
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
+use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
@@ -32,8 +33,8 @@ final class SurveyServiceDeleteTest extends TestCase
         $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
         $em->expects(self::once())->method('remove')->with($survey);
 
-        $tables = $this->createMock(DataTableService::class);
-        $tables->expects(self::once())->method('deleteDataTable')->with('sh2_surveyjs_sv_qa0000000000del');
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->expects(self::once())->method('delete')->with('sh2-shp-survey-js', 'sh2_surveyjs_sv_qa0000000000del');
 
         $surveys = (new \ReflectionClass(SurveyRepository::class))->newInstanceWithoutConstructor();
         $versions = (new \ReflectionClass(SurveyVersionRepository::class))->newInstanceWithoutConstructor();
@@ -45,6 +46,7 @@ final class SurveyServiceDeleteTest extends TestCase
             $versions,
             $this->createMock(SurveyJsRealtimePublisher::class),
             $tables,
+            $this->createMock(SurveyAccessService::class),
         ))->delete($survey);
     }
 }

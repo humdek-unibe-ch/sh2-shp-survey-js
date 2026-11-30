@@ -24,6 +24,7 @@ final class SurveyResponseDraftService
         private readonly SurveyAnswerNormalizer $normalizer,
         private readonly SurveyResponseStore $responses,
         private readonly SurveyResponseService $submissions,
+        private readonly SurveyParticipantVersion $participantVersion,
     ) {
     }
 
@@ -49,7 +50,8 @@ final class SurveyResponseDraftService
         ?string $language,
         ?array $rowKey = null,
     ): SurveyResponseRecord {
-        $version = $survey->getCurrentVersion();
+        // A signed-in participant keeps the version they started on (C19).
+        $version = $this->participantVersion->for($survey, $userId);
         if ($version === null) {
             throw new \DomainException(sprintf('Survey "%s" has no published version.', $survey->getSurveyId()));
         }

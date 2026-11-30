@@ -8,6 +8,10 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
+use Humdek\SurveyJsBundle\Service\SurveyParticipantVersion;
+use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
+use App\Plugin\Resource\PluginResourceServiceInterface;
+use App\Plugin\Data\PluginDataTableInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
@@ -145,7 +149,8 @@ final class SurveyResponseDraftServiceTest extends TestCase
         return new SurveyResponseDraftService(
             $normalizer,
             $store,
-            new SurveyResponseService($normalizer, $this->createMock(SurveyJsRealtimePublisher::class), $store),
+            new SurveyResponseService($normalizer, $this->createMock(SurveyJsRealtimePublisher::class), $store, $this->participantVersion()),
+            $this->participantVersion(),
         );
     }
 
@@ -182,5 +187,16 @@ final class SurveyResponseDraftServiceTest extends TestCase
     private function record(string $responseId, string $trigger, ?int $userId, ?string $guestKey, int $pageNo = 0): SurveyResponseRecord
     {
         return new SurveyResponseRecord(1, $userId, null, $trigger, new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $responseId, 1, $guestKey, null, $pageNo, []);
+    }
+
+    /** No answers table yet, so no pin: every participant gets the current version. */
+    private function participantVersion(): SurveyParticipantVersion
+    {
+        return new SurveyParticipantVersion(
+            $this->createMock(PluginResourceServiceInterface::class),
+            $this->createMock(PluginDataTableInterface::class),
+            // Final; only read when a pin exists, which none does here.
+            (new \ReflectionClass(SurveyVersionRepository::class))->newInstanceWithoutConstructor(),
+        );
     }
 }

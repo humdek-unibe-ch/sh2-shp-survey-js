@@ -8,134 +8,141 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use App\Entity\DataTable;
-use App\Entity\Role;
-use App\Entity\RoleDataAccess;
-use App\Service\CMS\Admin\AdminDataAccessService;
-use App\Service\CMS\UserPermissionService;
-use App\Service\Core\LookupService;
-use App\Service\Core\UserContextAwareService;
-use App\Service\Security\DataAccessSecurityService;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Plugin\Access\PluginCallerInterface;
+use App\Plugin\Data\PluginDataTableInterface;
+use App\Plugin\Resource\PluginResourceServiceInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 
 /**
- * Who may do what with a survey (concept section 6). A survey is a resource
- * of core data access, type `surveyjs_survey` (H6), like a page or an asset:
- * the route permission (`surveyjs.survey.*`) says what a role may do at all,
- * the grant in `role_data_access` says on which surveys. The admin role may
- * do everything and never gets a grant.
+ * Who may do what with a survey (concept section 6). A survey is a host
+ * resource, type `surveyjs_survey` (C3): the route permission
+ * (`surveyjs.survey.*`) says what a role may do at all, the grant says on
+ * which surveys. The host stores the grants, keeps the superuser above them,
+ * removes them when a survey is deleted, and tells the screens about changes;
+ * this class only asks.
  *
  * Who may see, export or delete a survey's answers is the grant on its data
  * table, the same as for any form's data.
  */
 class SurveyAccessService
 {
+    public const PLUGIN_ID = 'sh2-shp-survey-js';
     public const RESOURCE_TYPE = 'surveyjs_survey';
     public const PERMISSION_READ = 'surveyjs.survey.read';
     public const PERMISSION_CREATE = 'surveyjs.survey.create';
     public const PERMISSION_UPDATE = 'surveyjs.survey.update';
     public const PERMISSION_PUBLISH = 'surveyjs.survey.publish';
     public const PERMISSION_DELETE = 'surveyjs.survey.delete';
-    public const READ = DataAccessSecurityService::PERMISSION_READ;
-    public const UPDATE = DataAccessSecurityService::PERMISSION_UPDATE;
-    public const DELETE = DataAccessSecurityService::PERMISSION_DELETE;
-    private const FULL_ACCESS = DataAccessSecurityService::PERMISSION_CREATE
-        | DataAccessSecurityService::PERMISSION_READ
-        | DataAccessSecurityService::PERMISSION_UPDATE
-        | DataAccessSecurityService::PERMISSION_DELETE;
+    public const READ = 'can_view';
+    public const UPDATE = 'can_update';
+    public const DELETE = 'can_delete';
 
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly DataAccessSecurityService $security,
-        private readonly AdminDataAccessService $dataAccess,
-        private readonly LookupService $lookups,
-        private readonly UserContextAwareService $userContext,
-        private readonly UserPermissionService $userPermissions,
+        private readonly PluginResourceServiceInterface $resources,
+        private readonly PluginCallerInterface $caller,
+        private readonly PluginDataTableInterface $tables,
     ) {
     }
 
-    /** Whether the caller holds the grant `$permission` (READ, UPDATE, DELETE) on the survey. */
-    public function can(Survey $survey, int $permission): bool
+    /**
+     * Whether the caller holds the grant `$right` ({@see READ}, {@see UPDATE},
+     * {@see DELETE}) on the survey.
+     *
+     * @param self::READ|self::UPDATE|self::DELETE $right
+     */
+    public function can(Survey $survey, string $right): bool
     {
-        $userId = $this->userId();
+        $userId = $this->caller->userId();
 
-        return $userId !== null && $this->userCan($userId, $survey, $permission);
-    }
-
-    /** Whether user `$userId` holds the grant `$permission` on the survey. */
-    public function userCan(int $userId, Survey $survey, int $permission): bool
-    {
-        return $survey->getId() !== null
-            && $this->security->hasPermission($userId, self::RESOURCE_TYPE, (int) $survey->getId(), $permission);
+        return $userId !== null && $this->userCan($userId, $survey, $right);
     }
 
     /**
-     * Ids of the surveys the caller may see in the admin, or null for the
-     * admin role (no restriction).
+     * Whether user `$userId` holds the grant `$right` on the survey.
      *
-     * @return list<int>|null
+     * @param self::READ|self::UPDATE|self::DELETE $right
      */
-    public function readableSurveyIdsOrNull(): ?array
+    public function userCan(int $userId, Survey $survey, string $right): bool
     {
-        $masks = $this->grantMasksOrNull();
-        if ($masks === null) {
-            return null;
-        }
+        $id = $survey->getId();
 
-        return array_keys(array_filter($masks, static fn (int $mask): bool => ($mask & self::READ) !== 0));
+        return $id !== null && ($this->resources->rightsFor(self::RESOURCE_TYPE, [$id], $userId)[$id][$right] ?? false);
+    }
+
+    /**
+     * The surveys the caller may see in the admin.
+     *
+     * @param list<Survey> $surveys
+     * @return list<Survey>
+     */
+    public function readable(array $surveys): array
+    {
+        $userId = $this->caller->userId();
+        if ($userId === null) {
+            return [];
+        }
+        $grants = $this->grants($surveys, $userId);
+
+        return array_values(array_filter($surveys, static fn (Survey $survey): bool => $grants[(int) $survey->getId()][self::READ] ?? false));
     }
 
     /** Whether the caller holds any of the survey admin permissions (the admin routes need one). */
     public function canOpenAdmin(): bool
     {
-        return array_intersect(
-            [self::PERMISSION_READ, self::PERMISSION_CREATE, self::PERMISSION_UPDATE, self::PERMISSION_PUBLISH, self::PERMISSION_DELETE],
-            $this->callerPermissions(),
-        ) !== [];
+        foreach ([self::PERMISSION_READ, self::PERMISSION_CREATE, self::PERMISSION_UPDATE, self::PERMISSION_PUBLISH, self::PERMISSION_DELETE] as $permission) {
+            if ($this->caller->holds(self::PLUGIN_ID, $permission)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Whether the caller may create surveys (the route permission; a new survey has no grant yet). */
     public function canCreate(): bool
     {
-        return in_array(self::PERMISSION_CREATE, $this->callerPermissions(), true);
+        return $this->caller->holds(self::PLUGIN_ID, self::PERMISSION_CREATE);
     }
 
     /**
      * What the caller may do with each survey, so the admin screens show only
      * the actions that will succeed: the route permission and the grant
-     * together, as the actions check them. One query for all surveys and no
-     * audit row per check; the actions themselves still check and audit.
+     * together, as the actions check them. One query for all surveys; the
+     * actions themselves still check.
      *
      * @param list<Survey> $surveys
      * @return array<int, array{update: bool, publish: bool, delete: bool}> keyed by survey id
      */
     public function rightsFor(array $surveys): array
     {
-        $permissions = $this->callerPermissions();
+        $userId = $this->caller->userId();
+        $permissions = array_values(array_filter(
+            [self::PERMISSION_UPDATE, self::PERMISSION_PUBLISH, self::PERMISSION_DELETE],
+            fn (string $permission): bool => $userId !== null && $this->caller->holds(self::PLUGIN_ID, $permission),
+        ));
 
-        return self::rightsFromGrants($surveys, $permissions, $permissions === [] ? [] : $this->grantMasksOrNull());
+        return self::rightsFromGrants($surveys, $permissions, $userId === null || $permissions === [] ? [] : $this->grants($surveys, $userId));
     }
 
     /**
      * The decision behind {@see rightsFor()}: an action needs its route
-     * permission and the matching grant bit (publishing: the update grant).
+     * permission and the matching grant (publishing: the update grant).
      *
      * @param list<Survey> $surveys
-     * @param list<string> $permissions the caller's permission names
-     * @param array<int, int>|null $masks grant bits per survey id; null: admin, every grant
+     * @param list<string> $permissions the caller's survey permission names
+     * @param array<int, array{can_view: bool, can_update: bool, can_delete: bool}> $grants by survey id
      * @return array<int, array{update: bool, publish: bool, delete: bool}>
      */
-    public static function rightsFromGrants(array $surveys, array $permissions, ?array $masks): array
+    public static function rightsFromGrants(array $surveys, array $permissions, array $grants): array
     {
         $rights = [];
         foreach ($surveys as $survey) {
             $id = (int) $survey->getId();
-            $mask = $masks === null ? self::FULL_ACCESS : ($masks[$id] ?? 0);
+            $grant = $grants[$id] ?? [self::READ => false, self::UPDATE => false, self::DELETE => false];
             $rights[$id] = [
-                'update' => ($mask & self::UPDATE) !== 0 && in_array(self::PERMISSION_UPDATE, $permissions, true),
-                'publish' => ($mask & self::UPDATE) !== 0 && in_array(self::PERMISSION_PUBLISH, $permissions, true),
-                'delete' => ($mask & self::DELETE) !== 0 && in_array(self::PERMISSION_DELETE, $permissions, true),
+                'update' => $grant[self::UPDATE] && in_array(self::PERMISSION_UPDATE, $permissions, true),
+                'publish' => $grant[self::UPDATE] && in_array(self::PERMISSION_PUBLISH, $permissions, true),
+                'delete' => $grant[self::DELETE] && in_array(self::PERMISSION_DELETE, $permissions, true),
             ];
         }
 
@@ -143,176 +150,62 @@ class SurveyAccessService
     }
 
     /**
-     * The caller's grant on every survey (bits OR-ed over their roles), or
-     * null for the admin role (every right on every survey).
-     *
-     * @return array<int, int>|null
-     */
-    private function grantMasksOrNull(): ?array
-    {
-        $userId = $this->userId();
-        if ($userId === null) {
-            return [];
-        }
-        if ($this->security->userHasAdminRole($userId)) {
-            return null;
-        }
-
-        /** @var list<array{resourceId: int|string, crud: int|string}> $rows */
-        $rows = $this->em->createQueryBuilder()
-            ->select('rda.resourceId AS resourceId', 'rda.crudPermissions AS crud')
-            ->from(RoleDataAccess::class, 'rda')
-            ->innerJoin('rda.role', 'r')
-            ->innerJoin('r.users', 'u')
-            ->where('u.id = :userId')
-            ->andWhere('rda.idResourceTypes = :type')
-            ->setParameter('userId', $userId)
-            ->setParameter('type', $this->resourceTypeId())
-            ->getQuery()
-            ->getArrayResult();
-
-        $masks = [];
-        foreach ($rows as $row) {
-            $id = (int) $row['resourceId'];
-            $masks[$id] = ($masks[$id] ?? 0) | (int) $row['crud'];
-        }
-
-        return $masks;
-    }
-
-    /**
-     * The caller's permission names, from the same cached source as the
-     * host's own checks (the request's user entity carries no loaded roles).
-     *
-     * @return list<string>
-     */
-    private function callerPermissions(): array
-    {
-        $user = $this->userContext->getCurrentUser();
-
-        return $user === null || $user->getId() === null ? [] : $this->userPermissions->getUserPermissions($user);
-    }
-
-    /**
      * A new survey: the creator's roles that hold `surveyjs.survey.create` get
-     * all four rights on it (the rule of pages, F14, and assets). An admin
-     * creator needs no grant.
+     * full rights on it (the rule of pages, F14, and assets). Call it in the
+     * create transaction.
      */
-    public function grantCreatorRoles(Survey $survey): void
+    public function grantCreator(Survey $survey): void
     {
-        $userId = $this->userId();
-        if ($userId === null || $survey->getId() === null) {
-            return;
-        }
-
-        /** @var list<array{id: int|string}> $rows */
-        $rows = $this->em->createQueryBuilder()
-            ->select('DISTINCT r.id')
-            ->from(Role::class, 'r')
-            ->innerJoin('r.users', 'u')
-            ->innerJoin('r.permissions', 'p')
-            ->where('u.id = :userId')
-            ->andWhere('p.name = :permission')
-            ->andWhere('r.name != :adminRole')
-            ->setParameter('userId', $userId)
-            ->setParameter('permission', self::PERMISSION_CREATE)
-            ->setParameter('adminRole', DataAccessSecurityService::ADMIN_ROLE_NAME)
-            ->getQuery()
-            ->getArrayResult();
-
-        foreach ($rows as $row) {
-            $this->grant((int) $row['id'], $this->resourceTypeId(), (int) $survey->getId());
+        if ($survey->getId() !== null) {
+            $this->resources->grantCreator(self::PERMISSION_CREATE, self::RESOURCE_TYPE, (int) $survey->getId());
         }
     }
 
     /**
-     * The survey's data table was just created: the roles that may edit the
-     * survey get full rights on it (F15). From then on the two grants are
-     * independent.
+     * After the commit of a change to a survey: the host clears its cache and
+     * tells the editors, and with `$published` the visitors of the pages that
+     * show it.
      */
-    public function grantDataTableToSurveyEditors(Survey $survey, DataTable $table): void
+    public function changed(Survey $survey, bool $published): void
     {
-        $tableTypeId = (int) $this->lookups->getLookupIdByCode(LookupService::RESOURCE_TYPES, LookupService::RESOURCE_TYPES_DATA_TABLE);
-        if ($survey->getId() === null || $table->getId() === null || $tableTypeId === 0) {
-            return;
-        }
-        foreach ($this->grantsOn($survey) as $grant) {
-            if (($grant->getCrudPermissions() & self::UPDATE) !== 0
-                && $grant->getRole()->getName() !== DataAccessSecurityService::ADMIN_ROLE_NAME) {
-                $this->grant((int) $grant->getRole()->getId(), $tableTypeId, (int) $table->getId());
-            }
+        if ($survey->getId() !== null) {
+            $this->resources->changed(self::RESOURCE_TYPE, (int) $survey->getId(), $published);
         }
     }
 
-    /** Removes every grant on a survey that is being deleted. */
-    public function revokeAll(Survey $survey): void
+    /** After the commit of a delete: the host removes every grant on the survey and tells the open screens. */
+    public function deleted(int $surveyId): void
     {
-        foreach ($this->grantsOn($survey) as $grant) {
-            $this->dataAccess->deleteRolePermission((int) $grant->getRole()->getId(), (int) $grant->getId());
-        }
+        $this->resources->deleted(self::RESOURCE_TYPE, $surveyId);
     }
 
     /**
-     * Whether the caller holds `$permission` on the survey's answers: the
-     * grant on its data table (none before the first response).
+     * Whether the caller holds `$right` on the survey's answers: the grant on
+     * its data table (none before the first response).
+     *
+     * @param self::READ|self::UPDATE|self::DELETE $right
      */
-    public function canOnResponses(Survey $survey, int $permission): bool
+    public function canOnResponses(Survey $survey, string $right): bool
     {
-        $userId = $this->userId();
-        if ($userId === null) {
-            return false;
-        }
-        if ($this->security->userHasAdminRole($userId)) {
-            return true;
-        }
-        $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => SurveyResponseStore::tableNameFor($survey)]);
-        if (!$table instanceof DataTable || $table->getId() === null) {
-            return false;
-        }
+        $userId = $this->caller->userId();
 
-        return $this->canOnDataTable((int) $table->getId(), $permission);
+        return $userId !== null && $this->tables->rightsOn(self::PLUGIN_ID, SurveyResponseStore::tableNameFor($survey), $userId)[$right];
     }
 
-    /** Whether the caller holds `$permission` on data table `$tableId` (the admin role always does). */
-    public function canOnDataTable(int $tableId, int $permission): bool
+    /** The caller, or null for a visitor. */
+    public function userId(): ?int
     {
-        $userId = $this->userId();
-        if ($userId === null) {
-            return false;
-        }
-
-        return $this->security->hasPermission($userId, LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId, $permission);
+        return $this->caller->userId();
     }
 
     /**
-     * @return list<RoleDataAccess>
+     * @param list<Survey> $surveys
+     * @return array<int, array{can_view: bool, can_update: bool, can_delete: bool}>
      */
-    private function grantsOn(Survey $survey): array
+    private function grants(array $surveys, int $userId): array
     {
-        return array_values($this->em->getRepository(RoleDataAccess::class)->findBy([
-            'idResourceTypes' => $this->resourceTypeId(),
-            'resourceId' => (int) $survey->getId(),
-        ]));
-    }
+        $ids = array_values(array_filter(array_map(static fn (Survey $survey): ?int => $survey->getId(), $surveys), static fn (?int $id): bool => $id !== null));
 
-    private function grant(int $roleId, int $resourceTypeId, int $resourceId): void
-    {
-        $this->dataAccess->addRolePermission($roleId, (object) [
-            'resource_type_id' => $resourceTypeId,
-            'resource_id' => $resourceId,
-            'crud_permissions' => self::FULL_ACCESS,
-        ]);
-    }
-
-    private function resourceTypeId(): int
-    {
-        return (int) $this->lookups->getLookupIdByCode(LookupService::RESOURCE_TYPES, self::RESOURCE_TYPE);
-    }
-
-    private function userId(): ?int
-    {
-        $userId = $this->userContext->getCurrentUser()?->getId();
-
-        return $userId !== null && $userId > 0 ? $userId : null;
+        return $ids === [] ? [] : $this->resources->rightsFor(self::RESOURCE_TYPE, $ids, $userId);
     }
 }

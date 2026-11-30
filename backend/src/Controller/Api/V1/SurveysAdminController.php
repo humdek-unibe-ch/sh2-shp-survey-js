@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Controller\Api\V1;
 
-use App\Service\CMS\Admin\SectionPlacementService;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
@@ -20,7 +19,6 @@ use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyPdfService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
-use Humdek\SurveyJsBundle\Service\SurveySectionResolver;
 use Humdek\SurveyJsBundle\Service\SurveyService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -58,17 +56,12 @@ final class SurveysAdminController
         private readonly SurveyAccessService $access,
         private readonly SurveyJsRealtimePublisher $realtime,
         private readonly SurveyFileAnswers $fileAnswers,
-        private readonly SectionPlacementService $placements,
     ) {
     }
 
     public function list(): JsonResponse
     {
-        $readable = $this->access->readableSurveyIdsOrNull();
-        $items = array_values(array_filter(
-            $this->surveys->findAllNewestFirst(),
-            static fn (Survey $survey): bool => $readable === null || in_array((int) $survey->getId(), $readable, true),
-        ));
+        $items = $this->access->readable($this->surveys->findAllNewestFirst());
         $rights = $this->access->rightsFor($items);
 
         return $this->api->success([
@@ -91,7 +84,7 @@ final class SurveysAdminController
             return $this->api->failure('name is required.', 422);
         }
         $survey = $this->surveyService->createSurvey(trim($name), $definition, $userId);
-        $this->access->grantCreatorRoles($survey);
+        $this->access->changed($survey, false);
         return $this->api->success($this->summarize($survey), 201);
     }
 
@@ -104,14 +97,7 @@ final class SurveysAdminController
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
         }
-        // Where the survey is placed (the Usage tab, the delete dialog): pages the caller may open, the rest counted.
-        $usage = $this->placements->placementsOf(
-            SurveySectionResolver::STYLE_NAME,
-            [SurveySectionResolver::FIELD_SURVEY, SurveySectionResolver::FIELD_SURVEY_OLD],
-            [$survey->getSurveyId()],
-        )[$survey->getSurveyId()];
-
-        return $this->api->success([...$this->detail($survey), 'usage' => $usage]);
+        return $this->api->success($this->detail($survey));
     }
 
     public function update(int $id, Request $request): JsonResponse
@@ -139,6 +125,8 @@ final class SurveysAdminController
             $survey->setArchived((bool) $body['archived']);
         }
         $this->surveyService->archive($survey, $survey->isArchived());
+        // The name, theme and archived flag reach the pages that show the survey.
+        $this->access->changed($survey, true);
         return $this->api->success($this->summarize($survey));
     }
 
@@ -154,8 +142,10 @@ final class SurveysAdminController
         if ($this->responseStore->hasDataTable($survey) && !$this->access->canOnResponses($survey, SurveyAccessService::DELETE)) {
             return $this->api->failure('Deleting the survey deletes its answers, which needs the delete grant on its data table.', 403);
         }
-        $this->access->revokeAll($survey);
+        $surveyId = (int) $survey->getId();
         $this->surveyService->delete($survey);
+        // After the commit: the host removes the grants and tells the open screens.
+        $this->access->deleted($surveyId);
         return $this->api->success(['deleted' => true]);
     }
 
@@ -208,6 +198,8 @@ final class SurveysAdminController
             }
             throw $e;
         }
+        // Participants get the new version: the pages that show the survey reload it.
+        $this->access->changed($survey, true);
         return $this->api->success([
             'id' => $survey->getId(),
             'surveyId' => $survey->getSurveyId(),
@@ -249,6 +241,8 @@ final class SurveysAdminController
             }
             throw $e;
         }
+        // Only editors see a draft.
+        $this->access->changed($survey, false);
 
         return $this->api->success($this->detail($survey));
     }
@@ -288,6 +282,8 @@ final class SurveysAdminController
                 default => throw $e,
             };
         }
+        // The restored version is the one participants get now.
+        $this->access->changed($survey, true);
         return $this->api->success($this->detail($survey));
     }
 
@@ -467,9 +463,9 @@ final class SurveysAdminController
     {
         $rights ??= $this->access->rightsFor([$survey])[(int) $survey->getId()];
         $tableId = $this->responseStore->dataTableId($survey);
-        $readsAnswers = $tableId === null || $this->access->canOnDataTable($tableId, SurveyAccessService::READ);
+        $readsAnswers = $tableId === null || $this->access->canOnResponses($survey, SurveyAccessService::READ);
         if ($tableId !== null && $rights['delete']) {
-            $rights['delete'] = $this->access->canOnDataTable($tableId, SurveyAccessService::DELETE);
+            $rights['delete'] = $this->access->canOnResponses($survey, SurveyAccessService::DELETE);
         }
 
         return [
