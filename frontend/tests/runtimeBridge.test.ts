@@ -61,6 +61,29 @@ describe('survey file bridge', () => {
         expect(callback).toHaveBeenCalledWith('success', '/api/plugins/sh2-shp-survey-js/files?k=1');
     });
 
+    it('uploads every file question, also one the survey set to keep the file in the answer', async () => {
+        const { Model } = await import('survey-core');
+        const model = new Model({ elements: [{ type: 'file', name: 'photo' }, { type: 'file', name: 'scan', storeDataAsText: true }, { type: 'text', name: 'note' }] });
+        registerCustomQuestionRuntime(model as unknown as ISurveyModel, { surveyKey: 'SV_1', responseIdProvider: () => 'R_1', uploadFile: vi.fn() });
+
+        const kept = model.getAllQuestions().filter((q) => q.getType() === 'file').map((q) => (q as unknown as { storeDataAsText: boolean }).storeDataAsText);
+        expect(kept).toEqual([false, false]);
+    });
+
+    it('shows a stored file through the runtime own link when it has one (the app has no BFF)', () => {
+        const { model, fire } = fakeModel();
+        registerCustomQuestionRuntime(model, {
+            surveyKey: 'SV_1',
+            responseIdProvider: () => 'R_1',
+            uploadFile: vi.fn(),
+            fileUrl: (url) => `https://cms.example.com/cms-api/v1${url.slice(4)}`,
+        });
+        const callback = vi.fn();
+        fire('onDownloadFile', { content: JSON.stringify({ key: KEY, url: '/api/plugins/sh2-shp-survey-js/files?k=1' }), callback });
+
+        expect(callback).toHaveBeenCalledWith('success', 'https://cms.example.com/cms-api/v1/plugins/sh2-shp-survey-js/files?k=1');
+    });
+
     it('clears a file without deleting it on the server', () => {
         const upload = vi.fn();
         const { model, fire } = fakeModel();

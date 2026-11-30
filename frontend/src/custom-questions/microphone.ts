@@ -20,11 +20,6 @@ interface IRegisterArgs {
 }
 
 export function registerMicrophoneQuestion({ componentCollection, serializer }: IRegisterArgs): void {
-    addProperty(serializer, 'microphone', {
-        name: 'maxDurationSeconds:number',
-        default: 60,
-        category: 'general',
-    });
     componentCollection.Instance.add({
         name: 'microphone',
         title: 'Voice recording',
@@ -40,7 +35,16 @@ export function registerMicrophoneQuestion({ componentCollection, serializer }: 
             target.setPropertyValue('renderAs', 'sh2-microphone-question');
         },
     });
+    // After the component: it creates the `microphone` class the property belongs to.
+    addProperty(serializer, 'microphone', {
+        name: 'maxDurationSeconds:number',
+        default: 60,
+        category: 'general',
+    });
 }
+
+/** Recording formats in order of preference; Safari and iOS WebViews record only mp4. */
+const RECORDING_TYPES = ['audio/webm', 'audio/mp4', 'audio/ogg'];
 
 function addProperty(serializer: typeof SerializerType, className: string, descriptor: Record<string, unknown>): void {
     const existing = serializer.getProperty(className, String(descriptor.name).split(':')[0] ?? '');
@@ -59,6 +63,10 @@ export async function mountMicrophoneQuestion(
     args: {
         uploadFile: (questionName: string, file: File) => Promise<{ key: string; downloadUrl: string; filename: string }>;
         setAnswer: (value: unknown) => void;
+        /** Runs before recording (the app asks the system for the microphone); a message refuses the recording. */
+        prepare?: () => Promise<string | null>;
+        /** A stored file link as this runtime can open it; null when it cannot. */
+        fileUrl?: (url: string) => string | null;
     },
 ): Promise<void> {
     container.innerHTML = '';
@@ -89,6 +97,8 @@ export async function mountMicrophoneQuestion(
     wrap.appendChild(status);
     wrap.appendChild(playback);
 
+    const playable = (url: string): string => (args.fileUrl ? args.fileUrl(url) ?? '' : url);
+
     let recorder: MediaRecorder | null = null;
     let stream: MediaStream | null = null;
     let chunks: BlobPart[] = [];
@@ -97,13 +107,23 @@ export async function mountMicrophoneQuestion(
 
     btnRecord.addEventListener('click', async () => {
         chunks = [];
+        const refused = args.prepare ? await args.prepare() : null;
+        if (refused !== null) {
+            status.textContent = refused;
+            return;
+        }
+        if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+            status.textContent = 'Recording is not available here.';
+            return;
+        }
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch (err) {
             status.textContent = `Microphone unavailable: ${(err as Error).message}`;
             return;
         }
-        recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+        const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+        recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
         recorder.addEventListener('dataavailable', (event) => {
             if (event.data.size > 0) chunks.push(event.data);
         });
@@ -126,7 +146,7 @@ export async function mountMicrophoneQuestion(
                     durationMs,
                     mimeType: blob.type,
                 });
-                playback.src = uploaded.downloadUrl;
+                playback.src = playable(uploaded.downloadUrl);
                 status.textContent = `Recorded ${(durationMs / 1000).toFixed(1)} s.`;
             } catch (err) {
                 status.textContent = `Upload failed: ${(err as Error).message}`;
@@ -155,7 +175,8 @@ export async function mountMicrophoneQuestion(
     });
 
     const initial = question.value as { url?: string; downloadUrl?: string } | null | undefined;
-    if (initial?.url ?? initial?.downloadUrl) {
-        playback.src = (initial.downloadUrl ?? initial.url) as string;
+    const initialUrl = initial?.downloadUrl ?? initial?.url;
+    if (initialUrl) {
+        playback.src = playable(initialUrl);
     }
 }

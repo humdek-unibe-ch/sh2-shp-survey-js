@@ -12,16 +12,28 @@ SPDX-License-Identifier: MPL-2.0
  * The answer names each file by its key; the server drops the links on
  * save and adds fresh ones on load. Clearing a file only changes the
  * answer: the file stays in the response's history, like a core form edit.
+ *
+ * Shared by the web runtime and the app's WebView runtime (mobile), so it
+ * imports no host or map code: each runtime passes what it has.
  */
 
 import type { ISurveyModel } from 'survey-core';
 import type { IUploadedFile } from '../api/surveys';
-import { mountGpxQuestion, mountMicrophoneQuestion, mountVideoQuestion } from './register';
+import type { IGpxTrack } from './gpx';
+import { mountGpxQuestion } from './gpx';
+import { mountMicrophoneQuestion } from './microphone';
+import { mountVideoQuestion } from './video';
 
 export interface IRuntimeFileBridge {
     surveyKey: string;
     responseIdProvider: () => string;
     uploadFile: (questionName: string, file: File) => Promise<IUploadedFile>;
+    /** The map of a GPX answer (web: Leaflet); without it the answer shows its numbers only. */
+    renderGpxMap?: (mapEl: HTMLElement, track: IGpxTrack) => Promise<void>;
+    /** Runs before a recording starts (the app asks the system for the microphone); a message refuses it. */
+    beforeRecording?: () => Promise<string | null>;
+    /** A stored file link as this runtime can open it (the app has no BFF); null when it cannot. */
+    fileUrl?: (url: string) => string | null;
 }
 
 /** The server's reason for a refused upload (wrong type, too large, not your response), shown to the participant. */
@@ -34,6 +46,12 @@ export function registerCustomQuestionRuntime(
     model: ISurveyModel,
     bridge: IRuntimeFileBridge,
 ): void {
+    // SurveyJS keeps a file inside the answer by default ("store as text");
+    // a file is an upload named by its key instead, whatever the survey says.
+    const questions = (model as unknown as { getAllQuestions?: () => Array<{ getType: () => string; storeDataAsText?: boolean }> }).getAllQuestions?.() ?? [];
+    for (const question of questions) {
+        if (question.getType() === 'file') question.storeDataAsText = false;
+    }
     const upload = (questionName: string, file: File): Promise<IUploadedFile> =>
         bridge.uploadFile(questionName, file).catch((error: unknown) => {
             throw new Error(uploadErrorMessage(error));
@@ -67,12 +85,15 @@ export function registerCustomQuestionRuntime(
                 void mountGpxQuestion(options.htmlElement, q, {
                     setAnswer,
                     uploadFile: upload,
+                    renderMap: bridge.renderGpxMap,
                 });
                 break;
             case 'microphone':
                 void mountMicrophoneQuestion(options.htmlElement, q, {
                     setAnswer,
                     uploadFile: upload,
+                    prepare: bridge.beforeRecording,
+                    fileUrl: bridge.fileUrl,
                 });
                 break;
             default:
@@ -119,6 +140,9 @@ export function registerCustomQuestionRuntime(
             } catch {
                 url = undefined;
             }
+        }
+        if (typeof url === 'string' && url !== '' && bridge.fileUrl) {
+            url = bridge.fileUrl(url) ?? undefined;
         }
         if (typeof url === 'string' && url !== '') {
             options.callback('success', url);

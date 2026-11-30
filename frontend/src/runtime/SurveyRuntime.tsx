@@ -60,6 +60,7 @@ import {
 import { LocalDraftStore } from './localDraftStore';
 import { CountdownTimer, type ITimerHandle } from './countdownTimer';
 import { stateMessageHtml } from './stateMessage';
+import { renderGpxMap } from '../custom-questions/gpxMap';
 import { registerCustomQuestionRuntime } from '../custom-questions/runtimeBridge';
 import { registerCustomQuestions } from '../custom-questions/register';
 import { getPluginApi } from './pluginApi';
@@ -152,9 +153,11 @@ export function SurveyRuntime({
     pageModal,
 }: ISurveyJsStyleProps): React.ReactElement | null {
     const runtimeSection = section ?? style;
-    // `survey-js` is the field's name before the upgrade, still in pages published before it.
+    // The survey's id; `survey_js` / `survey-js` (holding the key) in pages published before 0.4.0. The server takes either.
     const surveyIdentifier = useMemo(
-        () => extractFieldString(runtimeSection, 'survey_js') ?? extractFieldString(runtimeSection, 'survey-js'),
+        () => extractFieldString(runtimeSection, 'survey_id')
+            ?? extractFieldString(runtimeSection, 'survey_js')
+            ?? extractFieldString(runtimeSection, 'survey-js'),
         [runtimeSection],
     );
     const texts = useMemo<ISurveyTexts>(() => {
@@ -316,6 +319,7 @@ export function SurveyRuntime({
                     file,
                 });
             },
+            renderGpxMap,
         });
 
         if (config.savePdf) {

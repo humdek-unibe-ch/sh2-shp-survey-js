@@ -34,7 +34,6 @@ const DEFAULT_REQUIRED_MESSAGE: Record<string, string> = {
 };
 
 export function registerVideoQuestion({ componentCollection, serializer }: IRegisterArgs): void {
-    seedSerializerProperties(serializer);
     componentCollection.Instance.add({
         name: 'video',
         title: 'Video reply',
@@ -50,6 +49,8 @@ export function registerVideoQuestion({ componentCollection, serializer }: IRegi
             target.setPropertyValue('renderAs', 'sh2-video-question');
         },
     });
+    // After the component: it creates the `video` class the properties belong to.
+    seedSerializerProperties(serializer);
 }
 
 function seedSerializerProperties(serializer: typeof SerializerType): void {
