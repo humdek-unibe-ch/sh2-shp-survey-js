@@ -50,6 +50,7 @@ export const registerMobile = (): IMobilePluginRegistration =>
         featureFlags: [
             { key: 'gpx', label: 'GPX question type', defaultEnabled: false },
             { key: 'video', label: 'Video question type', defaultEnabled: false },
+            { key: 'microphone', label: 'Voice recording question type', defaultEnabled: false },
             { key: 'rich-text', label: 'Rich-text question type', defaultEnabled: true },
         ],
     });

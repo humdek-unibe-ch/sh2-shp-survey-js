@@ -13,9 +13,13 @@ SPDX-License-Identifier: MPL-2.0
  *     `MobileHostServices` (token + 401-refresh + session-expiry live in the
  *     host; the WebView never sees the token);
  *   - answers the runtime's intents (`LOAD_SURVEY` / `SAVE_PROGRESS` /
- *     `SUBMIT_SURVEY`) by calling `/published`, `/progress`, `/submit` and
+ *     `DISCARD_PROGRESS` / `SUBMIT_SURVEY` / `UPLOAD_FILE`) by calling
+ *     `/published`, `/progress`, `/submit`, `/files` and
  *     returning the result (`SURVEY_LOADED` / `PROGRESS_SAVED` /
- *     `SUBMIT_RESULT` / `SESSION_EXPIRED`);
+ *     `SUBMIT_RESULT` / `UPLOAD_RESULT` / `SESSION_EXPIRED`);
+ *   - asks the app for the microphone or camera (`REQUEST_PERMISSION`,
+ *     `OPEN_APP_SETTINGS`) and keeps the guest key on the device, through the
+ *     optional host services of renderer 0.4.0 (C27 to C29), feature-detected;
  *   - sizes the WebView from `RESIZE`, handles `REQUEST_REDIRECT`, and renders
  *     the loading / error / retry / session-expired chrome around it.
  *
@@ -32,21 +36,26 @@ import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import {
     SurveyHostError,
     type ISurveySectionRef,
+    discardProgress,
     fetchDraft,
     loadPublishedSurvey,
+    restoreGuestKey,
     saveProgress,
     submitSurvey,
+    uploadSurveyFile,
 } from '../api/surveys';
 import {
     BRIDGE_SOURCE,
     isWebviewToHostMessage,
+    type TBridgePermissionState,
     type THostToWebviewMessage,
     type TWebviewToHostMessage,
 } from '../bridge/messages';
-import { SURVEYJS_WEBVIEW_HTML } from '../webview/htmlAsset';
+import { runtimeHtmlFor } from '../webview/htmlAsset';
 import type { IWebViewTransportProps } from './transport/contract';
+import { sectionText } from '../runtime/lifecycle';
 import {
-    buildRuntimeConfigFromSection,
+    buildTextsFromSection,
     extractSurveyId,
     type ISectionLike,
 } from './section';
@@ -58,6 +67,7 @@ export interface ISurveyJsStyleProps {
 
 type TShellState =
     | { kind: 'running' }
+    | { kind: 'login-required' }
     | { kind: 'session-expired' }
     | { kind: 'error'; message: string };
 
@@ -109,6 +119,34 @@ export function chooseRedirectAction(
     return { kind: 'unsupported', target };
 }
 
+/**
+ * A refused load that asks for a login. The host marks every 401 it could not
+ * refresh as an expired session, also for a participant who never signed in;
+ * without a token that is a survey for signed-in users, not an expiry.
+ * Exported for the tests.
+ */
+export function needsLogin(err: SurveyHostError, host: Pick<IMobileHostServices, 'getAccessToken'> | null): boolean {
+    if (host === null || host.getAccessToken() !== null) return false;
+    return err.status === 401 || err.reason === 'authentication_required';
+}
+
+/** The host's upload limit per request (plugins.md section 2, C27); the server may allow less. */
+export const HOST_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * The answer to the runtime's permission request. Only the app asks the
+ * system (C28); an app without the service cannot, except the web preview,
+ * where the browser asks itself. Exported for the tests.
+ */
+export async function permissionFor(
+    host: Pick<IMobileHostServices, 'requestPermission'>,
+    kind: 'microphone' | 'camera',
+    isWeb: boolean,
+): Promise<TBridgePermissionState> {
+    if (host.requestPermission) return host.requestPermission(kind);
+    return isWeb ? 'granted' : 'unavailable';
+}
+
 function loadTransport(): React.ComponentType<IWebViewTransportProps> {
     // Lazy-require the matching transport so the native module
     // (react-native-webview) is never evaluated on web, and the DOM iframe is
@@ -141,8 +179,9 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
         () => (pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
         [pageId, sectionId],
     );
-    const config = useMemo(() => buildRuntimeConfigFromSection(section), [section]);
+    const texts = useMemo(() => buildTextsFromSection(section), [section]);
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
+    const html = useMemo(() => runtimeHtmlFor(host?.apiBaseUrl() ?? null), [host]);
 
     const [state, setState] = useState<TShellState>({ kind: 'running' });
     const [height, setHeight] = useState<number>(320);
@@ -196,14 +235,25 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
             if (!host || !surveyKey || !ref) return;
             switch (message.type) {
                 case 'READY':
-                    post({ source: BRIDGE_SOURCE, type: 'INIT', surveyKey, config, theme: null, locale: null });
+                    post({
+                        source: BRIDGE_SOURCE,
+                        type: 'INIT',
+                        surveyKey,
+                        texts,
+                        theme: null,
+                        locale: null,
+                        apiBaseUrl: host.apiBaseUrl(),
+                        uploadMaxBytes: host.upload ? HOST_UPLOAD_MAX_BYTES : 0,
+                    });
                     return;
                 case 'LOAD_SURVEY':
                     try {
+                        await restoreGuestKey(host);
                         const published = await loadPublishedSurvey(host, surveyKey, ref);
                         let draft: { responseId: string; pageNo: number; data: Record<string, unknown> } | null =
                             null;
-                        if (!config.restartOnRefresh && !published.state.lockoutReason) {
+                        const { runtimeConfig, state: runState } = published;
+                        if (!runtimeConfig.restartOnRefresh && !runState.lockoutReason && !runState.notActive) {
                             try {
                                 const d = await fetchDraft(host, surveyKey, ref, published.state.draft?.responseId);
                                 if (d) {
@@ -221,7 +271,6 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                             source: BRIDGE_SOURCE,
                             type: 'SURVEY_LOADED',
                             definition: published.definition,
-                            tokens: {},
                             extraParams: published.extraParams,
                             runtimeConfig: published.runtimeConfig,
                             state: published.state,
@@ -250,7 +299,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                     return;
                 case 'SUBMIT_SURVEY':
                     try {
-                        const result = await submitSurvey(host, surveyKey, ref, message.data, message.enforce);
+                        const result = await submitSurvey(host, surveyKey, ref, message.data, message.submission);
                         post({
                             source: BRIDGE_SOURCE,
                             type: 'SUBMIT_RESULT',
@@ -274,8 +323,53 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                         });
                     }
                     return;
+                case 'DISCARD_PROGRESS':
+                    // Best effort: the time limit ran out; a leftover draft is dropped by the next run.
+                    await discardProgress(host, surveyKey, ref, message.responseId).catch(() => undefined);
+                    return;
+                case 'UPLOAD_FILE': {
+                    const { requestId } = message;
+                    if (!host.upload) {
+                        post({ source: BRIDGE_SOURCE, type: 'UPLOAD_RESULT', requestId, ok: false, message: 'File uploads need a newer version of the app.' });
+                        return;
+                    }
+                    try {
+                        // The server takes files only for a response saved at least once.
+                        await saveProgress(host, surveyKey, ref, {
+                            responseId: message.responseId,
+                            pageNo: message.pageNo,
+                            payload: { data: message.data, triggerType: 'updated', locale: message.locale ?? null },
+                        });
+                        const file = await uploadSurveyFile({ upload: host.upload.bind(host) }, surveyKey, ref, message);
+                        post({ source: BRIDGE_SOURCE, type: 'UPLOAD_RESULT', requestId, ok: true, file });
+                    } catch (err) {
+                        if (err instanceof SurveyHostError && err.sessionExpired) {
+                            post({ source: BRIDGE_SOURCE, type: 'SESSION_EXPIRED' });
+                            setState({ kind: 'session-expired' });
+                            return;
+                        }
+                        post({
+                            source: BRIDGE_SOURCE,
+                            type: 'UPLOAD_RESULT',
+                            requestId,
+                            ok: false,
+                            message: err instanceof Error ? err.message : 'The file could not be uploaded.',
+                        });
+                    }
+                    return;
+                }
+                case 'REQUEST_PERMISSION': {
+                    const state = await permissionFor(host, message.kind, Platform.OS === 'web').catch(
+                        (): TBridgePermissionState => 'denied',
+                    );
+                    post({ source: BRIDGE_SOURCE, type: 'PERMISSION_RESULT', requestId: message.requestId, state });
+                    return;
+                }
+                case 'OPEN_APP_SETTINGS':
+                    host.openAppSettings?.();
+                    return;
                 case 'RESIZE':
-                    if (message.height > 0) setHeight(Math.ceil(message.height));
+                    if (message.height >= 0) setHeight(Math.ceil(message.height));
                     return;
                 case 'REQUEST_REDIRECT':
                     handleRedirect(message.target, message.external);
@@ -291,6 +385,10 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
             }
 
             function handleHostError(err: unknown): void {
+                if (err instanceof SurveyHostError && needsLogin(err, host)) {
+                    setState({ kind: 'login-required' });
+                    return;
+                }
                 if (err instanceof SurveyHostError && err.sessionExpired) {
                     setState({ kind: 'session-expired' });
                     return;
@@ -301,7 +399,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                 });
             }
         },
-        [host, surveyKey, ref, config, post, handleRedirect],
+        [host, surveyKey, ref, texts, post, handleRedirect],
     );
 
     const onMessage = useCallback(
@@ -344,6 +442,11 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
             />
         );
     }
+    if (state.kind === 'login-required') {
+        // The section's text; an empty one shows nothing.
+        const text = sectionText(texts.loginRequired);
+        return text === null ? null : <Notice tone="neutral" text={text} />;
+    }
     if (state.kind === 'session-expired') {
         return (
             <Notice tone="neutral" text="Your session has expired. Please sign in again to continue." />
@@ -369,7 +472,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
         <View style={{ paddingVertical: 8 }}>
             <Transport
                 key={reloadKey}
-                html={SURVEYJS_WEBVIEW_HTML}
+                html={html}
                 height={height}
                 onMessage={onMessage}
                 setPost={setPost}

@@ -6,21 +6,25 @@ SPDX-License-Identifier: MPL-2.0
  * SurveyJS WebView runtime controller.
  *
  * This is the DOM-free brain of the isolated WebView runtime: given a
- * `survey-core` model and the typed bridge `post`, it owns the survey
+ * `survey-core` model, the section's settings the server returned
+ * (`runtimeConfig`) and the typed bridge `post`, it owns the survey
  * lifecycle WITHOUT touching the network. It emits intents
- * (`SAVE_PROGRESS` / `SUBMIT_SURVEY` / `REQUEST_REDIRECT`) and reacts to the
- * results the native host returns (`SUBMIT_RESULT` / `SESSION_EXPIRED` /
- * `PROGRESS_SAVED` / `SET_LOCALE`).
+ * (`SAVE_PROGRESS` / `DISCARD_PROGRESS` / `SUBMIT_SURVEY` /
+ * `REQUEST_REDIRECT`) and reacts to the results the native host returns
+ * (`SUBMIT_RESULT` / `SESSION_EXPIRED` / `PROGRESS_SAVED` / `SET_LOCALE`).
+ * It follows the web runtime (`frontend/src/runtime/SurveyRuntime.tsx`):
+ * progress is saved on page change and every `autoSaveIntervalSeconds`,
+ * the time limit ends the run, and both stop once the answers are sent.
  *
  * Keeping it framework- and DOM-free means the unit test drives a REAL
  * `survey-core` model (fill -> validate -> complete) headlessly in Node and
  * asserts the controller emits `SUBMIT_SURVEY` (never a `fetch`).
  */
 
+import type { IRuntimeConfig } from '../api/surveys';
 import type { THostToWebviewMessage, TWebviewToHostMessage } from '../bridge/messages';
 import { BRIDGE_SOURCE } from '../bridge/messages';
-import type { IRuntimeSectionConfig } from '../styles/section';
-import { buildEnforcePayload, newResponseId } from './lifecycle';
+import { newResponseId } from './lifecycle';
 
 export type TRuntimeLifecycle =
     | 'booting'
@@ -28,7 +32,10 @@ export type TRuntimeLifecycle =
     | 'ready'
     | 'submitting'
     | 'submitted'
+    | 'submit-failed'
     | 'locked'
+    | 'not-active'
+    | 'timed-out'
     | 'session-expired'
     | 'error';
 
@@ -47,7 +54,7 @@ export interface ISurveyModelLike {
 }
 
 export interface IControllerOptions {
-    config: IRuntimeSectionConfig;
+    config: IRuntimeConfig;
     post: (msg: TWebviewToHostMessage) => void;
     onLifecycle: (lifecycle: TRuntimeLifecycle, detail?: IRuntimeLifecycleDetail) => void;
     /** Response id restored from a server draft, if any. */
@@ -58,7 +65,11 @@ export interface ISurveyRuntimeController {
     attachModel(model: ISurveyModelLike): void;
     handleHostMessage(msg: THostToWebviewMessage): void;
     getResponseId(): string | null;
+    /** The response id, made on first use (an upload before the first save needs it too). */
+    ensureResponseId(): string;
     getLifecycle(): TRuntimeLifecycle;
+    /** Stops the autosave and the time limit (a new response, or the page goes away). */
+    dispose(): void;
 }
 
 /** True for an absolute URL with a scheme (`https://`, `mailto:`-style schemes). */
@@ -71,6 +82,8 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
     let responseId: string | null = options.initialResponseId ?? null;
     let lifecycle: TRuntimeLifecycle = 'booting';
     let model: ISurveyModelLike | null = null;
+    let autosaveTimer: ReturnType<typeof setInterval> | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
     function setLifecycle(next: TRuntimeLifecycle, detail?: IRuntimeLifecycleDetail): void {
         lifecycle = next;
@@ -82,43 +95,70 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
         return responseId;
     }
 
+    function stopTimers(): void {
+        if (autosaveTimer !== null) clearInterval(autosaveTimer);
+        if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+        autosaveTimer = null;
+        timeoutTimer = null;
+    }
+
+    function saveProgress(survey: ISurveyModelLike): void {
+        post({
+            source: BRIDGE_SOURCE,
+            type: 'SAVE_PROGRESS',
+            responseId: ensureResponseId(),
+            pageNo: survey.currentPageNo,
+            data: survey.data,
+            locale: survey.locale,
+        });
+    }
+
     function attachModel(nextModel: ISurveyModelLike): void {
         model = nextModel;
 
-        nextModel.onCurrentPageChanged.add(() => {
-            post({
-                source: BRIDGE_SOURCE,
-                type: 'SAVE_PROGRESS',
-                responseId: ensureResponseId(),
-                pageNo: nextModel.currentPageNo,
-                data: nextModel.data,
-                locale: nextModel.locale,
-            });
-        });
+        nextModel.onCurrentPageChanged.add(() => saveProgress(nextModel));
 
         nextModel.onComplete.add((sender) => {
             setLifecycle('submitting');
-            const enforce = buildEnforcePayload(config, responseId, sender.currentPageNo);
+            const id = ensureResponseId();
             post({
                 source: BRIDGE_SOURCE,
                 type: 'SUBMIT_SURVEY',
-                responseId,
+                responseId: id,
                 data: sender.data,
-                enforce,
+                submission: {
+                    responseId: id,
+                    editMode: false,
+                    progress: { pageNo: sender.currentPageNo, locale: sender.locale },
+                },
             });
         });
+
+        if (config.autoSaveIntervalSeconds > 0) {
+            autosaveTimer = setInterval(() => saveProgress(nextModel), config.autoSaveIntervalSeconds * 1000);
+        }
+        if (config.timeoutMinutes > 0) {
+            timeoutTimer = setTimeout(() => {
+                if (lifecycle !== 'ready') return;
+                stopTimers();
+                setLifecycle('timed-out');
+                if (responseId !== null) {
+                    post({ source: BRIDGE_SOURCE, type: 'DISCARD_PROGRESS', responseId });
+                }
+            }, config.timeoutMinutes * 60 * 1000);
+        }
 
         setLifecycle('ready');
     }
 
     function handleSubmitResult(msg: Extract<THostToWebviewMessage, { type: 'SUBMIT_RESULT' }>): void {
         if (msg.ok) {
+            // Answered: no more autosaves, and the time limit no longer applies.
+            stopTimers();
             responseId = msg.responseId;
-            if (config.oncePerUser || config.oncePerSchedule) {
-                setLifecycle('locked');
-            } else {
-                setLifecycle('submitted', { submittedAt: msg.submittedAt });
-            }
+            // Right after a submit the success message shows, also with once per
+            // user; the "done" text is for coming back.
+            setLifecycle('submitted', { submittedAt: msg.submittedAt });
             if (config.redirectAtEnd) {
                 post({
                     source: BRIDGE_SOURCE,
@@ -129,11 +169,17 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
             }
             return;
         }
+        if (msg.reason === 'not_active') {
+            stopTimers();
+            setLifecycle('not-active');
+            return;
+        }
         if (msg.reason === 'already_submitted_once' || msg.reason === 'already_submitted_in_window') {
+            stopTimers();
             setLifecycle('locked');
             return;
         }
-        setLifecycle('error', { message: msg.message });
+        setLifecycle('submit-failed', { message: msg.message });
     }
 
     function handleHostMessage(msg: THostToWebviewMessage): void {
@@ -142,6 +188,7 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
                 handleSubmitResult(msg);
                 return;
             case 'SESSION_EXPIRED':
+                stopTimers();
                 setLifecycle('session-expired');
                 return;
             case 'PROGRESS_SAVED':
@@ -161,6 +208,8 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
         attachModel,
         handleHostMessage,
         getResponseId: () => responseId,
+        ensureResponseId,
         getLifecycle: () => lifecycle,
+        dispose: stopTimers,
     };
 }

@@ -7,14 +7,16 @@ SPDX-License-Identifier: MPL-2.0
  * model (headless, no DOM), so it certifies actual SurveyJS behaviour rather
  * than a mock.
  *
- * The controller is the brain of the isolated WebView runtime. It must:
+ * The controller is the brain of the isolated WebView runtime. With the
+ * section's settings the server returned (`runtimeConfig`) it must:
  *   - gate completion on validation (invalid -> no submit intent),
- *   - on completion EMIT a `SUBMIT_SURVEY` intent (never call the backend) so
- *     the native host can perform the authenticated request,
- *   - persist per-page progress as a `SAVE_PROGRESS` intent on page change,
- *   - react to the host's `SUBMIT_RESULT` by showing submitted / locked and, if
- *     configured, emitting `REQUEST_REDIRECT`,
- *   - surface `SESSION_EXPIRED`.
+ *   - on completion EMIT a `SUBMIT_SURVEY` intent (never call the backend)
+ *     that says which response it is and sends no limits,
+ *   - save progress on page change and every `autoSaveIntervalSeconds`,
+ *   - end the run when the time limit runs out and drop its progress,
+ *   - after a successful submit stop both timers and show the success step,
+ *     also with once per user,
+ *   - react to refusals (already answered, closed) and session expiry.
  *
  * `crypto.getRandomValues` is provided by Node's global `crypto`; survey-core's
  * focus-on-error path needs a DOM, so the test validates explicitly and uses
@@ -22,29 +24,52 @@ SPDX-License-Identifier: MPL-2.0
  * does after a successful validation.
  */
 
-import { describe, expect, it } from 'vitest';
-import { Model } from 'survey-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Model, settings } from 'survey-core';
 
-import {
-    createSurveyRuntimeController,
-    type TRuntimeLifecycle,
-} from '../../src/runtime/controller';
-import { buildRuntimeConfigFromSection, type IRuntimeSectionConfig } from '../../src/styles/section';
+import type { IRuntimeConfig } from '../../src/api/surveys';
+import { createSurveyRuntimeController, type TRuntimeLifecycle } from '../../src/runtime/controller';
+import { COMMENT_SUFFIX } from '../../src/runtime/lifecycle';
 import { BRIDGE_SOURCE, type TWebviewToHostMessage } from '../../src/bridge/messages';
 
-function setup(configOverrides: Partial<Record<string, string>> = {}, definition?: object) {
-    const config: IRuntimeSectionConfig = buildRuntimeConfigFromSection({ id: 1, fields: configOverrides });
+const BASE_CONFIG: IRuntimeConfig = {
+    restartOnRefresh: false,
+    autoSaveIntervalSeconds: 0,
+    timeoutMinutes: 0,
+    savePdf: false,
+    closeModalOnSave: false,
+    redirectAtEnd: null,
+    urlParams: false,
+    oncePerUser: false,
+    oncePerSchedule: false,
+    autoSessionKey: false,
+    keyedRows: false,
+    labelSurveyDone: null,
+    labelSurveyNotActive: null,
+};
+
+const ONE_PAGE = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', isRequired: true }] }] };
+
+function setup(configOverrides: Partial<IRuntimeConfig> = {}, definition: object = ONE_PAGE) {
     const posts: TWebviewToHostMessage[] = [];
     const lifecycles: TRuntimeLifecycle[] = [];
     const controller = createSurveyRuntimeController({
-        config,
+        config: { ...BASE_CONFIG, ...configOverrides },
         post: (msg) => posts.push(msg),
         onLifecycle: (lc) => lifecycles.push(lc),
     });
-    const model = new Model(
-        definition ?? { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', isRequired: true }] }] },
-    );
-    return { config, posts, lifecycles, controller, model };
+    const model = new Model(definition);
+    return { posts, lifecycles, controller, model };
+}
+
+function succeed(controller: ReturnType<typeof setup>['controller'], responseId = 'R_SERVER'): void {
+    controller.handleHostMessage({
+        source: BRIDGE_SOURCE,
+        type: 'SUBMIT_RESULT',
+        ok: true,
+        responseId,
+        submittedAt: '2026-06-24T10:00:00Z',
+    });
 }
 
 describe('SurveyJS WebView controller — completion', () => {
@@ -55,8 +80,8 @@ describe('SurveyJS WebView controller — completion', () => {
         expect(posts.find((m) => m.type === 'SUBMIT_SURVEY')).toBeUndefined();
     });
 
-    it('emits SUBMIT_SURVEY (never a fetch) once valid + completed', () => {
-        const { controller, model, posts, lifecycles } = setup();
+    it('emits SUBMIT_SURVEY with the response it is and no limits, once valid + completed', () => {
+        const { controller, model, posts, lifecycles } = setup({ oncePerUser: true });
         controller.attachModel(model);
         model.data = { q1: 'hello' };
         expect(model.validate()).toBe(true);
@@ -67,90 +92,71 @@ describe('SurveyJS WebView controller — completion', () => {
         if (submit && submit.type === 'SUBMIT_SURVEY') {
             expect(submit.source).toBe(BRIDGE_SOURCE);
             expect(submit.data).toEqual({ q1: 'hello' });
-            expect(submit.enforce).toMatchObject({ progress: { triggerType: 'finished' } });
-            expect(typeof submit.responseId === 'string' || submit.responseId === null).toBe(true);
+            expect(submit.responseId).toMatch(/^R_/);
+            expect(submit.submission).toEqual({
+                responseId: submit.responseId,
+                editMode: false,
+                progress: { pageNo: 0, locale: model.locale },
+            });
+            expect(submit.submission).not.toHaveProperty('oncePerUser');
         }
         expect(lifecycles).toContain('submitting');
     });
 
-    it('shows "submitted" on a successful host result for a repeatable survey', () => {
-        const { controller, model, lifecycles } = setup();
+    it('shows the success step after a submit, also with once per user', () => {
+        const { controller, model } = setup({ oncePerUser: true });
         controller.attachModel(model);
-        controller.handleHostMessage({
-            source: BRIDGE_SOURCE,
-            type: 'SUBMIT_RESULT',
-            ok: true,
-            responseId: 'R_SERVER',
-            submittedAt: '2026-06-24T10:00:00Z',
-        });
+        succeed(controller);
         expect(controller.getLifecycle()).toBe('submitted');
         expect(controller.getResponseId()).toBe('R_SERVER');
-        expect(lifecycles).toContain('submitted');
     });
 
-    it('locks (not "submitted") when once_per_user is set', () => {
-        const { controller, model } = setup({ once_per_user: '1' });
-        controller.attachModel(model);
-        controller.handleHostMessage({
-            source: BRIDGE_SOURCE,
-            type: 'SUBMIT_RESULT',
-            ok: true,
-            responseId: 'R_1',
-            submittedAt: '2026-06-24T10:00:00Z',
-        });
-        expect(controller.getLifecycle()).toBe('locked');
-    });
-
-    it('emits REQUEST_REDIRECT after submit when redirect_at_end is set', () => {
-        const internal = setup({ redirect_at_end: '/thank-you' });
+    it('emits REQUEST_REDIRECT after submit when the section redirects at the end', () => {
+        const internal = setup({ redirectAtEnd: '/thank-you' });
         internal.controller.attachModel(internal.model);
-        internal.controller.handleHostMessage({
-            source: BRIDGE_SOURCE,
-            type: 'SUBMIT_RESULT',
-            ok: true,
-            responseId: 'R_1',
-            submittedAt: '2026-06-24T10:00:00Z',
-        });
+        succeed(internal.controller);
         const redirect = internal.posts.find((m) => m.type === 'REQUEST_REDIRECT');
-        expect(redirect).toBeDefined();
-        if (redirect && redirect.type === 'REQUEST_REDIRECT') {
-            expect(redirect.target).toBe('/thank-you');
-            expect(redirect.external).toBe(false);
-        }
+        expect(redirect && redirect.type === 'REQUEST_REDIRECT' ? [redirect.target, redirect.external] : null).toEqual([
+            '/thank-you',
+            false,
+        ]);
 
-        const external = setup({ redirect_at_end: 'https://example.com/done' });
+        const external = setup({ redirectAtEnd: 'https://example.com/done' });
         external.controller.attachModel(external.model);
-        external.controller.handleHostMessage({
-            source: BRIDGE_SOURCE,
-            type: 'SUBMIT_RESULT',
-            ok: true,
-            responseId: 'R_2',
-            submittedAt: '2026-06-24T10:00:00Z',
-        });
+        succeed(external.controller);
         const ext = external.posts.find((m) => m.type === 'REQUEST_REDIRECT');
         expect(ext && ext.type === 'REQUEST_REDIRECT' ? ext.external : null).toBe(true);
     });
 
-    it('locks on an already-submitted host error and surfaces session expiry', () => {
-        const locked = setup();
-        locked.controller.attachModel(locked.model);
-        locked.controller.handleHostMessage({
-            source: BRIDGE_SOURCE,
-            type: 'SUBMIT_RESULT',
-            ok: false,
-            reason: 'already_submitted_once',
-            message: 'nope',
-        });
-        expect(locked.controller.getLifecycle()).toBe('locked');
+    it('locks on an already-answered refusal, closes on not_active, and shows the error step otherwise', () => {
+        const refuse = (reason: string): TRuntimeLifecycle => {
+            const { controller, model } = setup();
+            controller.attachModel(model);
+            controller.handleHostMessage({ source: BRIDGE_SOURCE, type: 'SUBMIT_RESULT', ok: false, reason, message: 'no' });
+            return controller.getLifecycle();
+        };
+        expect(refuse('already_submitted_once')).toBe('locked');
+        expect(refuse('already_submitted_in_window')).toBe('locked');
+        expect(refuse('not_active')).toBe('not-active');
+        expect(refuse('server_error')).toBe('submit-failed');
+    });
 
-        const expired = setup();
-        expired.controller.attachModel(expired.model);
-        expired.controller.handleHostMessage({ source: BRIDGE_SOURCE, type: 'SESSION_EXPIRED' });
-        expect(expired.controller.getLifecycle()).toBe('session-expired');
+    it('surfaces session expiry', () => {
+        const { controller, model } = setup();
+        controller.attachModel(model);
+        controller.handleHostMessage({ source: BRIDGE_SOURCE, type: 'SESSION_EXPIRED' });
+        expect(controller.getLifecycle()).toBe('session-expired');
     });
 });
 
-describe('SurveyJS WebView controller — progress', () => {
+describe('SurveyJS WebView controller — progress and time limit', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('emits SAVE_PROGRESS with an ensured response id on page change', () => {
         const twoPage = {
             pages: [
@@ -165,11 +171,66 @@ describe('SurveyJS WebView controller — progress', () => {
         model.nextPage();
 
         const save = posts.find((m) => m.type === 'SAVE_PROGRESS');
-        expect(save).toBeDefined();
-        if (save && save.type === 'SAVE_PROGRESS') {
-            expect(save.responseId).toMatch(/^R_/);
-            expect(save.pageNo).toBe(1);
-            expect(save.data).toMatchObject({ q1: 'a' });
+        expect(save && save.type === 'SAVE_PROGRESS' ? [save.pageNo, save.data] : null).toEqual([1, { q1: 'a' }]);
+        expect(save && save.type === 'SAVE_PROGRESS' ? save.responseId : '').toMatch(/^R_/);
+    });
+
+    it('saves progress every autosave interval and stops once the answers are sent', () => {
+        const { controller, model, posts } = setup({ autoSaveIntervalSeconds: 10 });
+        controller.attachModel(model);
+        model.data = { q1: 'a' };
+
+        vi.advanceTimersByTime(25_000);
+        expect(posts.filter((m) => m.type === 'SAVE_PROGRESS')).toHaveLength(2);
+
+        succeed(controller);
+        vi.advanceTimersByTime(60_000);
+        expect(posts.filter((m) => m.type === 'SAVE_PROGRESS')).toHaveLength(2);
+    });
+
+    it('ends the run when the time limit runs out and drops its progress', () => {
+        const { controller, model, posts } = setup({ timeoutMinutes: 1, autoSaveIntervalSeconds: 10 });
+        controller.attachModel(model);
+        vi.advanceTimersByTime(60_000);
+
+        expect(controller.getLifecycle()).toBe('timed-out');
+        const discard = posts.find((m) => m.type === 'DISCARD_PROGRESS');
+        expect(discard && discard.type === 'DISCARD_PROGRESS' ? discard.responseId : '').toMatch(/^R_/);
+        const saves = posts.filter((m) => m.type === 'SAVE_PROGRESS').length;
+        vi.advanceTimersByTime(60_000);
+        expect(posts.filter((m) => m.type === 'SAVE_PROGRESS')).toHaveLength(saves);
+    });
+
+    it('keeps the thank-you step when the time limit passes after a submit', () => {
+        const { controller, model } = setup({ timeoutMinutes: 1 });
+        controller.attachModel(model);
+        succeed(controller);
+        vi.advanceTimersByTime(120_000);
+        expect(controller.getLifecycle()).toBe('submitted');
+    });
+
+    it('stops its timers when disposed (a new response replaces it)', () => {
+        const { controller, model, posts } = setup({ autoSaveIntervalSeconds: 5 });
+        controller.attachModel(model);
+        controller.dispose();
+        vi.advanceTimersByTime(30_000);
+        expect(posts.filter((m) => m.type === 'SAVE_PROGRESS')).toHaveLength(0);
+    });
+});
+
+describe('SurveyJS comment suffix', () => {
+    it('keeps an "Other" comment under a key the core data table accepts', () => {
+        const previous = settings.commentSuffix;
+        settings.commentSuffix = COMMENT_SUFFIX;
+        try {
+            const model = new Model({
+                elements: [{ type: 'radiogroup', name: 'colour', choices: ['red'], showOtherItem: true }],
+            });
+            model.setValue('colour', 'other');
+            model.getQuestionByName('colour').comment = 'teal';
+            expect(model.data).toEqual({ colour: 'other', colour_Comment: 'teal' });
+        } finally {
+            settings.commentSuffix = previous;
         }
     });
 });

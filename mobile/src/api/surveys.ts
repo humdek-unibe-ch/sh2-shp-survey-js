@@ -17,8 +17,9 @@ SPDX-License-Identifier: MPL-2.0
  * (there is no preview/test branch on the backend).
  *
  * Only the runtime routes the renderer needs are wrapped: hydrate
- * (`published`), per-page progress (`progress`), submit (`submit`). The
- * file/choices/edit pipeline stays web-only.
+ * (`published`), progress (`progress`: read, save, discard), uploads
+ * (`files`, through `host.upload`) and submit (`submit`). Edit links stay
+ * web-only.
  */
 
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
@@ -51,6 +52,8 @@ export interface ISurveySectionRef {
 
 export interface IPublishedRuntimeState {
     isAuthenticated: boolean;
+    /** Who is answering: `user:<id>` or `guest`. */
+    viewer: string;
     /** Outside the section's daily window, in the participant's timezone. */
     notActive: boolean;
     lockoutReason: { reason: string; responseId: string; submittedAt: string | null } | null;
@@ -75,6 +78,14 @@ export interface ISubmitResult {
     submittedAt: string;
 }
 
+/** An upload, stored by the core as a form file of the response; `key` names it in the answer. */
+export interface IUploadedFile {
+    key: string;
+    filename: string;
+    mimeType: string;
+    downloadUrl: string;
+}
+
 export interface IDraftPayload {
     responseId: string;
     pageNo: number;
@@ -82,12 +93,8 @@ export interface IDraftPayload {
     lastSavedAt: string | null;
 }
 
-export interface ISubmissionEnforcePayload {
-    oncePerUser?: boolean;
-    oncePerSchedule?: boolean;
-    allowAnonymous?: boolean;
-    windowStart?: string | null;
-    windowEnd?: string | null;
+/** What the client says about a submit: which response, and where the participant stands. */
+export interface ISubmissionPayload {
     responseId?: string;
     editMode?: boolean;
     progress?: Record<string, unknown>;
@@ -111,12 +118,41 @@ export class SurveyHostError extends Error {
 const PLUGIN_API_PATH = '/cms-api/v1/plugins/sh2-shp-survey-js';
 
 /**
- * The guest key for this app run: a random 128-bit id sent as the
- * `guest_key` query parameter (a custom header would fail the CORS preflight
- * when the shell is cross-origin). It finds a guest's response again within
- * the run; a signed-in participant is found by their account.
+ * The guest key: a random 128-bit id sent as the `guest_key` query parameter
+ * (a custom header would fail the CORS preflight when the shell is
+ * cross-origin). It finds a guest's response again; a signed-in participant is
+ * found by their account. Like the web keeps it in the browser, the app keeps
+ * it on the device ({@link restoreGuestKey}); it is not an auth token.
  */
 let guestKey: string | null = null;
+let guestKeyRestore: Promise<void> | null = null;
+
+const PLUGIN_ID = 'sh2-shp-survey-js';
+const GUEST_KEY_ITEM = 'guest_key';
+
+/**
+ * Reads the guest key from the plugin's device storage (host service C29), or
+ * stores a new one, once per app run, so a guest finds their unfinished survey
+ * again after the app was closed. Without device storage (an older app) the key
+ * lives for the run.
+ */
+export function restoreGuestKey(host: IMobileHostServices): Promise<void> {
+    guestKeyRestore ??= (async () => {
+        const storage = host.getPluginStorage?.(PLUGIN_ID);
+        if (!storage) return;
+        try {
+            const stored = await storage.getItem(GUEST_KEY_ITEM);
+            if (stored !== null && /^[a-f0-9]{32}$/.test(stored)) {
+                guestKey = stored;
+                return;
+            }
+            await storage.setItem(GUEST_KEY_ITEM, currentGuestKey());
+        } catch {
+            // The device store failed: the key lives for this run.
+        }
+    })();
+    return guestKeyRestore;
+}
 
 function currentGuestKey(): string {
     if (guestKey === null) {
@@ -211,19 +247,54 @@ export async function saveProgress(
     return unwrap<IDraftPayload>(res);
 }
 
-/** The server ignores any limit in `enforce`: it reads them from the section. */
+/** The server reads every limit from the section; the client only says which response this is. */
 export async function submitSurvey(
     host: IMobileHostServices,
     key: string,
     ref: ISurveySectionRef,
     answers: Record<string, unknown>,
-    enforce?: ISubmissionEnforcePayload,
+    submission?: ISubmissionPayload,
 ): Promise<ISubmitResult> {
     const res = await host.request<{ data: ISubmitResult }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/submit`,
         method: 'POST',
         query: sectionQuery(ref),
-        body: { answers, enforce: { responseId: enforce?.responseId, editMode: enforce?.editMode ?? false, progress: enforce?.progress ?? {} } },
+        body: { answers, enforce: { responseId: submission?.responseId, editMode: submission?.editMode ?? false, progress: submission?.progress ?? {} } },
     });
     return unwrap<ISubmitResult>(res);
+}
+
+/**
+ * Uploads a file answer through the host (`host.upload`, C27); the server
+ * stores it as a core form file of the response and answers its key and a
+ * signed link. The caller checks the host can upload.
+ */
+export async function uploadSurveyFile(
+    host: Required<Pick<IMobileHostServices, 'upload'>>,
+    key: string,
+    ref: ISurveySectionRef,
+    file: { responseId: string; questionName: string; name: string; mimeType: string; base64: string },
+): Promise<IUploadedFile> {
+    const res = await host.upload<{ data: IUploadedFile }>({
+        path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/files`,
+        query: sectionQuery(ref),
+        fields: { responseId: file.responseId, questionName: file.questionName },
+        files: [{ field: 'file', name: file.name, type: file.mimeType || 'application/octet-stream', base64: file.base64 }],
+    });
+    return unwrap<IUploadedFile>(res);
+}
+
+/** Drops the saved progress of a response (when the time limit runs out). */
+export async function discardProgress(
+    host: IMobileHostServices,
+    key: string,
+    ref: ISurveySectionRef,
+    responseId: string,
+): Promise<void> {
+    const res = await host.request({
+        path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
+        method: 'DELETE',
+        query: sectionQuery(ref, { responseId }),
+    });
+    unwrap<unknown>(res);
 }

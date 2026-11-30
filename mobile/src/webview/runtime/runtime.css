@@ -45,3 +45,64 @@ body {
     font-size: 15px;
     line-height: 1.5;
 }
+
+.sh2-survey-status__title {
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.sh2-survey-status--success {
+    color: #0e793c;
+}
+
+.sh2-survey-status--error {
+    color: #c20e4d;
+}
+
+.sh2-survey-spinner {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    border: 3px solid #e6f1fe;
+    border-top-color: #006fee;
+    border-radius: 50%;
+    animation: sh2-survey-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sh2-survey-spinner {
+        animation-duration: 2.4s;
+    }
+}
+
+@keyframes sh2-survey-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.sh2-survey-button {
+    margin-top: 16px;
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 1px solid #d4d4d8;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #11181c;
+    font: inherit;
+    font-weight: 500;
+}
+
+.sh2-survey-button:focus-visible {
+    outline: 2px solid #006fee;
+    outline-offset: 2px;
+}
+
+.sh2-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

@@ -12,172 +12,341 @@ SPDX-License-Identifier: MPL-2.0
  * the bridge and the native host performs every authenticated call and
  * returns the result.
  *
+ * The plugin's own question types (rich text, video, GPX, voice recording)
+ * and file answers use the web runtime's code (`frontend/src/custom-questions`);
+ * files go to the server through the host (`UPLOAD_FILE`), and a recording
+ * starts only after the app was asked for the microphone (`REQUEST_PERMISSION`).
+ *
+ * The steps around the survey (loading, done, closed, time up, sent, failed)
+ * show the section's texts, as on web: messages as sanitized HTML, titles and
+ * loading labels as plain text. An empty text shows nothing, only the error
+ * texts have a default.
+ *
  * Built ONLY by the WebView Vite bundle (`vite.webview.config.ts`) into a
  * single self-contained HTML (survey-core + survey-react-ui JS/CSS inlined,
  * no CDN). Excluded from the package `tsc`.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Model } from 'survey-core';
+import { ComponentCollection, Model, Serializer, settings } from 'survey-core';
 import { Survey } from 'survey-react-ui';
 
+import { registerGpxQuestion } from '../../../../frontend/src/custom-questions/gpx';
+import { registerMicrophoneQuestion } from '../../../../frontend/src/custom-questions/microphone';
+import { registerRichTextQuestion } from '../../../../frontend/src/custom-questions/richText';
+import { registerCustomQuestionRuntime } from '../../../../frontend/src/custom-questions/runtimeBridge';
+import { registerVideoQuestion } from '../../../../frontend/src/custom-questions/video';
+import '../../../../frontend/src/custom-questions/custom-questions.css';
+import type { IRuntimeConfig } from '../../api/surveys';
 import { BRIDGE_SOURCE, BRIDGE_PROTOCOL_VERSION } from '../../bridge/messages';
 import type { THostToWebviewMessage } from '../../bridge/messages';
 import {
     createSurveyRuntimeController,
+    isExternalRedirect,
     type ISurveyRuntimeController,
     type TRuntimeLifecycle,
 } from '../../runtime/controller';
-import { isOutsideSchedule, stripHtml } from '../../runtime/lifecycle';
-import type { IRuntimeSectionConfig } from '../../styles/section';
+import { COMMENT_SUFFIX, appFileUrl, sectionText } from '../../runtime/lifecycle';
+import type { ISurveyTexts } from '../../styles/section';
 import { createRuntimeBridge, type IRuntimeBridge } from './bridge';
+import { createHostCalls, type IHostCalls } from './hostCalls';
+import { sectionHtml } from './safeHtml';
 
-interface IRuntimeLabels {
-    surveyDone: string | null;
-    surveyNotActive: string | null;
-}
+settings.commentSuffix = COMMENT_SUFFIX;
+
+// The plugin's question types, as the web registers them (without the host's
+// rich text editor: a rich text question is a plain text box here).
+registerRichTextQuestion({ componentCollection: ComponentCollection, richTextEditor: null });
+registerVideoQuestion({ componentCollection: ComponentCollection, serializer: Serializer });
+registerGpxQuestion({ componentCollection: ComponentCollection, serializer: Serializer });
+registerMicrophoneQuestion({ componentCollection: ComponentCollection, serializer: Serializer });
+
+type TSurveyLoaded = Extract<THostToWebviewMessage, { type: 'SURVEY_LOADED' }>;
 
 export function SurveyWebviewApp(): React.ReactElement {
     const [lifecycle, setLifecycle] = useState<TRuntimeLifecycle>('booting');
     const [model, setModel] = useState<Model | null>(null);
     const [statusText, setStatusText] = useState<string | null>(null);
+    const [texts, setTexts] = useState<ISurveyTexts | null>(null);
+    const [runtimeConfig, setRuntimeConfig] = useState<IRuntimeConfig | null>(null);
 
     const bridgeRef = useRef<IRuntimeBridge | null>(null);
     const controllerRef = useRef<ISurveyRuntimeController | null>(null);
-    const configRef = useRef<IRuntimeSectionConfig | null>(null);
+    const hostCallsRef = useRef<IHostCalls | null>(null);
+    const apiBaseUrlRef = useRef<string | null>(null);
+    const surveyKeyRef = useRef<string>('');
     const localeRef = useRef<string | null>(null);
-    const labelsRef = useRef<IRuntimeLabels>({ surveyDone: null, surveyNotActive: null });
+    const loadedRef = useRef<TSurveyLoaded | null>(null);
 
     useEffect(() => {
         const bridge = createRuntimeBridge((message) => handleHostMessage(message));
         bridgeRef.current = bridge;
         setLifecycle('loading');
         bridge.post({ source: BRIDGE_SOURCE, type: 'READY', protocolVersion: BRIDGE_PROTOCOL_VERSION });
-        return () => bridge.dispose();
+        return () => {
+            controllerRef.current?.dispose();
+            bridge.dispose();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Report content height to the native host so it can size the WebView.
+    // Report the content's height to the native host so it can size the WebView.
+    // Measured on `#root`: the document is never shorter than the WebView, so
+    // its height could only grow and a short step after a long survey would
+    // keep the survey's height.
     useEffect(() => {
+        const root = document.getElementById('root');
+        if (!root) return undefined;
         const report = (): void => {
-            const height = document.documentElement.scrollHeight;
+            const height = Math.ceil(root.getBoundingClientRect().height);
             bridgeRef.current?.post({ source: BRIDGE_SOURCE, type: 'RESIZE', height });
         };
         report();
         const observer = new ResizeObserver(report);
-        observer.observe(document.documentElement);
+        observer.observe(root);
         return () => observer.disconnect();
     }, [lifecycle, model]);
 
     function handleHostMessage(message: THostToWebviewMessage): void {
         switch (message.type) {
-            case 'INIT': {
-                configRef.current = message.config;
+            case 'INIT':
+                setTexts(message.texts);
                 localeRef.current = message.locale;
-                if (isOutsideSchedule(message.config)) {
-                    setStatusText(stripHtml(message.config.labelSurveyNotActive));
-                    setLifecycle('locked');
-                    return;
-                }
-                bridgeRef.current?.post({
-                    source: BRIDGE_SOURCE,
-                    type: 'LOAD_SURVEY',
-                    surveyKey: message.surveyKey,
-                });
+                apiBaseUrlRef.current = message.apiBaseUrl;
+                surveyKeyRef.current = message.surveyKey;
+                if (bridgeRef.current) hostCallsRef.current = createHostCalls(bridgeRef.current.post, message.uploadMaxBytes);
+                bridgeRef.current?.post({ source: BRIDGE_SOURCE, type: 'LOAD_SURVEY', surveyKey: message.surveyKey });
                 return;
-            }
-            case 'SURVEY_LOADED': {
-                labelsRef.current = {
-                    surveyDone: message.runtimeConfig.labelSurveyDone,
-                    surveyNotActive: message.runtimeConfig.labelSurveyNotActive,
-                };
+            case 'SURVEY_LOADED':
+                loadedRef.current = message;
+                setRuntimeConfig(message.runtimeConfig);
                 if (message.state.lockoutReason) {
-                    setStatusText(stripHtml(message.runtimeConfig.labelSurveyDone));
                     setLifecycle('locked');
                     return;
                 }
-                buildModel(message);
+                if (message.state.notActive) {
+                    setLifecycle('not-active');
+                    return;
+                }
+                buildModel(message, message.draft);
                 return;
-            }
             default:
+                if (hostCallsRef.current?.handle(message)) return;
                 controllerRef.current?.handleHostMessage(message);
                 return;
         }
     }
 
-    function buildModel(message: Extract<THostToWebviewMessage, { type: 'SURVEY_LOADED' }>): void {
-        const config = configRef.current;
-        if (!config || !bridgeRef.current) return;
+    function buildModel(message: TSurveyLoaded, draft: TSurveyLoaded['draft']): void {
+        if (!bridgeRef.current) return;
+        controllerRef.current?.dispose();
 
         const nextModel = new Model(message.definition);
-        const variables = { ...message.tokens, ...message.extraParams };
-        for (const [key, value] of Object.entries(variables)) {
+        for (const [key, value] of Object.entries(message.extraParams)) {
             nextModel.setVariable(key, value);
         }
         if (localeRef.current) nextModel.locale = localeRef.current;
 
         let initialResponseId: string | null = null;
-        if (message.draft) {
-            nextModel.data = { ...message.draft.data };
-            if (Number.isInteger(message.draft.pageNo) && message.draft.pageNo >= 0) {
-                nextModel.currentPageNo = message.draft.pageNo;
+        if (draft) {
+            nextModel.data = { ...draft.data };
+            if (Number.isInteger(draft.pageNo) && draft.pageNo >= 0) {
+                nextModel.currentPageNo = draft.pageNo;
             }
-            initialResponseId = message.draft.responseId;
+            initialResponseId = draft.responseId;
         }
 
         const controller = createSurveyRuntimeController({
-            config,
+            config: message.runtimeConfig,
             post: bridgeRef.current.post,
             initialResponseId,
             onLifecycle: (next, detail) => {
-                if (next === 'locked') setStatusText(stripHtml(labelsRef.current.surveyDone));
+                setStatusText(detail?.message ?? null);
                 setLifecycle(next);
-                if (detail?.message) setStatusText(detail.message);
             },
         });
         controllerRef.current = controller;
+        wireFiles(nextModel, controller);
         controller.attachModel(nextModel);
         setModel(nextModel);
+    }
+
+    /**
+     * File answers and the plugin's question types upload through the host,
+     * which first saves the answers so far (the server takes files only for a
+     * saved response). The answer keeps the file's key, never its content.
+     */
+    function wireFiles(nextModel: Model, controller: ISurveyRuntimeController): void {
+        registerCustomQuestionRuntime(nextModel, {
+            surveyKey: surveyKeyRef.current,
+            responseIdProvider: () => controller.ensureResponseId(),
+            uploadFile: (questionName, file) => {
+                const calls = hostCallsRef.current;
+                if (!calls) return Promise.reject(new Error('The app is not ready.'));
+                const progress = {
+                    responseId: controller.ensureResponseId(),
+                    pageNo: nextModel.currentPageNo,
+                    data: nextModel.data as Record<string, unknown>,
+                    locale: nextModel.locale,
+                };
+                // `body.error` is where the shared code reads the server's reason.
+                return calls.upload(progress, questionName, file).catch((error: unknown) => {
+                    const message = error instanceof Error ? error.message : 'The file could not be uploaded.';
+                    throw Object.assign(new Error(message), { body: { error: message } });
+                });
+            },
+            beforeRecording: askForMicrophone,
+            fileUrl: (url) => appFileUrl(apiBaseUrlRef.current, url),
+        });
+    }
+
+    /** Only the app asks the system; a blocked microphone sends the participant to the app's settings. */
+    async function askForMicrophone(): Promise<string | null> {
+        const calls = hostCallsRef.current;
+        if (!calls) return 'The app is not ready.';
+        const state = await calls.permission('microphone');
+        switch (state) {
+            case 'granted':
+                return null;
+            case 'blocked':
+                calls.openSettings();
+                return 'Allow the microphone for this app in the settings, then record again.';
+            case 'unavailable':
+                return 'Recording needs a newer version of the app.';
+            default:
+                return 'Recording needs access to the microphone.';
+        }
+    }
+
+    /** A link in a section text goes through the host, like a redirect; the WebView itself never navigates. */
+    function followLink(event: React.MouseEvent<HTMLElement>): void {
+        const link = (event.target as HTMLElement).closest('a');
+        const target = link?.getAttribute('href');
+        if (!target) return;
+        event.preventDefault();
+        bridgeRef.current?.post({ source: BRIDGE_SOURCE, type: 'REQUEST_REDIRECT', target, external: isExternalRedirect(target) });
+    }
+
+    /** "New response": a fresh survey, with a new response id and no draft. */
+    function startOver(): void {
+        const loaded = loadedRef.current;
+        if (!loaded) return;
+        setStatusText(null);
+        buildModel(loaded, null);
     }
 
     if (lifecycle === 'ready' && model) {
         return <Survey model={model} />;
     }
 
-    return <StatusView lifecycle={lifecycle} statusText={statusText} />;
+    return (
+        <StatusView
+            lifecycle={lifecycle}
+            statusText={statusText}
+            texts={texts}
+            canStartOver={runtimeConfig !== null && !runtimeConfig.oncePerUser && !runtimeConfig.oncePerSchedule}
+            onStartOver={startOver}
+            onLinkClick={followLink}
+        />
+    );
 }
 
-function StatusView({
-    lifecycle,
-    statusText,
-}: {
+interface IStatusViewProps {
     lifecycle: TRuntimeLifecycle;
     statusText: string | null;
-}): React.ReactElement {
-    const message = resolveStatusMessage(lifecycle, statusText);
+    texts: ISurveyTexts | null;
+    canStartOver: boolean;
+    onStartOver: () => void;
+    onLinkClick: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
+function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, onLinkClick }: IStatusViewProps): React.ReactElement | null {
+    const text = (value: string | null | undefined): string | null => sectionText(value ?? null);
+    switch (lifecycle) {
+        case 'booting':
+        case 'loading':
+            return <Busy label={text(texts?.loading)} />;
+        case 'submitting':
+            return <Busy label={text(texts?.submitting)} hiddenLabel="Sending" />;
+        case 'submitted': {
+            const title = text(texts?.successTitle);
+            const message = sectionHtml(texts?.success);
+            const newResponse = canStartOver ? text(texts?.newResponse) : null;
+            if (!title && !message && !newResponse) return null;
+            return (
+                <div className="sh2-survey-status" role="status" aria-live="polite">
+                    {(title || message) && (
+                        <div className="sh2-survey-status--success">
+                            {title && <div className="sh2-survey-status__title">{title}</div>}
+                            {message && <MessageHtml html={message} onLinkClick={onLinkClick} />}
+                        </div>
+                    )}
+                    {newResponse && (
+                        <button type="button" className="sh2-survey-button" onClick={onStartOver}>
+                            {newResponse}
+                        </button>
+                    )}
+                </div>
+            );
+        }
+        case 'submit-failed':
+            return (
+                <div className="sh2-survey-status sh2-survey-status--error" role="alert">
+                    <div className="sh2-survey-status__title">
+                        {text(texts?.errorTitle) ?? 'Your answers could not be sent'}
+                    </div>
+                    <MessageHtml html={sectionHtml(texts?.error) ?? 'Please try again later.'} onLinkClick={onLinkClick} />
+                </div>
+            );
+        case 'locked':
+            return <Message html={sectionHtml(texts?.done)} onLinkClick={onLinkClick} />;
+        case 'not-active':
+            return <Message html={sectionHtml(texts?.notActive)} onLinkClick={onLinkClick} />;
+        case 'timed-out':
+            return <Message html={sectionHtml(texts?.timeout)} onLinkClick={onLinkClick} />;
+        case 'session-expired':
+            return <PlainMessage text="Your session has expired. Please reopen this page to continue." />;
+        case 'error':
+            return <PlainMessage text={statusText ?? 'The survey could not be displayed.'} />;
+        default:
+            return null;
+    }
+}
+
+/**
+ * Sanitized section HTML (`sectionHtml`). Its links go through the host: the
+ * click is caught here, on the way up from the link, so a link opened from the
+ * keyboard (Enter fires a click) goes the same way.
+ */
+function MessageHtml({ html, onLinkClick }: { html: string; onLinkClick: (event: React.MouseEvent<HTMLElement>) => void }): React.ReactElement {
+    return <div onClick={onLinkClick} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** A step's message instead of the survey; nothing when the section leaves its text empty. */
+function Message({ html, onLinkClick }: { html: string | null; onLinkClick: (event: React.MouseEvent<HTMLElement>) => void }): React.ReactElement | null {
+    if (html === null) return null;
     return (
         <div className="sh2-survey-status" role="status" aria-live="polite">
-            {message}
+            <MessageHtml html={html} onLinkClick={onLinkClick} />
         </div>
     );
 }
 
-function resolveStatusMessage(lifecycle: TRuntimeLifecycle, statusText: string | null): string {
-    switch (lifecycle) {
-        case 'booting':
-        case 'loading':
-            return 'Loading survey…';
-        case 'submitting':
-            return 'Submitting your response…';
-        case 'submitted':
-            return 'Thank you — your response was recorded.';
-        case 'locked':
-            return statusText ?? 'You have already completed this survey.';
-        case 'session-expired':
-            return 'Your session has expired. Please reopen this page to continue.';
-        case 'error':
-            return statusText ?? 'The survey could not be displayed.';
-        default:
-            return statusText ?? 'Loading survey…';
-    }
+/** One of the runtime's own messages (not a section text). */
+function PlainMessage({ text }: { text: string }): React.ReactElement {
+    return (
+        <div className="sh2-survey-status" role="status" aria-live="polite">
+            {text}
+        </div>
+    );
+}
+
+/** The spinner, with the section's text under it when there is one. */
+function Busy({ label, hiddenLabel = 'Loading' }: { label: string | null; hiddenLabel?: string }): React.ReactElement {
+    return (
+        <div className="sh2-survey-status" role="status" aria-live="polite" aria-busy="true">
+            <span className="sh2-survey-spinner" aria-hidden="true" />
+            {label ? <div>{label}</div> : <span className="sh2-visually-hidden">{hiddenLabel}</span>}
+        </div>
+    );
 }

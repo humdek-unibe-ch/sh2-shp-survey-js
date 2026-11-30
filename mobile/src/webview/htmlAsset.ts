@@ -11,4 +11,22 @@ SPDX-License-Identifier: MPL-2.0
  * CDN/network for the runtime itself). See `generated/runtimeHtml.ts`.
  */
 
-export { SURVEYJS_WEBVIEW_HTML } from './generated/runtimeHtml';
+import { SURVEYJS_WEBVIEW_HTML } from './generated/runtimeHtml';
+
+export { SURVEYJS_WEBVIEW_HTML };
+
+/** The image rule of the built page's CSP (`index.html`), which {@link runtimeHtmlFor} widens. */
+export const BUILT_IMG_SRC = 'img-src data: blob:;';
+
+/**
+ * The runtime page for one backend. Its CSP also lets images and media load
+ * from https (survey images, the video question) and from the backend (the
+ * signed links of uploaded files, also on a plain-http dev server). Scripts,
+ * styles and requests stay closed. An API base that is not a plain
+ * `http(s)://host[:port]` adds nothing.
+ */
+export function runtimeHtmlFor(apiBaseUrl: string | null): string {
+    const origin = /^(https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?)(?:\/|$)/.exec(apiBaseUrl ?? '')?.[1];
+    const sources = origin ? `blob: https: ${origin}` : 'blob: https:';
+    return SURVEYJS_WEBVIEW_HTML.replace(BUILT_IMG_SRC, `img-src data: ${sources}; media-src ${sources};`);
+}

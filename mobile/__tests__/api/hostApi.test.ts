@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import {
     SurveyHostError,
+    discardProgress,
     fetchDraft,
     loadPublishedSurvey,
     saveProgress,
@@ -98,10 +99,21 @@ describe('saveProgress / fetchDraft', () => {
     });
 });
 
+describe('discardProgress', () => {
+    it('DELETEs the progress of the response on the progress route', async () => {
+        const { host, calls } = recordingHost(() => ok(null));
+        await discardProgress(host, 'k', ref, 'R_7');
+
+        expect(calls[0].method).toBe('DELETE');
+        expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
+        expectSectionQuery(calls[0].query, { responseId: 'R_7' });
+    });
+});
+
 describe('submitSurvey', () => {
     it('POSTs the answers and which response this is, never a limit', async () => {
         const { host, calls } = recordingHost(() => ok({ recordId: 7, responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
-        const result = await submitSurvey(host, 'k', ref, { q1: 'a' }, { oncePerUser: true, responseId: 'R_9', progress: { pageNo: 2 } });
+        const result = await submitSurvey(host, 'k', ref, { q1: 'a' }, { responseId: 'R_9', progress: { pageNo: 2 } });
 
         expect(result.responseId).toBe('R_9');
         expect(calls[0].method).toBe('POST');
