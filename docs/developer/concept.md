@@ -3,7 +3,7 @@
 - **Audience:** everyone who designs, builds or reviews the SurveyJS plugin.
 - **Status:** draft for review. This page describes how the plugin will work after the upgrade to SurveyJS 3. Version 0.3.4 differs in several places; those differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
 - **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on. Web first, mobile after.
-- **Last verified:** 2026-11-17.
+- **Last verified:** 2026-11-30.
 - **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `sh2-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
 
 ## 1. In short
@@ -49,7 +49,7 @@ Publishing refuses to rename or remove a question that already has answers, so a
 | Which version a response used, the guest key, the language | Reserved columns in the response row | To redraw old answers with the right version. No plugin table holds user data |
 | When a response started, changed and finished | Core data history and the row's trigger (`started`, `updated`, `finished`) | The core keeps the history of every data row |
 | Uploaded files | Core form files of the response's row (`var/form-files`), named by key in the answer | The core keeps, delivers, exports and erases them like a form's files; the folder is kept on update and backed up |
-| Licence key | Environment variable `SURVEYJS_LICENSE_KEY` | Never in the package. Sent only to the screens that need it: the Creator, the dashboard and the PDF export |
+| Licence key | Plugin setting `license_key` (secret, host settings C14); the environment variable `SURVEYJS_LICENSE_KEY` overrides it | Never in the package. Sent only to the screens that need it: the Creator, the dashboard and the PDF export |
 
 - A question's `name` is the column key and never changes. Its `title` is the column label and may change.
 - A complex answer (matrix, dynamic panel) is JSON text in its cell.
@@ -65,7 +65,7 @@ Style `surveyjs`, fields added by the plugin:
 
 | Field | What it does |
 | --- | --- |
-| `survey_js` | Which survey the section shows |
+| `survey_id` | Which survey the section shows, by its id (renamed from `survey_js` on 2026-11-30; the core checks the editor may view it, C8) |
 | `once_per_user` | One response per user |
 | `once_per_schedule` | One response per daily time window |
 | `start_time`, `end_time` | Daily window when the survey is open |

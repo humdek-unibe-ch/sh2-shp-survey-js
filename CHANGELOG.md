@@ -9,20 +9,62 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
 
-- **Usage tab.** A survey's new Usage tab (`?view=usage`) lists the pages it is
-  placed on: page, section, published or not, and a link to the section in the
-  page editor. Pages the caller may not open are counted, never named. The
-  delete dialog lists the same pages. The data comes with `GET /surveys/{id}`
-  (`usage`), from the host's `SectionPlacementService` (backend `Unreleased`),
-  a stand-in until the host's own service for this lands.
+- **Usage tab.** A survey's Usage tab (`?view=usage`) and its delete dialog
+  show the host's where-used list (C7, `api.ui.ResourceUsageList`): the pages
+  (draft or published) and actions that use the survey; places the caller may
+  not open are counted, never named.
 
-**Needs** a core with the section access check and section variables (H4, H1),
-plugin resource types and the section field check (H6, H7), core form files
-for a record without a form (`FormFileUploadService::storeRecordFile`, value
-type `file` for data columns), and a frontend that passes `page` to plugin
-styles (`PluginStyleHost`), reads file keys inside answers and lends plugins
-its HTML sanitizer (`IPluginApi.sanitizeHtml`); set the
-`supports.core` / `compatibility.selfhelp` floors at release.
+**Needs** plugin API `0.3.0` (core after `0.1.52`: the record, table, file and
+caller doors), `compatibility.selfhelp` `>=0.1.53` (an open floor), a frontend that
+passes `page` to plugin styles and lends plugins its HTML sanitizer and
+where-used list, and for the app's uploads, microphone and kept guest key a
+mobile app with renderer `0.4.0` (older apps degrade).
+
+### Changed (plugin API 0.3.0)
+- **Only the plugin API.** The backend uses only the host's plugin API
+  (plugins.md section 2a): grants through `PluginResourceServiceInterface`
+  (C3; the plugin's own grant code and the `role_data_access` writes are
+  gone), answers through the record writer (C20: `saveFor` for a signed-in
+  participant, `saveWithoutOwner` for a guest, `deleteRecord`, column labels),
+  the answer tables through `PluginDataTableInterface` (C31), files through
+  `PluginRecordFilesInterface` (C32), the caller's id, timezone and
+  permissions through `PluginCallerInterface` (C33), and for the public routes
+  the public-section helpers, section interpolation and the response envelope
+  (part of the plugin API since 2026-11-30).
+- **Version pinning.** Every write names the survey version it was answered
+  on (`res:surveyjs_survey:<id>@v<n>`, C19); a signed-in participant keeps the
+  version they started on after a new one is published.
+- **Placing a survey.** The section field is now `survey_id` and holds the
+  survey's id (was `survey_js` with its key; `renamedFrom` keeps old
+  sections). The core checks the editor may view the survey (C8,
+  `resourceFields`); the plugin's own placing check
+  (`SurveyJsSectionBindingSubscriber`) is gone. The survey picker converts an
+  old key to the id when a section is opened.
+- **Licence key setting.** The licence key is the plugin setting
+  `license_key` (a secret the host stores, C14); `SURVEYJS_LICENSE_KEY` still
+  overrides it.
+- **Manifest.** `pluginApiVersion` `0.3.0`, `compatibility.selfhelp`
+  `>=0.1.53` (open floor, as the compatibility policy asks), `compatibility.mobile` `>=0.4.0`; `ownedTables` lists only
+  `surveys` and `survey_versions`. Shared `^1.31.0`.
+- **Mobile uploads, voice recording and HTML texts (wave 9).** File answers
+  upload in the app through the host (`host.upload`, after a progress save, at
+  most 25 MB); the plugin's own question types (video, GPX without the map,
+  voice recording, rich text as a plain box) run in the WebView with the web's
+  code. A recording starts after the app asked for the microphone; a blocked
+  permission opens the app settings. The section's messages show their
+  formatting (DOMPurify with the host's inline rules, bundled in the WebView)
+  and their links go through the host. A guest's key is kept on the device,
+  so an unfinished survey is found again after the app was closed. Bridge
+  protocol 3.
+- **Microphone format.** A recording uses a format the browser supports
+  (Safari and iOS record mp4); before, Safari refused to start.
+- **Files are never stored in the answer.** A file question left on SurveyJS's
+  "store as text" kept the file as base64 in the data cell; every file question
+  now uploads, and the server drops a file entry sent as content.
+- **Plugin question settings kept.** The video address, the GPX sampling and the
+  recording length were dropped (registered before their component existed), so
+  a video always said "No video URL configured". A failed GPX upload now says
+  why instead of "Failed to parse GPX".
 
 Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer rule).
 
@@ -36,6 +78,27 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `close_modal_on_save`, and the refusal reason from the envelope. Without
   this the mobile part fails against a backend with wave 6 (400, no page or
   section).
+- **Mobile matches the web runtime (wave 9).** Every setting comes from the
+  server's `runtimeConfig` and "not active" from the server (the client window
+  check and the limits sent with a submit are gone). The "Other" comment is
+  stored as `<question>_Comment`. All the section's participant texts show as
+  on web (as plain text; an empty one shows nothing, the error texts have a
+  default). The autosave interval and the time limit work in the app and stop
+  after a submit; after a submit the success texts show, also with once per
+  user, and **new response** starts a fresh survey. A file question says
+  uploads are not available in the app yet instead of keeping the file in the
+  answer (uploads came later, see above). Bridge protocol 2; shared `^1.30.0`.
+- **Guests can answer again.** The participant routes (`published`,
+  `progress`, `submit`, `edit`, `files`, the file download) now say
+  `"public": true`. Since the host's rule 4.9 (F09) a route that names no
+  permission and is not public is refused, so every guest call got 401 and
+  the host refused to install or update the plugin. An installed plugin
+  needs an update for the host to write the flag.
+- **Mobile: sign-in text and frame height.** A participant who never signed
+  in sees the section's sign-in text instead of "Your session has expired"
+  (the host marks every 401 it cannot refresh as expired). The survey frame
+  follows its content, so a short step after a long survey no longer leaves
+  a tall empty block.
 - **Admin screens redone (wave 8).** The survey list is its own screen with
   search, a state filter and the host's table look; opening a survey shows its
   tabs **Design**, **Answers**, **Versions**, **Settings**, and the browser's

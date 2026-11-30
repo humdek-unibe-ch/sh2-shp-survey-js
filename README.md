@@ -247,9 +247,7 @@ bundle is installed separately by Composer from this repo's root
 
 ## Configuration
 
-| Env var | Description |
-| ------- | ----------- |
-| `SURVEYJS_LICENSE_KEY` | Optional. SurveyJS license key. Read only by the admin license-key endpoint; never logged or echoed to non-admins. |
+The SurveyJS licence key is a plugin setting (`license_key`, a secret) set in the host's Plugins admin. The environment variable `SURVEYJS_LICENSE_KEY` overrides it. It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 
 ## CSP and external hosts
 

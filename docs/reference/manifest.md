@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-11-19.
+Last verified: 2026-11-30.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -100,7 +100,7 @@ Entry `surveyjs_survey` in the core lookup `resourceTypes` (data access, H6).
 
 ## API routes
 
-Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` and public routes under `/cms-api/v1/plugins/sh2-shp-survey-js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions).
+Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` and public routes under `/cms-api/v1/plugins/sh2-shp-survey-js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions). The participant routes (`published`, `progress`, `submit`, `edit`, `files`) say `"public": true` and name no permission: the host refuses a route that does neither (rule 4.9), and the plugin's controller decides who may use the section (page ACL, the section's settings).
 
 | Group | Base path | Permission |
 | --- | --- | --- |
@@ -122,9 +122,7 @@ No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tag
 
 ## Configuration
 
-| Env var | Description |
-| --- | --- |
-| `SURVEYJS_LICENSE_KEY` | Optional SurveyJS license key. Read only by the admin license-key endpoint; never logged or echoed to non-admins. |
+The licence key is the plugin setting `license_key` (manifest `settings`, a secret the host stores and never sends back in full, C14). The environment variable `SURVEYJS_LICENSE_KEY` overrides it (`envOverride`). It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 
 ## Versioning
 

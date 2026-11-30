@@ -3,7 +3,7 @@
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-11-19.
+Last verified: 2026-11-30.
 Source of truth: Observable product behavior of the current build.
 
 This guide walks an editor through everything they can do with the
@@ -177,11 +177,15 @@ The section shows the latest published version. Archived surveys are
 not shown to participants.
 
 To see where a survey is placed, open its **Usage** tab. It lists each page
-with the section's name (both open the page editor), whether the page is
-published, and a pencil that opens the section in the page editor. Pages you
-may not open are only counted. An archived survey is marked there: no page
-shows it. A section reused on other pages through a reference container is
-not listed. The delete dialog shows the same pages before you delete a survey.
+that shows the survey (the name opens the page editor) and whether it is in the
+draft, the published page or both, and the actions that use it. Places you may
+not open are only counted. An archived survey is marked there: no page shows
+it. The delete dialog shows the same list and warns while the survey is still
+in use.
+
+A section made before 2026-11-30 keeps its survey, but the field is now
+stored by the survey's number instead of its key: open such a section and pick
+the survey again before you change it.
 
 ---
 
@@ -193,7 +197,7 @@ limit from the published section; the browser cannot change them.
 
 | Field | Effect |
 |---|---|
-| Survey (`survey_js`) | Which survey the section shows. |
+| Survey (`survey_id`) | Which survey the section shows. |
 | Once Per User / Once Per Schedule | The participant may answer once, or once per daily window. |
 | Start Time / End Time | The daily window when the survey is open, in the participant's timezone. |
 | Timeout (minutes) | The survey closes this long after the participant started it; 0 = off. |

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-11-19 (admin screens, backend layout, file layout; theming 2026-11-16).
+Last verified: 2026-11-30 (backend on the plugin API 0.3.0 doors, mobile uploads; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a read-only React Native package (`mobile/`).
@@ -40,16 +40,18 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 | `Entity\Survey`                          | Aggregate root (key slug, theme, current version pointer).           |
 | `Entity\SurveyVersion`                   | Immutable JSON definition snapshots.                                 |
 | `Service\SurveyService`                  | CRUD + publish flow with `EM::wrapInTransaction()`.                  |
-| `Service\SurveyAccessService`            | Grants on a survey (resource type `surveyjs_survey`) and on its data table; the rights the admin screens show per survey. |
-| `Service\SurveySectionResolver`          | Public calls: the core checks page and section (H4), the settings are read from the published section. |
+| `Service\SurveyAccessService`            | Asks the host for the grants on a survey (resource type `surveyjs_survey`, C3) and on its data table (C31), and for the caller's permissions (C33); tells the host when a survey is created, changed or deleted. Keeps no grant logic of its own. |
+| `Service\SurveySectionResolver`          | Public calls: the core checks page and section (H4), the settings are read from the published section; the section names its survey by id in `survey_id`. |
+| `Service\SurveyParticipantVersion`       | The version a participant answers: the one a signed-in participant started on (C19 pin), else the current one. |
+| `Service\SurveyJsLicense`                | The SurveyJS licence key from the plugin settings (C14). |
 | `Service\SurveyAnswerNormalizer`         | One cell per question; a complex answer stays whole (JSON).          |
 | `Service\SurveyJsHtmlSanitizer`          | Whitelist-based HTML sanitization for rich-text answers.             |
-| `Service\SurveyResponseStore`            | The one home of responses: rows of the core data table `sh2_surveyjs_<survey id>`, written through `DataService::saveData()`, read through `DataQueryEngine`. |
+| `Service\SurveyResponseStore`            | The one home of responses: rows of the core data table `sh2_surveyjs_<survey id>`, created through the table door (C31), written through the record writer (C20: `saveFor` for a signed-in participant, `saveWithoutOwner` for a guest, each write naming the survey version, C19), files through the files door (C32), read through `DataQueryEngine`. |
 | `Service\SurveyResponseService`          | Submit: limits, then the response saved as `finished`.               |
 | `Service\SurveyResponseDraftService`     | Progress: the same row saved as `started` / `updated`, resume, discard. |
 | `Service\SurveyDashboardService`         | Totals and chart rows for the Answers tab, read from the store.      |
 | `Service\SurveyPdfService`               | One response as a PDF (dompdf when installed, else a printable page). |
-| `Service\SurveyFileAnswers`               | File answers: keys stored without links, links added on load, keys of other responses dropped. |
+| `Service\SurveyFileAnswers`              | File answers: keys stored without links, links added on load, keys of other responses dropped (the files door decides what is a file key). |
 | `Service\SurveyJsHealthCheck`            | Subchecks (database, licence key) in the host's plugin health report, tagged `selfhelp.plugin.health_check`. |
 | `Service\SurveyJsRealtimePublisher`      | Wraps the host's `App\Plugin\Realtime\PluginRealtimePublisherInterface`. |
 | `EventSubscriber\SurveyJsStyleRegistrySubscriber`| Contributes `surveyjs` + `gpx-map` styles to the admin catalog. |
@@ -57,7 +59,6 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 | `EventSubscriber\SurveyJsRealtimeTopicSubscriber`| Registers the realtime topic catalog for JWT scoping.          |
 | `EventSubscriber\SurveyJsRealtimeGrantSubscriber`| Grants a user's event stream the survey topics they may follow. |
 | `EventSubscriber\SurveyJsDataAccessResourcesSubscriber`| Lists the surveys on the core role screen (H6).          |
-| `EventSubscriber\SurveyJsSectionBindingSubscriber`| Refuses placing a survey the editor has no view grant on (H7). |
 
 The plugin owns two tables: `surveys` and `survey_versions`. The install migration `Version20260522063620.php` creates them (and four older ones that `Version20261117132938.php` drops again: responses and their uploads now live only in the core data store). `surveys.survey_id` and the `response_id` cell of each response are generated stable external keys; shared CMS rows and generated core `data_tables` are tagged with `id_plugins` so the host purger can delete them by plugin ownership. `down()` is safe (drops only plugin-owned objects).
 
@@ -66,7 +67,9 @@ The plugin owns two tables: `surveys` and `survey_versions`. The install migrati
 The bundle depends on host contracts, not concrete host services:
 
 - `App\Plugin\Realtime\PluginRealtimePublisherInterface` — imported directly from the host. The CMS aliases this to its concrete `App\Plugin\Realtime\PluginRealtimePublisher` in `config/services.yaml`. The bundle ships **no** plugin-local null fallback; the host realtime layer must be present for the bundle to boot.
-- `App\Service\CMS\DataService` (write and delete, rule 2.4) and `App\Service\CMS\DataQuery\DataQueryEngine` (read, rule 2.7), used only by `SurveyResponseStore`. A response is therefore an ordinary data row: actions, audit, cache, history and user cleanup work with no plugin code.
+- The plugin API doors of `App\Plugin\` (plugins.md section 2a, host hooks C3, C14, C19, C20, C31 to C33): `PluginResourceServiceInterface`, `PluginSettingsInterface`, `PluginRecordWriterInterface`, `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`; and the read side of `App\Service\CMS\DataQuery\DataQueryEngine` (rule 2.7). A response is therefore an ordinary data row: actions, audit, cache, history and user cleanup work with no plugin code.
+- For the public routes, the plugin API's public-section helpers (plugins.md section 2a, decided 2026-11-30): `PublicSectionAccessService` and `PublicSectionScope` (the page and section check of rule 7.7), `InterpolationService` (section texts) and `ApiResponseFormatter` (the response envelope). The plugin uses nothing else of the host; `backend/stubs/host-events.php` lists exactly these classes.
+- Placing a survey in a section: the core checks the editor may view the survey from the style's `resourceFields` (C8); the plugin has no hook of its own. Where a survey is used comes from the core (C7, `api.resources.usage`).
 
 ## Frontend package
 
@@ -222,9 +225,9 @@ Local development: if the hub listens on IPv4 only and the frontend reaches Symf
 
 Besides the answers each row carries reserved columns: `response_id`, `survey_revision`, `guest_key`, `language`, `page_no`. A question may not use these names, nor the core's row columns; publishing refuses them (HTTP `422`).
 
-A signed-in participant owns their row (`id_users`). A guest's row has no owner; it carries the **guest key**, a random 128-bit id the browser keeps and sends as the `X-SurveyJs-Guest-Key` header (the host BFF drops cookies the backend sets, so the older `_sh_sjs_vid` cookie only works for clients that call the backend directly). A row keeps the guest key only when a guest wrote it, so the next person on a shared browser cannot match a signed-in participant's response. A guest who signs in keeps their unfinished response, and it becomes theirs when they save it.
+A signed-in participant owns their row (`id_users`, written with `saveFor`). A guest's row has no owner (written with `saveWithoutOwner`, which the core refuses while a user is signed in); it carries the **guest key**, a random 128-bit id the browser keeps and sends as the `X-SurveyJs-Guest-Key` header (the app keeps it in the plugin's device storage, C29, and sends it as the `guest_key` query parameter) (the host BFF drops cookies the backend sets, so the older `_sh_sjs_vid` cookie only works for clients that call the backend directly). A row keeps the guest key only when a guest wrote it, so the next person on a shared browser cannot match a signed-in participant's response. A guest who signs in keeps their unfinished response, and it becomes theirs when they save it (the record writer lets a signed-in user take over a row without an owner). Every write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<revision>`, C19), so a signed-in participant keeps the version they started on.
 
-Uploaded files are core form files of the response's row: `FormFileUploadService::storeRecordFile` stores them under `user_<id>/` or `guest/` in the form files directory (a kept volume) with the core's type, content and size checks. The answer names each file by its key, the reserved column `uploaded_files` names every upload, and the plugin declares these columns with the value type `file`, so the core delivers, zips and erases them. An answer may only name keys of its own response (`isRecordFileKey`). Participants open a file through a signed link (`SignedFileUrlService`, one hour), handed out only with an answer they may read.
+Uploaded files are core form files of the response's row, stored through the files door (C32) under the row owner's folder or the visitors' in the form files directory (a kept volume) with the core's type, content and size checks. The answer names each file by its key, the reserved column `uploaded_files` names every upload, and the plugin marks these columns as file columns (C31), so the core delivers, zips and erases them. An answer may only name keys of its own response (`belongsToRecord`). The server takes files only for a response saved at least once, so the web and the app save the answers so far before each upload. In the app the WebView reads the file and the native shell sends it with `host.upload` (C27). Participants open a file through a signed link (`SignedFileUrlService`, one hour), handed out only with an answer they may read.
 
 ## Replies and requests
 
@@ -240,20 +243,13 @@ label). SurveyJS maps onto that contract as follows:
   keyed by the question name; a matrix, multiple-text or dynamic-panel answer
   stays whole in one cell as JSON (splitting it into `question.row` columns gave
   keys the core refuses). The host treats that key as an **opaque immutable
-  literal**. `SurveyResponseStore` passes those keys straight into
-  `DataService::saveData()`, so old and new responses stay comparable across
-  versions.
+  literal**. `SurveyResponseStore` passes those keys straight to the record
+  writer (C20), so old and new responses stay comparable across versions.
 - **`question.title` → `display_name`.** The normalizer also emits the question
-  **title** as the column label (`fieldLabels`), which `SurveyResponseStore`
-  forwards to the host as the column `display_name`. Changing a title is
-  therefore a **label-only** change — it never changes the storage key and never
-  forks a column. The label is carried by the `$fieldLabels` parameter of
-  `DataService::saveData()`, which the host added in **core `0.1.23`**. This is a
-  **progressive enhancement, not a hard dependency**: on an older host the extra
-  argument is ignored (PHP drops surplus positional args), so answers are still
-  stored — only the column keeps its auto label instead of the question title.
-  That is why `compatibility.selfhelp` stays `>=0.1.0` (the survey-storage
-  contract works on any host; only the label enrichment needs `>=0.1.23`).
+  **title** as the column label, which `SurveyResponseStore` passes to the record
+  writer as `columnLabels` (plugin API 0.3.0). Changing a title is therefore a
+  **label-only** change — it never changes the storage key and never forks a
+  column.
 - **Renaming/removing an answered `question.name` is blocked at publish.**
   `SurveyService::publishDraft()` rejects publishing a new version (HTTP `409`
   via `SurveysAdminController::publishVersion()`) when the draft renames or
@@ -279,10 +275,12 @@ sh2-shp-survey-js/
 │   │                SurveyResponseStore, SurveyResponseRecord, SurveyResponseService,
 │   │                SurveyResponseDraftService, SurveyDashboardService, SurveyPdfService,
 │   │                SurveyAnswerNormalizer, SurveyJsHtmlSanitizer, SurveyJsRealtimePublisher,
-│   │                SurveyJsApi, SurveyJsHealthCheck, SurveyFileAnswers, SignedFileUrlService, …}.php
+│   │                SurveyJsApi, SurveyJsHealthCheck, SurveyJsLicense, SurveyParticipantVersion,
+│   │                SurveyFileAnswers, SignedFileUrlService, …}.php
+│   ├── stubs/host-events.php   (PHPStan stubs of the host's plugin API, for the plugin-only CI)
 │   ├── src/Controller/Api/V1/{SurveysAdmin, SurveysPublic, SurveysLicense}Controller.php
 │   ├── src/EventSubscriber/{SurveyJsStyleRegistry, SurveyJsLookupRegistry, SurveyJsRealtimeTopic,
-│   │                        SurveyJsDataAccessResources, SurveyJsSectionBinding}Subscriber.php
+│   │                        SurveyJsRealtimeGrant, SurveyJsDataAccessResources}Subscriber.php
 │   ├── src/Resources/{config/services.php, schemas/requests/*.json}
 │   ├── src/Migrations/{Version20260522063620, Version20261117132938}.php
 │   └── tests/
@@ -303,5 +301,9 @@ sh2-shp-survey-js/
 └── mobile/
     ├── package.json
     ├── tsconfig.json
-    └── src/{index.ts, styles/SurveyJsReadOnlyStyle.tsx}
+    └── src/{index.ts, api/surveys.ts, bridge/messages.ts, runtime/{controller, lifecycle}.ts,
+             styles/{SurveyJsStyle.tsx, section.ts, transport/…},
+             webview/{index.html, htmlAsset.ts, generated/runtimeHtml.ts,
+                      runtime/{SurveyWebviewApp.tsx, bridge.ts, hostCalls.ts, safeHtml.ts, …}}}
+       (see mobile-architecture.md)
 ```

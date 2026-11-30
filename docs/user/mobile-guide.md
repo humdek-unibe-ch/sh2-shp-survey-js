@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (`sh2-shp-survey-js`), mobile renderer `@selfhelp/sh2-shp-survey-js-mobile` >= 0.3.0.
-Last verified: 2026-06-24.
+Last verified: 2026-11-30.
 Source of truth: Observable product behaviour of the current build (`mobile/src/`, the WebView runtime, and the host mobile shell).
 
 This guide explains what the SurveyJS plugin does on the SelfHelp
@@ -28,7 +28,7 @@ mobile renders the exact same survey JSON, so behaviour matches web.
 | Client-side validation                  | ✅            | ✅               |
 | Conditional logic / multi-page          | ✅            | ✅               |
 | **Submit answers** (real response)      | ✅            | ✅               |
-| Autosave / resume a draft               | ✅            | ✅               |
+| Autosave / resume a draft               | ✅            | ✅ (a guest only until the app closes) |
 | Completion screen + redirect            | ✅            | ✅               |
 | Once-per-user / scheduled windows       | ✅            | ✅               |
 | Submit from CMS **mobile preview**      | ✅            | ✅               |
@@ -54,14 +54,14 @@ Mobile app pulls the same page              ←───┘
 
 The mobile renderer:
 
-1. Reads the same section field (`survey_js` = the published survey
-   key) the web renderer reads.
+1. Reads the same section field (`survey_id` = the survey) the web
+   renderer reads.
 2. Loads the self-contained WebView runtime (the official SurveyJS
    library, bundled inside the package — **no CDN, no network for the
    runtime itself**).
 3. The WebView asks the native app to load the survey definition,
-   save progress, and submit. **The native app performs every
-   authenticated request** (it owns the access token and token
+   save progress, upload files and submit. **The native app performs
+   every authenticated request** (it owns the access token and token
    refresh); the WebView never sees your token.
 4. Shows SurveyJS validation, completion, and the configured redirect
    exactly as on the web.
@@ -73,12 +73,14 @@ mobile-specific to set. The runtime honours:
 
 | Section field / runtime option | Mobile behaviour                                   |
 |--------------------------------|----------------------------------------------------|
-| `survey_js` (survey key)       | Selects which published survey to render.           |
+| `survey_id` (survey)           | Selects which published survey to render.           |
 | Redirect at end                | Navigates to the CMS keyword after completion.      |
 | Autosave interval              | Saves a draft so a participant can resume.           |
 | Once per user / once per schedule | Server-enforced; mobile shows the locked state.  |
-| Start / end time (schedule)    | Server-enforced; mobile shows "not active" labels.  |
-| Completion / not-active labels | Shown by the WebView runtime.                       |
+| Start / end time (schedule)    | Server-enforced; mobile shows the "not active" text. |
+| Time limit                     | Ends the survey and shows the "time is up" text.     |
+| Texts (loading, done, not active, time up, sending, success, error, new response) | The same texts as on web, with their formatting (bold, lists, links). An empty text shows nothing. A link opens like the redirect at the end. |
+| Allow anonymous                | A guest who closes the app finds their unfinished survey again when they come back (until they sign out). |
 
 ## Supported / unsupported question types
 
@@ -93,10 +95,10 @@ documented limitations inside a WebView:
 | Question type / feature       | Mobile (WebView) status                                  |
 |-------------------------------|----------------------------------------------------------|
 | All standard SurveyJS types   | ✅ Full parity with web.                                  |
-| Rich text (custom)            | ✅ Renders; editing parity follows the web adapter.       |
-| File upload                   | ⚠️ Deferred — file/camera/microphone permission bridging is not wired yet; avoid required file questions on mobile for now. |
-| Microphone / audio capture    | ⚠️ Deferred — same permission limitation as file upload.  |
-| GPX / map tiles               | ⚠️ May be limited by the WebView content-security policy (tiles load over the network). |
+| File upload                   | ✅ Files are uploaded as on web (at most 25 MB per file in the app; the survey may allow less). Needs app version 0.4.0 or newer; an older app says so in the question. |
+| Video, GPX                    | ✅ As on web; a GPX answer shows its distance and points, without the map. |
+| Voice recording (microphone)  | ✅ The app asks for the microphone the first time. If the participant said no for good, the app opens its settings to turn it on. Needs app version 0.4.0 or newer. |
+| Rich text                     | ⚠️ A plain text box in the app (no formatting buttons); the answer is kept as on web. |
 | PDF export of a response      | ❌ Web-only (admin/operator feature).                     |
 
 Unsupported items degrade **inside the same survey** with a clear
