@@ -3,7 +3,7 @@
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Observable product behavior of the current build.
 
 This guide walks an editor through everything they can do with the
@@ -110,6 +110,27 @@ survey:
    **General**.
 2. Turn on **Rich-text editor (Tiptap)**.
 3. Save and reopen the survey.
+
+### Texts of the plugin questions
+
+The plugin's own question types (video, GPX track, voice recording)
+show a few texts of their own: button labels and short hints. Select
+the question in the **Designer**; the texts are in its property panel:
+
+| Question | Texts | Panel group |
+|---|---|---|
+| Voice recording | Record, Record again, Stop, the "ready" hint | General |
+| GPX track | Choose a GPX file, Choose another file, No file chosen | General |
+| Video | The message shown when the participant skips a required video | Validation |
+
+Leave a text empty to use the built-in one: it is shown in the survey's
+language (English, German, French or Italian; English for any other
+language). Type a text to replace it. Like a question title, each text
+has one value per survey language: switch the language at the top of
+the editor, or fill them all in the **Translation** tab.
+
+Status messages (recording time, "saving", an upload error, a refused
+microphone) always use the built-in text in the survey's language.
 
 ---
 

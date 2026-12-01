@@ -20,6 +20,24 @@ passes `page` to plugin styles and lends plugins its HTML sanitizer and
 where-used list, and for the app's uploads, microphone and kept guest key a
 mobile app with renderer `0.4.0` (older apps degrade).
 
+### Changed (custom question look and texts)
+- **Translated texts.** The voice recording, GPX and video questions no longer
+  show fixed English. Their button labels and hints (`recordText`,
+  `recordAgainText`, `stopText`, `readyText`, `chooseFileText`,
+  `chooseAnotherFileText`, `noFileText`, and the video's
+  `requiredWatchMessage`, now localizable) are edited per language in the
+  Creator like a title; empty means the built-in text in the survey language
+  (en, de, fr, it; English otherwise). Status and error lines always use the
+  built-in translations. The app's microphone refusal is sent as a reason
+  (`denied`, `blocked`, `appTooOld`, `appNotReady`) and shown translated.
+- **The survey's look.** The questions mount inside the question's content
+  area, so SurveyJS keeps their title and padding (they used to replace the
+  whole question). The record, stop and "choose a GPX file" buttons are the
+  survey's own `sd-action` buttons instead of browser defaults; the recorder
+  shows the recording time and the player only once there is a recording;
+  the video fits its card. In the app the survey no longer has an 8 px white
+  band above and below.
+
 ### Changed (plugin API 0.3.0)
 - **Only the plugin API.** The backend uses only the host's plugin API
   (plugins.md section 2a): grants through `PluginResourceServiceInterface`
