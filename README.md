@@ -4,9 +4,9 @@ SurveyJS v3 plugin for the SelfHelp CMS. Provides:
 
 - A Mantine-themed Survey Creator for admins (`survey-creator-react`).
 - A runtime SurveyJS style for the frontend (`survey-react-ui`).
-- Optional custom question types: GPX (Leaflet map preview), Video, and Tiptap rich-text.
+- Optional custom question types: GPX (Leaflet map preview), Video, voice recording (microphone), and Tiptap rich-text. Their button labels and hints are translated in the Creator (Translation tab, all SurveyJS languages), and the survey follows the page's language on web and in the app.
 - A standalone `gpx-map` style that draws a route from `sample_points` (a list of points or a GPX answer).
-- A readonly mobile renderer with an "Open on web" fallback for unsupported question types.
+- An interactive mobile renderer: the official SurveyJS runtime in a WebView (answers, progress, uploads, voice recording), following the app's language and light/dark mode; hosts without the mobile package fall back to "Open on web".
 - An Answers tab with charts, one response drawn as the survey with its PDF, and collaborative-edit notifications via Mercure. Answers are listed and exported in the core Data screen.
 
 > **Looking for end-user documentation?**
@@ -38,16 +38,16 @@ node scripts/install-local.mjs --symlink
 npm --prefix frontend run dev:runtime
 ```
 
-Then open `http://localhost:3000/admin/plugins` and `http://localhost:3000/admin/surveys`. Plugin UI edits hot-reload through the dev server's SSE channel; backend edits require restarting the Symfony dev server. See [`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal) for the full reference (every flag, every mode, every troubleshooting hint).
+Then open `http://localhost:3000/admin/plugins` and `http://localhost:3000/admin/plugins-host/sh2-shp-survey-js/surveys`. Plugin UI edits hot-reload through the dev server's SSE channel; backend edits require restarting the Symfony dev server. See [`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal) for the full reference (every flag, every mode, every troubleshooting hint).
 
-### "Plugin could not be mounted — Expected v0.2.2"
+### "Plugin could not be mounted — Expected v<version>"
 
 This is the host runtime telling you it knows about the plugin (the database row was created by `install-local.mjs --symlink`) but could not load the JS bundle from `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`. Three things to check, in order:
 
 1. **Is `npm --prefix frontend run dev:runtime` running in another terminal?** That command serves the URL above. If you closed the terminal, the import 404s.
 2. **Did the first Vite watch build finish?** Wait until you see `built in <Ns>` in the dev-runtime output before reloading the host page.
 3. **If the dev server was already running before you pulled changes, restart it once.** The runtime bundle imports the host's `/api/plugins/runtime-shim/*` modules; `scripts/dev-runtime.mjs` proxies those through `localhost:5174`, so an old process can still be serving the pre-fix behavior even while the URL itself returns `200`.
-4. **The "Expected v0.2.2" string is read from the host's database** (`plugins.version` column, set when you ran `install-local.mjs` from this plugin's `plugin.json`). The host returns it through `GET /cms-api/v1/plugins/manifest`; the host frontend then compares it against `registration.version` from the loaded ESM bundle. Bump `plugin.json#version` AND re-run `install-local.mjs --symlink` together, otherwise the two numbers go out of sync.
+4. **The "Expected v<version>" string is read from the host's database** (`plugins.version` column, set when you ran `install-local.mjs` from this plugin's `plugin.json`). The host returns it through `GET /cms-api/v1/plugins/manifest`; the host frontend then compares it against `registration.version` from the loaded ESM bundle. Bump `plugin.json#version` AND re-run `install-local.mjs --symlink` together, otherwise the two numbers go out of sync.
 
 The full chain is documented in the host repo: [`docs/plugins/installation.md` §6.2](../../sh-selfhelp_backend/docs/plugins/installation.md#62-troubleshooting-plugin-could-not-be-mounted).
 
@@ -66,15 +66,15 @@ sh2-shp-survey-js/
 │   ├── src/Entity/                  Doctrine entities (Survey, SurveyVersion, ...)
 │   ├── src/Controller/              Admin + public controllers
 │   ├── src/Service/                 SurveyService, dashboard, normalizer, sanitizer, ...
-│   ├── src/EventSubscriber/         CSP/sensible-page/route-registry subscribers
+│   ├── src/EventSubscriber/         style registry, lookup, realtime topic/grant and data-access subscribers
 │   ├── src/Resources/config/        Bundle DI config
 │   └── src/Migrations/              Plugin DB migrations
 ├── frontend/                        npm package (@humdek/sh2-shp-survey-js)
 │   ├── package.json
 │   ├── src/index.ts                 Exports `register` for the host PluginRuntime
 │   ├── src/styles/                  surveyjs runtime style + gpx-map standalone style
-│   ├── src/admin/                   Creator, Responses, Dashboard, Settings pages
-│   ├── src/custom-questions/        rich-text / gpx / video custom question types
+│   ├── src/admin/                   Survey list and the Design, Answers, Versions, Usage, Settings tabs
+│   ├── src/custom-questions/        rich-text / gpx / video / microphone custom question types
 │   └── src/theme/                   Mantine -> SurveyJS theme bridge
 └── mobile/                          npm package (@selfhelp/sh2-shp-survey-js-mobile, WebView renderer)
     ├── package.json
@@ -105,7 +105,7 @@ Option 4 also wires the local Composer / npm path repo (`--symlink`)
 to this repo root, so the host resolves the backend package via the
 root `composer.json` while the frontend keeps hot-reloading from the
 runtime dev server. See
-[`docs/install.md`](./docs/operations/install.md#option-4--one-shot-install-from-the-terminal)
+[`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal)
 for `--symlink` details.
 
 ## Build the `.shplugin`
@@ -189,10 +189,12 @@ The full publish pipeline is automated through GitHub Actions. To
 release a new version:
 
 ```bash
-# 1. Bump version in plugin.json + add a CHANGELOG entry under
-#    "## [<version>] — YYYY-MM-DD".
+# 1. Bump the version everywhere (the list is in AGENTS.md, "Version bump
+#    synchronization": plugin.json, composer.json, frontend/ and mobile/
+#    package.json and lock files, both PLUGIN_VERSION constants) and add a
+#    CHANGELOG entry under "## [<version>] — YYYY-MM-DD".
 # 2. Commit and tag.
-git add plugin.json CHANGELOG.md
+git add <the files you bumped> CHANGELOG.md
 git commit -m "chore: release v<version>"
 git tag v<version>
 git push origin main --tags
@@ -206,10 +208,13 @@ workflow:
 2. Builds the frontend runtime + the signed `.shplugin`.
 3. Copies the manifest to
    `humdek-unibe-ch/sh2-plugin-registry/manifests/<id>-<version>.json`,
-   uploads the runtime artefacts to
-   `humdek-unibe-ch/sh2-plugin-registry/artifacts/<id>-<version>/`,
-   updates the canonical `registry.json` (sorted, latest per
-   `(id, channel)`), and commits the change.
+   the signed archive to
+   `humdek-unibe-ch/sh2-plugin-registry/artifacts/<id>-<version>.shplugin`,
+   creates the signed per-version release document
+   (`releases/plugins/<id>-<version>.json`), adds its ref to the canonical
+   `registry.json` (all published versions kept, sorted by id and version),
+   and commits the change. The mobile package is published to npm
+   separately by `publish-mobile.yml` on the same tag.
 4. Creates a GitHub Release on this repo with:
    - the per-version section of `CHANGELOG.md` as the body,
    - the `.shplugin` attached as an asset (so admins can drag-and-drop

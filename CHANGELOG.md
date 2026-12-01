@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
 
+- **Compare versions in plain language.** The Versions tab's comparison
+  starts with a few sentences generated from the changes ("Version 4 added
+  German, French and Italian translations (22 texts each)"), lists
+  translations once per language (expandable), names the older and newer
+  version with date and publisher, shows the Creator's names for question
+  types and properties, and gives a page a badge only when the page itself
+  changed. Questions are matched by name, choices by value; reordering is
+  only a note. The older version is always first, the dialog is wider and
+  only the list of changes scrolls; the raw JSON is under **Technical
+  details (JSON)**.
 - **Usage tab.** A survey's Usage tab (`?view=usage`) and its delete dialog
   show the host's where-used list (C7, `api.ui.ResourceUsageList`): the pages
   (draft or published) and actions that use the survey; places the caller may
@@ -19,6 +29,52 @@ caller doors), `compatibility.selfhelp` `>=0.1.53` (an open floor), a frontend t
 passes `page` to plugin styles and lends plugins its HTML sanitizer and
 where-used list, and for the app's uploads, microphone and kept guest key a
 mobile app with renderer `0.4.0` (older apps degrade).
+
+### Changed (admin screens)
+- **Versions tab: who published.** "By" shows the publisher's name with the
+  email under it (the email only for admins who may read users,
+  `admin.user.read`). The versions endpoints return `createdBy`
+  (`{ id, name, email|null }`, null for the system) instead of
+  `createdByUserId`, resolved with one call to the host user directory
+  (C34, `SurveyVersionAuthors`). Needs a core with C34.
+- **Versions tab: no hash.** The list no longer shows each version's
+  definition SHA-256; it meant nothing to editors and nothing used it. It stays
+  in the data.
+- **Answers tab: photo, GPX and voice answers.** They no longer say "not
+  visualized yet": photos and files are listed with a preview for images and
+  an icon for other files, voice notes with a player and their length, GPX
+  tracks with their distance and a small OpenStreetMap map (maps load when
+  they scroll into view, the first 10). The dashboard rows carry signed file
+  links like the response view.
+- **Answers tab: no broken number charts.** A question survey-analytics would
+  draw as a number chart (gauge, bullet) but that has no numeric answer, such
+  as the video question, gets no chart instead of a "NaN / -2e308" axis.
+- **Answers tab: dropdowns like the host's.** The chart type and order
+  dropdowns look like a Mantine Select: the chevron sits in the field with no
+  box, and the list opens docked under the field at its width, like the admin
+  search, with a check mark on the chosen option instead of a filled pill
+  (`admin/dashboard/dashboard.css`, scoped to the dashboard).
+- **Feature flags** are read through one helper in the designer, the response
+  view, the Answers tab and the web runtime.
+
+### Changed (app look)
+- **The frame around the survey is HeroUI.** The loading line, the load-error
+  box with its Retry button and the notices are drawn with the app's own UI
+  components when the app hands them over (`host.ui`, C35), so they follow the
+  app's theme and light/dark mode; an older app keeps the plain look.
+- **Its texts are CMS fields.** New translatable section fields
+  `label_load_error`, `btn_retry_label`, `label_session_expired` and
+  `label_app_update_required` (with English defaults when empty); the loading
+  line in the app now uses the existing `label_loading`. The web uses
+  `label_load_error` as the title of its load error. "The section is missing a
+  selected survey" stays English (an editor's setup error).
+- **Status texts inside the survey follow dark mode** (loading, success and
+  error lines of the WebView).
+- **The survey follows the app's light or dark mode.** The app passes the
+  typed `page` with `colorScheme` (and `locale`); the WebView applies SurveyJS's
+  own default light or dark theme without its brand colours, so the app's blue
+  stays. A switch while the survey is open is sent as `SET_THEME`. An older app
+  passes only `values`, which still works.
 
 ### Changed (survey language)
 - **The survey follows the page's language.** On web the survey takes the

@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers, SelfHelp technical operators, survey authors, and AI coding agents.
 Status: active.
 Applies to: `sh2-shp-survey-js` plugin documentation.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Plugin source code, `plugin.json`, host plugin docs, and this repository's `AGENTS.md`.
 
 Navigation entrypoint for the SurveyJS plugin documentation, organized by audience and purpose per the Documentation Rules in `AGENTS.md`. The root [../README.md](../README.md) is the short overview and local-dev quick start.

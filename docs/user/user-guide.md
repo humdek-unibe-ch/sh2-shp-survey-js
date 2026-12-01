@@ -179,8 +179,29 @@ To see what changed between two versions:
 1. Tick two versions.
 2. Click **Compare selected**.
 
-The comparison lists every page, question or setting that was added,
-removed, changed or moved.
+The comparison names the older version (**Older**) and the newer one
+(**Newer**) with their dates and who published them; the older one always
+comes first, whichever you ticked first. It starts with a few plain
+sentences, for example "Version 4 added German, French and Italian
+translations (22 texts each)", and says how many more changes there are if
+they do not all fit.
+
+Below that:
+
+- **Translations** lists each language once, for example "German added —
+  22 texts" or "German: 3 texts changed". Click a language to see the texts.
+  Translations are not repeated under every question.
+- **Survey settings** shows changes to the survey itself.
+- Each page lists its changed questions with a badge: **Added**,
+  **Removed**, **Changed** or **Moved**. A page gets a badge only when the
+  page itself changed (for example its title); a page that only holds
+  changed questions just groups them. Questions appear with the name the
+  Creator gives their type (for example "Rating Scale"), and a change shows
+  the value before and after.
+
+Questions are matched by their name, so reordering them is only noted ("The
+order of the questions changed"), not listed as changes. **Technical
+details (JSON)** at the bottom opens the raw definitions of both versions.
 
 To go back to another version, click **Restore** on its row and
 confirm. Participants get that version again from now on, and the
@@ -314,10 +335,13 @@ to see the survey.
 
 The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`) hosts the
 **official SurveyJS runtime** inside a self-contained WebView, so the
-mobile app and CMS mobile preview have **full parity with web**:
+mobile app and CMS mobile preview work like web for almost everything:
 mobile users fill in every question type, get the same validation and
 conditional logic, **submit a real response**, see the completion
-screen, and follow the configured redirect. Submitting from the CMS
+screen, and follow the configured redirect. The differences: rich text
+is a plain text box in the app, a GPX answer shows its distance and
+points without the map, PDF export is web-only, and the app shows the
+plugin's question types regardless of their feature flags. Submitting from the CMS
 mobile preview stores a real response exactly like web preview.
 
 See the [Mobile guide](./mobile-guide.md) for the supported/unsupported

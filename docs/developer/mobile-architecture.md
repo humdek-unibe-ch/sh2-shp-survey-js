@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers and technical operators.
 Status: active.
 Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions and device storage, older apps degrade; bridge protocol 3).
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -69,11 +69,12 @@ shape and drop anything else (no `eval`, no trusting arbitrary data).
   (microphone or camera), `OPEN_APP_SETTINGS`, `RESIZE`, `REQUEST_REDIRECT`,
   `RUNTIME_ERROR`, `UNSUPPORTED`.
 - host → WebView (results + inputs): `INIT` (the section's texts, the
-  locale, the backend URL for file links and the upload limit, **no token**),
+  locale, the app's light/dark mode, the backend URL for file links and the
+  upload limit, **no token**),
   `SURVEY_LOADED` (definition, the server's `runtimeConfig`, state, draft),
   `PROGRESS_SAVED`, `SUBMIT_RESULT`, `UPLOAD_RESULT`, `PERMISSION_RESULT`,
-  `SESSION_EXPIRED`, `SET_LOCALE`. An upload and a permission request are
-  paired with their answer by `requestId`.
+  `SESSION_EXPIRED`, `SET_LOCALE`, `SET_THEME`. An upload and a permission
+  request are paired with their answer by `requestId`.
 
 `BRIDGE_PROTOCOL_VERSION` is 3 since 2026-11-30 (uploads, permissions; before:
 2 since 2026-11-27, texts in `INIT`, settings in `SURVEY_LOADED`,
@@ -111,8 +112,9 @@ token-bearing call off-origin.
 ### Section and guest key transport (query parameters, not headers)
 
 Every call names the page and the section it is drawn on: `page_id` (the
-host's page renderer seeds it into the `values` every style receives) and
-`section_id`, plus `guest_key`. The backend checks the caller may use that
+typed `page` the host passes to the style, `page.id`; an older app seeds
+it into the `values` instead, and the style falls back to `values.page_id`)
+and `section_id`, plus `guest_key`. The backend checks the caller may use that
 section and reads every setting from the published section (rule 7.7); the
 mobile part sends no limits and no config of its own. From the section the
 client reads only the survey key and the participant texts; autosave, the time
@@ -139,6 +141,26 @@ branch**, so a mobile (or mobile-preview) submit stores a real
 response row (one row of the survey's data table, as for web). The submit
 service never reads the request origin; `SurveyResponseServiceTest` covers
 the submit path every client uses.
+
+## Language and light/dark mode
+
+The host passes the style a typed `page` (`IPluginStylePage` of the plugin API,
+the same shape the web host passes) with `id`, `locale` (the language code,
+`de-CH`) and `colorScheme` (`light` or `dark`, the app's own setting with Auto
+resolved). An older app passes only `values` (`values.language`,
+`values.color_scheme`), which the style reads as a fallback.
+
+- **Language.** `INIT` carries the locale and `SET_LOCALE` follows a switch,
+  so a running survey changes language without reloading. A survey shows its
+  translations for that language, else its default texts. SurveyJS's own words
+  (Next, Complete, the required-field message) come in German, French and
+  Italian (`frontend/src/runtime/surveyLocales.ts`, shared with the web
+  runtime); English ships with `survey-core`.
+- **Light/dark.** `INIT.theme` and `SET_THEME` carry the mode. The WebView
+  applies SurveyJS's own `DefaultLight` or `DefaultDark` theme with the brand
+  colours removed (`withoutBrand`), so the app's blue from `runtime.css` (the
+  HeroUI look) stays and only surfaces and text change. A host that does not
+  say gets light.
 
 ## Answers, texts and uploads
 
@@ -172,9 +194,13 @@ the submit path every client uses.
   in the WebView with the web's own code (`frontend/src/custom-questions`,
   imported at build time; it has only type imports, so no second
   `survey-core`, no Leaflet). The GPX answer shows no map in the app (Leaflet
-  and online tiles stay web-only). Rich text is a plain text box (the host's
-  editor is web-only). The app gives plugins no feature flags, so the WebView
-  registers all four types: a published survey only holds a type the designer
+  and online tiles stay web-only; open point F441 in `findings.md` of
+  `sh2-concepts`). Rich text is a plain text box (the host's
+  editor is web-only). The texts of these questions (record, stop, choose a
+  file, the video's watch message, ...) are localizable question properties
+  with English defaults; the author translates them in the Creator's
+  Translation tab and the WebView shows them in the page's language. The app
+  gives plugins no feature flags, so the WebView registers all four types: a published survey only holds a type the designer
   offered while its flag was on. A flag switched off later hides the type on
   web but not in the app. Before a recording the WebView asks the shell, which
   asks the app (`requestPermission`, C28); a blocked permission opens the app
@@ -220,19 +246,20 @@ Enforced in the shell + transports and covered by tests:
 
 ## Compatibility / versioning (dual axis)
 
-- `@selfhelp/shared` `MOBILE_RENDERER_VERSION` = `0.3.0` (`0.2.0` added the typed
-  host-services bridge; `0.3.0` adds the optional `IMobileHostServices.navigate`
-  host-navigation capability). The plugin sets `compatibility.mobile` to
-  `>=0.2.0` in `plugin.json` (it requires the host-services bridge and
-  *optionally* uses `navigate`, feature-detected) and keeps `reactNative` /
-  `expoSdk` ranges. Note the pre-1.0 caret pitfall: `^0.2.0` matches only
-  `0.2.x`, so it would wrongly exclude the `0.3.0` image — use the open-ended
-  `>=0.2.0`.
+- `@selfhelp/shared` `MOBILE_RENDERER_VERSION` = `0.4.0` (`0.2.0` added the typed
+  host-services bridge; `0.3.0` the optional `IMobileHostServices.navigate`
+  host-navigation capability; `0.4.0` uploads, permission requests and the
+  plugins' device storage). The plugin sets `compatibility.mobile` to
+  `>=0.4.0` in `plugin.json` and keeps `reactNative` / `expoSdk` ranges. The
+  code feature-detects `navigate`, `upload`, `requestPermission` and
+  `getPluginStorage` and degrades without them. Note the pre-1.0 caret
+  pitfall: `^0.4.0` matches only `0.4.x`, so a later renderer would be
+  excluded — use the open-ended `>=0.4.0`.
 - Bump the version together in `plugin.json` (`version`,
   `mobile.version`, `backend.composer.version`), `composer.json`,
   `mobile/package.json`, and `mobile/src/index.ts#PLUGIN_VERSION`.
 - The host preview snapshot (`sh-selfhelp_mobile/web-preview/preview-plugins.json`)
-  advertises `mobileRendererVersion: 0.3.0` and bundles the SurveyJS
+  advertises `mobileRendererVersion: 0.4.0` and bundles the SurveyJS
   mobile package at the matching version.
 - Fallbacks: a **missing/incompatible mobile package** → `OpenOnWebFallback`
   (the only legitimate open-on-web case). A **WebView load/runtime

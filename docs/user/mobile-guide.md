@@ -7,8 +7,8 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Non-technical users, admins, and operators.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (`sh2-shp-survey-js`), mobile renderer `@selfhelp/sh2-shp-survey-js-mobile` >= 0.3.0.
-Last verified: 2026-11-30.
+Applies to: SelfHelp2 SurveyJS plugin (`sh2-shp-survey-js`), mobile renderer `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0.
+Last verified: 2026-12-01.
 Source of truth: Observable product behaviour of the current build (`mobile/src/`, the WebView runtime, and the host mobile shell).
 
 This guide explains what the SurveyJS plugin does on the SelfHelp
@@ -32,6 +32,8 @@ mobile renders the exact same survey JSON, so behaviour matches web.
 | Completion screen + redirect            | ✅            | ✅               |
 | Once-per-user / scheduled windows       | ✅            | ✅               |
 | Submit from CMS **mobile preview**      | ✅            | ✅               |
+| Follows the page language (translations) | ✅           | ✅               |
+| Follows light / dark mode               | ✅ (the site theme) | ✅ (the app setting) |
 | Survey Creator (admin tool)             | ✅            | ❌ (web-only)    |
 | Side-by-side version compare            | ✅            | ❌ (web-only)    |
 | GDPR erasure UI                         | ✅            | ❌ (web-only)    |
@@ -66,6 +68,20 @@ The mobile renderer:
 4. Shows SurveyJS validation, completion, and the configured redirect
    exactly as on the web.
 
+## Language and light or dark mode
+
+The survey shows its texts in the language of the page: the participant's
+language in the app, and it changes when the participant switches the app
+language. The texts come from the translations the author entered in the
+Survey Creator (Translation tab); a text without a translation shows the
+survey's default text. The survey's own buttons and messages (Next, Complete,
+"required") come in German, French and Italian. The buttons and hints of the
+GPX, video and voice recording questions are translated the same way in the
+Creator.
+
+The survey follows the app's light or dark mode, also while it is open. The
+app's accent colour stays; only the surfaces and the text change.
+
 ## What the operator configures
 
 Mobile reads the **same CMS style fields** as web — there is nothing
@@ -79,7 +95,7 @@ mobile-specific to set. The runtime honours:
 | Once per user / once per schedule | Server-enforced; mobile shows the locked state.  |
 | Start / end time (schedule)    | Server-enforced; mobile shows the "not active" text. |
 | Time limit                     | Ends the survey and shows the "time is up" text.     |
-| Texts (loading, done, not active, time up, sending, success, error, new response) | The same texts as on web, with their formatting (bold, lists, links). An empty text shows nothing. A link opens like the redirect at the end. |
+| Texts (loading, done, not active, time up, sending, success, error, new response) | The same texts as on web, in the page language, with their formatting (bold, lists, links). An empty text shows nothing. A link opens like the redirect at the end. |
 | Allow anonymous                | A guest who closes the app finds their unfinished survey again when they come back (until they sign out). |
 
 ## Supported / unsupported question types

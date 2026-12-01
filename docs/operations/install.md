@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators and deployers.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-03.
+Last verified: 2026-12-01 (version and host requirement); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 This is the **simplest possible** guide. Pick **one** of the three options below.
@@ -21,7 +21,7 @@ You **don't** need to restart the backend or rebuild the frontend by hand — ev
 | Install your own local copy that lives on disk             | **Option 2** — UI → Install plugin button                        |
 | Install from a terminal in one command                     | **Option 3** — `node scripts/install-local.mjs` (every OS)       |
 
-> The plugin is currently at version **0.2.2** (pre-release).
+> The plugin's version is the `version` in `plugin.json`. It needs a SelfHelp core of at least the `compatibility.selfhelp` floor in `plugin.json` (plugin API 0.3.0) and, for the mobile part, an app with renderer `compatibility.mobile` or newer.
 
 ### Install vs Enable
 
@@ -298,7 +298,7 @@ curl --fail-with-body \
 
 Open `http://localhost:3000/admin/plugins`. You should see:
 
-- A row with **SurveyJS** version `0.2.2` in the **Installed** tab.
+- A row with **SurveyJS** and the `version` of this checkout's `plugin.json` in the **Installed** tab.
 - Status = `enabled`.
 - Compatibility = `ok`.
 

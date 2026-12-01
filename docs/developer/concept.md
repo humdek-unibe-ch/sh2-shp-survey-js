@@ -1,9 +1,9 @@
 # SurveyJS plugin: concept
 
 - **Audience:** everyone who designs, builds or reviews the SurveyJS plugin.
-- **Status:** draft for review. This page describes how the plugin will work after the upgrade to SurveyJS 3. Version 0.3.4 differs in several places; those differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
-- **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on. Web first, mobile after.
-- **Last verified:** 2026-11-30.
+- **Status:** the design the SurveyJS 3 upgrade builds to; waves 1 and 5 to 9 are built on the branch (web and mobile) and unreleased, so the released 0.3.4 differs in several places. The differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
+- **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on (web and mobile).
+- **Last verified:** 2026-12-01.
 - **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `sh2-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
 
 ## 1. In short
@@ -97,7 +97,7 @@ The server decides, the client draws.
 - A survey is a resource in core data access, like a page or an asset. `surveyjs.survey.read` opens the SurveyJS admin screens, like `admin.page.read` for pages. Every admin action needs a permission (`.read`, `.create`, `.update`, `.publish`, `.delete`) and the grant on that survey. Publishing needs the publish permission and the update grant.
 - The creator's roles that hold `surveyjs.survey.create` get all four rights on a new survey. A non-admin cannot leave a survey with no role that manages it. Sharing a survey means granting it to another role.
 - Who may see, export or delete a survey's answers is the grant on its data table, through the core data screens. When the survey creates its table, the roles that can edit the survey get the grant on the table. After that the two grants are independent. Deleting a survey deletes its answers too (its data table through the core, and its uploaded files), so once the table exists it also needs the delete grant on the table. Deleting one response is the core soft delete: the row, its history and its files stay until explicit erasure (rule 2.5).
-- Placing a survey on a page needs the update right on the page and a view grant on the survey, checked on save and on import.
+- Placing a survey on a page needs the update right on the page and a view grant on the survey. The core checks it on save and on import from the style's `resourceFields` (C8); the plugin has no check of its own.
 - Every request is checked against a JSON Schema, and every reply uses the standard SelfHelp envelope.
 
 One accepted exception: the rules say no style fetches its own data from the client, and this one does. `plugins.md` decided that a public plugin endpoint behaves like a core form, and lock state and progress must not be cached with the page.
@@ -117,4 +117,6 @@ SurveyJS 3 is styled through design tokens (CSS variables starting with `--sjs2-
 
 The adapter styles SurveyJS's controls; it does not swap them for Mantine components. A control that still looks foreign gets targeted CSS. A question's error is shown under its field, as in a Mantine form. The Creator has no Theme tab.
 
-Mobile comes later and gets a look close to HeroUI by the same method.
+The survey also follows the page's language. The host passes the page's language code and light/dark mode to the style; the survey shows its translations for that language (authors add them in the Creator's Translation tab, all SurveyJS languages) and SurveyJS's own words in German, French and Italian. The texts of the plugin's own question types are localizable properties with English defaults, translated in the Creator like a title.
+
+Mobile has a look close to HeroUI by the same method (SurveyJS tokens in the WebView, with SurveyJS's default light and dark themes minus their brand colours, so the app follows its light/dark mode).

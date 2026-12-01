@@ -3,10 +3,10 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-11-30 (backend on the plugin API 0.3.0 doors, mobile uploads; admin screens 2026-11-19; theming 2026-11-16).
+Last verified: 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
-This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a read-only React Native package (`mobile/`).
+This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
 
 ## High-level layout
 
@@ -17,12 +17,12 @@ This document describes the moving parts of the SurveyJS v3 plugin and how they 
 │  ┌──────────────┐    ┌────────────────┐    ┌────────────────┐  │
 │  │  backend/    │    │  frontend/     │    │  mobile/       │  │
 │  │  Symfony     │    │  Next.js side  │    │  Expo / RN     │  │
-│  │  bundle      │    │  (Mantine)     │    │  readonly      │  │
+│  │  bundle      │    │  (Mantine)     │    │  WebView       │  │
 │  └──────┬───────┘    └────────┬───────┘    └────────┬───────┘  │
 │         │                     │                     │          │
 │         │ Doctrine entities   │ definePlugin()      │ defineMo…│
-│         │ services            │ → SurveyJS Style    │ →readonly│
-│         │ event subscribers   │ → Survey Designer   │   style  │
+│         │ services            │ → SurveyJS Style    │ → style  │
+│         │ event subscribers   │ → Survey Designer   │          │
 │         │ migrations          │ → Admin screens     │          │
 │         │                     │ → Realtime topics   │          │
 │         └─────────┬───────────┴────────┬────────────┘          │
@@ -78,7 +78,7 @@ The npm package's entry point (`src/index.ts`) returns an `IPluginRegistration` 
 - **Styles**: `surveyjs` (runtime), `gpx-map` (route map from `sample_points`).
 - **Admin page**: one page, `/admin/plugins-host/sh2-shp-survey-js/surveys`, opened with `surveyjs.survey.read` (see "Admin screens").
 - **Menu items**: one entry under the host's `admin` section.
-- **Feature flags**: `gpx`, `video`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
+- **Feature flags**: `gpx`, `video`, `microphone`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
 - **Realtime topics**: `surveys/{surveyId}/editing`, `surveys/{surveyId}/responses`.
 - **Health checks**: database and licence key, in the host's plugin health report.
 
@@ -86,16 +86,21 @@ SurveyJS modules (`survey-core`, `survey-react-ui`, `survey-creator-react`) are 
 
 The look comes from one stylesheet, `src/theme/mantine-adapter.css`. SurveyJS 3 is styled through design tokens (CSS variables starting with `--sjs2-`), set on `.sjs-theme-overrides`, the class SurveyJS puts on the root of every survey and of the Creator. The adapter points those tokens at Mantine's variables (`--mantine-*`) and copies no value, so the site's primary colour, radius, font and light or dark mode restyle the survey, the Creator and the dashboard with no plugin code. No theme is applied in JavaScript. The few things tokens cannot express are targeted rules at the end of the file. `src/theme/surveyDefaults.ts` holds the one model default that belongs to the look: a question's error is shown under its field.
 
+**Language.** The survey follows the page's language. On web the runtime takes the host's `page.locale` (the typed `page` the host passes to the style) and uses its language part (`de-CH` becomes `de`, `surveyLocaleOf` in `runtime/surveyLocale.ts`); a switch by the participant changes the running survey. The survey shows its translations for that language, else its default texts. SurveyJS's own words (Next, Complete, the required-field message) are registered for German, French and Italian (`runtime/surveyLocales.ts`); English ships with `survey-core`. The Creator shows its Translation tab and loads every language SurveyJS ships (`survey-core/i18n`), so an author adds any language and translates every text of the survey there.
+
+**Custom questions.** The video, GPX, voice recording (microphone) and rich-text questions live in `src/custom-questions/`. They mount inside the question's content area (SurveyJS keeps the title and padding) and draw their buttons as SurveyJS `sd-action` buttons. Their labels and hints (`recordText`, `stopText`, `chooseFileText`, the video's `requiredWatchMessage`, ...) are localizable question properties registered by `addAuthorTexts()` in `texts.ts` with English defaults: the author translates them in the Translation tab, and an empty text shows the English default. Status and error lines are English. The same code runs in the app's WebView.
+
 ### Admin screens
 
-The host gives a plugin page one path segment, so `SurveyAdminPage` keeps its place in the query string (`admin/adminUrl.ts`): no `id` is the survey list, `?id=<id>&view=design|answers|versions|settings` is one survey's tab. Opening a survey and going back are history entries (browser back and forward work); a tab change replaces the entry. Links from before wave 8 (`view=designer|dashboard|responses`) land on the matching tab.
+The host gives a plugin page one path segment, so `SurveyAdminPage` keeps its place in the query string (`admin/adminUrl.ts`): no `id` is the survey list, `?id=<id>&view=design|answers|versions|usage|settings` is one survey's tab. Opening a survey and going back are history entries (browser back and forward work); a tab change replaces the entry. Links from before wave 8 (`view=designer|dashboard|responses`) land on the matching tab.
 
 | Screen | File | What it does |
 | --- | --- | --- |
 | Survey list | `SurveyListPage.tsx` | Search, state filter (active, archived, all), table with answer count (links to the core Data screen), row actions view, edit, duplicate, archive, delete |
 | Design | `SurveyDesignerPage.tsx` | The SurveyJS Creator, built once per survey: saving or publishing does not rebuild it. Read-only without the update right. A save names the draft it started from; a 409 offers "load the saved version" or "overwrite". Warns before leaving the page with unsaved changes |
-| Answers | `SurveyAnswersPage.tsx` | Counts, charts (`survey-analytics`, drawn with Chart.js), and one response drawn as the survey (`SurveyResponseView.tsx`) with its PDF. Needs the grant on the survey's data table |
-| Versions | `SurveyVersionsPage.tsx` | Version history, structural compare; restore only with the publish right |
+| Answers | `SurveyAnswersPage.tsx` | Counts, charts (`survey-analytics`, drawn with Chart.js; photo, GPX and voice answers are listed with a link, thumbnail, track preview or player by `dashboard/answerMedia.ts`), and one response drawn as the survey (`SurveyResponseView.tsx`) with its PDF. Needs the grant on the survey's data table |
+| Versions | `SurveyVersionsPage.tsx` | Version history (no definition hash shown), compare two versions in editor terms (`VersionComparison.tsx`, `versionChanges.ts`); restore only with the publish right |
+| Usage | `SurveyUsagePage.tsx` | Where the survey is placed, from the host's where-used list (`HostUsageList.tsx`, `api.ui.ResourceUsageList`) |
 | Settings | `SurveySettingsPage.tsx` | Name and survey ID |
 
 The plugin lists no responses and exports nothing: that is the core Data screen (`/admin/data?tableIds=<data table id>`), linked from the list and the survey header.
@@ -150,8 +155,11 @@ between two SurveyJS definitions, used by:
 
 - The Designer header to enable/disable the `Publish` button and
   render the change-count badge.
-- The Versions tab to render the structural diff modal when the
-  operator compares two revisions.
+- The Versions tab used the same engine for its structural diff; its
+  comparison now has its own editor-terms model (`versionChanges.ts`,
+  `VersionComparison.tsx`), which compares questions by name, shows
+  property changes with the Creator's names and compares translations per
+  language.
 
 Comparison rules:
 
@@ -162,8 +170,9 @@ Comparison rules:
 - Top-level survey settings (everything outside `pages`) are compared
   with a stable JSON hash and reported once with old/new snapshots.
 
-The diff engine runs entirely client-side; the backend keeps the
-SHA-256 as the durable "did anything change" signal for audit purposes.
+The diff engines run entirely client-side; the backend keeps the
+SHA-256 as the durable "did anything change" signal (it stays in the API
+data but the Versions tab does not show it).
 
 ### API endpoints
 
@@ -181,9 +190,9 @@ response. A future enhancement (response count per revision) belongs
 on the list endpoint, since it would be expensive to compute every
 time the comparison modal opens.
 
-## Mobile package (v1 readonly)
+## Mobile package
 
-The mobile package exports `registerMobile()` which contributes a read-only `surveyjs` style. It fetches the published JSON from the public endpoint, walks the question tree, and renders a static preview with a fall-back "Open on web" link. v1 does not support submissions; the host's `BasicStyle.tsx` routes anything that needs editing to `OpenOnWebFallback`. A native v2 powered by `survey-react-native` is on the roadmap.
+The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`, `readonly: false`) contributes the interactive `surveyjs` style. A React Native shell hosts the official SurveyJS runtime (`survey-core` + `survey-react-ui`, the web's custom questions) in an isolated WebView and talks to it over a typed bridge (protocol 3). The native host performs every authenticated call (load, progress, upload, submit); the WebView never sees the token. The survey follows the page's language and the app's light/dark mode. Details: [mobile-architecture.md](mobile-architecture.md). A missing or incompatible mobile package falls back to the host's `OpenOnWebFallback`.
 
 ## Realtime topics
 

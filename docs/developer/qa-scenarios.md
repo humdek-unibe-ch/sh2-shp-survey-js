@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-11-19 (admin screens); the rest 2026-06-24.
+Last verified: 2026-12-01 (mobile language and light/dark, versions, automated coverage commands); admin screens 2026-11-19; the rest 2026-06-24.
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document captures the manual QA scenarios that the legacy
@@ -13,10 +13,10 @@ includes preconditions, steps, and the expected behaviour.
 
 Automated coverage:
 
-- Backend unit tests: `cd backend && composer test` (PHPUnit).
-- Backend static analysis: `cd backend && composer phpstan`.
+- Backend unit tests, from the plugin root: `vendor/bin/phpunit --configuration backend/phpunit.xml.dist --bootstrap vendor/autoload.php` (PHPUnit).
+- Backend static analysis, from the plugin root: `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist --memory-limit=1G`.
 - Frontend type-check: `cd frontend && npm run typecheck`.
-- Frontend unit tests: `cd frontend && npm test` (requires `npm install --save-dev vitest jsdom`).
+- Frontend unit tests: `cd frontend && npm test` (vitest).
 - Mobile package: `cd mobile && npm run typecheck && npm test` (vitest) — covers the
   typed bridge contract, the runtime controller driven by real `survey-core`, the
   host-services API client, registration parity, and the WebView navigation
@@ -192,8 +192,8 @@ Add `surveyjs.survey.update` and the update grant: Edit, Archive, Save draft and
 
 ### 4.5 Versions tab
 
-1. Publish two versions: both are listed with timestamps and SHA-256.
-2. Tick both, **Compare selected**: the changes are listed.
+1. Publish two versions: both are listed with their publish time and author (no definition hash is shown).
+2. Tick both, **Compare selected**: the changes are listed by page and question, with the editor's property names.
 3. Restore the older version: it is marked current (no new version), the header shows it, the Design tab shows its content, and Restore now shows on the newer one.
 
 ### 4.6 Runtime Save-as-PDF
@@ -230,7 +230,7 @@ Preconditions:
 
 - A published survey on a page hosting a `surveyjs` section, with a
   required question and a `redirect at end` keyword configured.
-- The preview snapshot advertises `mobileRendererVersion: 0.2.0` and the
+- The preview snapshot advertises `mobileRendererVersion: 0.4.0` and the
   SurveyJS entry (see `web-preview/preview-plugins.json`).
 
 Steps + expected behaviour:
@@ -299,3 +299,11 @@ WebView together.
    the survey continues without losing answers (autosave) when enabled.
 3. If the refresh fails, the shell shows a "session expired" notice and
    a retry after re-authentication. The WebView never sees the token.
+
+### 6.5 Language and light/dark mode
+
+1. In the Creator's Translation tab add a language (for example German) to a survey and translate a question title and a button text of a microphone or GPX question; publish.
+2. On web, open the page in that language (switch the site language): the survey shows the German texts and SurveyJS's own words (Next, Complete) in German; with a language the survey has no translation for, it shows its default texts.
+3. In the app, open the same page in German: the same texts. Switch the app language: the running survey changes language without reloading.
+4. Switch the app between light and dark mode: the survey changes surfaces and text colour at once, keeping the app's blue; a survey that was open before the switch follows it too.
+   - Automated: `mobile/__tests__/bridge/messages.test.ts` (`SET_THEME`, `INIT.theme`), `frontend/tests/` (survey locale).

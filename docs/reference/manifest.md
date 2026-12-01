@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -15,9 +15,9 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 | `id` | `sh2-shp-survey-js` |
 | `name` | SurveyJS |
 | `version` | 0.3.4 |
-| `pluginApiVersion` | 0.1.0 |
-| `compatibility.selfhelp` | `>=0.1.0` (open-ended minimum: the plugin-API axis, not the core axis, is the breakage contract). Survey storage works on any host; the question-title → column `display_name` enrichment is a progressive enhancement that needs core `>=0.1.23` (the `saveData()` field-labels parameter) and is silently skipped below it. |
-| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55` |
+| `pluginApiVersion` | 0.3.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers) |
+| `compatibility.selfhelp` | `>=0.1.53` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
+| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
 
 It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by this v2 plugin).
@@ -26,12 +26,12 @@ It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by th
 
 - Backend bundle: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle`; migrations namespace `Humdek\SurveyJsBundle\Migrations`; Composer package `humdek/sh2-shp-survey-js`.
 - Frontend runtime: `dist/plugin.esm.js` + `dist/plugin.css` (format `esm`); dev entrypoint `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`.
-- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `^0.2.0` and the host-provided `react-native-webview` peer.
+- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage; an older app degrades) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
 
 ## Security
 
 - `trustLevel`: `official`. `signing.required`: `false`.
-- Capabilities: `backendBundle`, `databaseMigrations`, `readDataTables`, `writeDataTables`, `lookupOwnGroup`, `frontendStyles`, `mobileStyles`, `adminPages`, `realtimePublish`, `secretAccess`.
+- Capabilities: `backendBundle`, `databaseMigrations`, `readDataTables`, `writeDataTables`, `lookupOwnGroup`, `lookupExtend`, `frontendStyles`, `mobileStyles`, `adminPages`, `realtimePublish`, `secretAccess`.
 - CSP / external hosts: `img-src` allows `https://*.tile.openstreetmap.org` and `https://*.basemaps.cartocdn.com` for the GPX question's Leaflet preview. No `script-src 'unsafe-eval'` is required.
 
 ## Permissions
@@ -58,7 +58,9 @@ When the data table is created, the roles that may edit the survey get a grant
 on it; after that the two grants are independent.
 
 Placing a survey on a page needs the update right on the page and a view grant
-on the survey, checked on section save and import (core H7).
+on the survey. The core checks the grant (C8) from the style's `resourceFields`
+(`survey_id` maps to the resource type `surveyjs_survey`) on section save and
+import; the plugin has no placing check of its own.
 
 ## Data access
 
@@ -88,6 +90,8 @@ Submissions land in the host `data_tables` / `data_rows` / `data_cols` / `data_c
 | `dashboard` | on |
 | `collab-editing` | on |
 
+The web frontend reads the flags through the host (`isFeatureEnabled`; the admin's global switch in the Plugins screen decides). The mobile app ignores flags.
+
 ## Lookups
 
 Plugin-owned lookup group `surveyJsTheme`: `default`, `modern`, `high-contrast`.
@@ -95,6 +99,7 @@ Entry `surveyjs_survey` in the core lookup `resourceTypes` (data access, H6).
 
 ## Styles and admin pages
 
+- Section field `survey_id` (field type `select-survey-js`) holds the survey's id; `renamedFrom` (`survey_js`, `survey-js`) keeps older sections working.
 - Styles: `surveyjs` (embeds a published survey) and `gpx-map` (draws a route from `sample_points`); declared in the manifest with their fields (`styleGroups`, `fieldTypes`, `fields`, `styles[].fields`), which the host installer writes (rule 7.8). Both are `frontendStyles` and cannot have children; grouped under the plugin's `Plugin: SurveyJS` style group.
 - Admin page: slug `surveys`, label `SurveyJS`, permission `surveyjs.survey.read`, icon `tabler-clipboard-list`. The host opens the page only for users holding it.
 
