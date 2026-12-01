@@ -28,7 +28,8 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { ComponentCollection, Model, Serializer, settings } from 'survey-core';
+import { ComponentCollection, Model, Serializer, settings, setupLocale } from 'survey-core';
+import { registerSurveyLocales } from '../../../../frontend/src/runtime/surveyLocales';
 import { Survey } from 'survey-react-ui';
 
 import { registerGpxQuestion } from '../../../../frontend/src/custom-questions/gpx';
@@ -54,6 +55,7 @@ import { createHostCalls, type IHostCalls } from './hostCalls';
 import { sectionHtml } from './safeHtml';
 
 settings.commentSuffix = COMMENT_SUFFIX;
+registerSurveyLocales(setupLocale);
 
 // The plugin's question types, as the web registers them (without the host's
 // rich text editor: a rich text question is a plain text box here).
@@ -130,6 +132,11 @@ export function SurveyWebviewApp(): React.ReactElement {
                     return;
                 }
                 buildModel(message, message.draft);
+                return;
+            case 'SET_LOCALE':
+                // Kept for a rebuild ("new response"); the controller switches the running survey.
+                localeRef.current = message.locale;
+                controllerRef.current?.handleHostMessage(message);
                 return;
             default:
                 if (hostCallsRef.current?.handle(message)) return;

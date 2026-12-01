@@ -66,6 +66,7 @@ import { registerCustomQuestions } from '../custom-questions/register';
 import { getPluginApi } from './pluginApi';
 
 import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
+import { surveyLocaleOf } from './surveyLocale';
 
 type TPluginStyleSection = {
     id: number;
@@ -78,6 +79,8 @@ type TPluginStyleSection = {
 interface ISurveyHostPage {
     id: number | null;
     languageId: number | null;
+    /** The language the page is shown in (`de-CH`); a host before plugin API 0.3.0 leaves it out. */
+    locale?: string | null;
     preview: boolean;
     routeParams: Record<string, string>;
 }
@@ -132,10 +135,12 @@ interface ISurveyTexts {
 }
 
 async function loadRuntime(): Promise<ISurveyRuntimeBridge> {
-    const [core, ui] = await Promise.all([
+    const [core, ui, locales] = await Promise.all([
         import('survey-core'),
         import('survey-react-ui'),
+        import('./surveyLocales'),
     ]);
+    locales.registerSurveyLocales(core.setupLocale);
     return {
         Survey: ui.Survey as unknown as React.ComponentType<{ model: unknown }>,
         Model: core.Model as unknown as new (definition: unknown) => import('survey-core').ISurveyModel,
@@ -179,6 +184,7 @@ export function SurveyRuntime({
     const sectionId = runtimeSection?.id;
     const pageId = page?.id ?? null;
     const languageId = page?.languageId ?? null;
+    const surveyLocale = surveyLocaleOf(page?.locale);
     const preview = page?.preview ?? false;
     const routeParams = page?.routeParams;
     const sectionRef = useMemo<ISurveySectionRef | null>(
@@ -297,6 +303,8 @@ export function SurveyRuntime({
         let disposed = false;
 
         const nextModel = new bridge.Model(published.definition);
+        // The survey speaks the page's language: its translations and SurveyJS's own buttons.
+        if (surveyLocale) nextModel.locale = surveyLocale;
         // The look comes from `theme/mantine-adapter.css`; no theme is
         // applied here. The prefix keeps HTML ids unique when a page
         // shows more than one survey.
@@ -482,7 +490,7 @@ export function SurveyRuntime({
                 // holds the answer; the next autosave will retry.
             }
         }
-    }, [bridge, published, sectionId, sectionRef, runKey]);
+    }, [bridge, published, sectionId, sectionRef, runKey, surveyLocale]);
 
     const startOver = useCallback(() => {
         if (!published) return;

@@ -280,6 +280,8 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
             const license = await fetchLicenseKey().catch(() => ({ licenseKey: null, configured: false }));
             // The key must be set before the Creator is built, or it shows the watermark.
             const surveyCore = await import('survey-core');
+            // Every language SurveyJS ships, so the author can add any of them in the Translation tab.
+            await import('survey-core/i18n');
             if (license.licenseKey && typeof surveyCore.setLicenseKey === 'function') {
                 surveyCore.setLicenseKey(license.licenseKey);
             }
@@ -323,6 +325,8 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
                 // A survey always takes the site's look, so there is no theme to design.
                 showThemeTab: false,
                 showJSONEditorTab: true,
+                // Every text of the survey per language; the survey shows the page's language.
+                showTranslationTab: true,
                 // Phones and tablets preview upright, the way participants hold them (the default is landscape).
                 previewOrientation: 'portrait',
             }) as ICreatorInstance;

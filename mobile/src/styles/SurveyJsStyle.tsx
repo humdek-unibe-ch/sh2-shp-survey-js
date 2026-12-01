@@ -27,7 +27,7 @@ SPDX-License-Identifier: MPL-2.0
  * SurveyJS inside the WebView. This shell only renders the outer chrome.
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 
 import { getMobileHostServices } from '@selfhelp/shared/plugin-sdk';
@@ -54,6 +54,7 @@ import {
 import { runtimeHtmlFor } from '../webview/htmlAsset';
 import type { IWebViewTransportProps } from './transport/contract';
 import { sectionText } from '../runtime/lifecycle';
+import { surveyLocaleOf } from '../../../frontend/src/runtime/surveyLocale';
 import {
     buildTextsFromSection,
     extractSurveyId,
@@ -180,6 +181,10 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
         [pageId, sectionId],
     );
     const texts = useMemo(() => buildTextsFromSection(section), [section]);
+    // The app's page renderer seeds the app language (`de-CH`) into `values.language`.
+    const surveyLocale = surveyLocaleOf(values?.language);
+    const surveyLocaleRef = useRef(surveyLocale);
+    surveyLocaleRef.current = surveyLocale;
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
     const html = useMemo(() => runtimeHtmlFor(host?.apiBaseUrl() ?? null), [host]);
 
@@ -192,6 +197,11 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
     const post = useCallback((message: THostToWebviewMessage): void => {
         postRef.current?.(JSON.stringify(message));
     }, []);
+
+    // A language switch reaches a running survey without reloading it.
+    useEffect(() => {
+        if (surveyLocale) post({ source: BRIDGE_SOURCE, type: 'SET_LOCALE', locale: surveyLocale });
+    }, [surveyLocale, post]);
 
     const handleRedirect = useCallback((target: string, external: boolean): void => {
         const action = chooseRedirectAction(
@@ -241,7 +251,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                         surveyKey,
                         texts,
                         theme: null,
-                        locale: null,
+                        locale: surveyLocaleRef.current,
                         apiBaseUrl: host.apiBaseUrl(),
                         uploadMaxBytes: host.upload ? HOST_UPLOAD_MAX_BYTES : 0,
                     });

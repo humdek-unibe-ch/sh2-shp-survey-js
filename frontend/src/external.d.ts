@@ -105,6 +105,12 @@ declare module 'survey-core' {
         onClearFiles: IEvent<{ value: unknown; callback: (status: string) => void }>;
     }
     export function setLicenseKey(key: string): void;
+    export function setupLocale(config: {
+        localeCode: string;
+        strings: Record<string, string>;
+        nativeName: string;
+        englishName: string;
+    }): void;
     /** Global SurveyJS settings; the plugin sets `commentSuffix` (see `runtime/storageSettings.ts`). */
     export const settings: { commentSuffix: string; [key: string]: unknown };
     export const ComponentCollection: {
@@ -130,6 +136,21 @@ declare module 'survey-core' {
         currentLocale: string;
         locales: Record<string, Record<string, string>>;
     };
+}
+
+/** Registers every language survey-core ships (no exports). */
+declare module 'survey-core/i18n';
+
+declare module 'survey-core/i18n/german' {
+    export const germanSurveyStrings: Record<string, string>;
+}
+
+declare module 'survey-core/i18n/french' {
+    export const frenchSurveyStrings: Record<string, string>;
+}
+
+declare module 'survey-core/i18n/italian' {
+    export const italianSurveyStrings: Record<string, string>;
 }
 
 declare module 'survey-react-ui' {
