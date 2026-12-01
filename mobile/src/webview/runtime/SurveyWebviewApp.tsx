@@ -33,6 +33,7 @@ import { Survey } from 'survey-react-ui';
 
 import { registerGpxQuestion } from '../../../../frontend/src/custom-questions/gpx';
 import { registerMicrophoneQuestion } from '../../../../frontend/src/custom-questions/microphone';
+import type { TRecordingRefusal } from '../../../../frontend/src/custom-questions/texts';
 import { registerRichTextQuestion } from '../../../../frontend/src/custom-questions/richText';
 import { registerCustomQuestionRuntime } from '../../../../frontend/src/custom-questions/runtimeBridge';
 import { registerVideoQuestion } from '../../../../frontend/src/custom-questions/video';
@@ -201,20 +202,20 @@ export function SurveyWebviewApp(): React.ReactElement {
     }
 
     /** Only the app asks the system; a blocked microphone sends the participant to the app's settings. */
-    async function askForMicrophone(): Promise<string | null> {
+    async function askForMicrophone(): Promise<TRecordingRefusal | null> {
         const calls = hostCallsRef.current;
-        if (!calls) return 'The app is not ready.';
+        if (!calls) return 'appNotReady';
         const state = await calls.permission('microphone');
         switch (state) {
             case 'granted':
                 return null;
             case 'blocked':
                 calls.openSettings();
-                return 'Allow the microphone for this app in the settings, then record again.';
+                return 'blocked';
             case 'unavailable':
-                return 'Recording needs a newer version of the app.';
+                return 'appTooOld';
             default:
-                return 'Recording needs access to the microphone.';
+                return 'denied';
         }
     }
 

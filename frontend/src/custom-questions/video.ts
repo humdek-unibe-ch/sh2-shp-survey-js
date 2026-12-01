@@ -20,18 +20,12 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import type { ComponentCollection as ComponentCollectionType, ISurveyModel, Serializer as SerializerType } from 'survey-core';
+import { type ITextSource, addAuthorTexts, customText } from './texts';
 
 interface IRegisterArgs {
     componentCollection: typeof ComponentCollectionType;
     serializer: typeof SerializerType;
 }
-
-const DEFAULT_REQUIRED_MESSAGE: Record<string, string> = {
-    en: 'Please watch the entire mandatory video segment before continuing.',
-    de: 'Bitte schauen Sie das gesamte vorgeschriebene Videosegment, bevor Sie fortfahren.',
-    fr: 'Veuillez regarder le segment vidéo obligatoire avant de continuer.',
-    it: 'Guarda l\'intero segmento video obbligatorio prima di continuare.',
-};
 
 export function registerVideoQuestion({ componentCollection, serializer }: IRegisterArgs): void {
     componentCollection.Instance.add({
@@ -58,7 +52,7 @@ function seedSerializerProperties(serializer: typeof SerializerType): void {
     addProperty(serializer, 'video', { name: 'startTime:number', default: 0, category: 'layout' });
     addProperty(serializer, 'video', { name: 'endTime:number', default: 0, category: 'layout' });
     addProperty(serializer, 'video', { name: 'autoStart:boolean', default: false, category: 'layout' });
-    addProperty(serializer, 'video', { name: 'requiredWatchMessage', default: '', category: 'validation' });
+    addAuthorTexts(serializer, 'video');
 }
 
 function addProperty(serializer: typeof SerializerType, className: string, descriptor: Record<string, unknown>): void {
@@ -74,7 +68,7 @@ function addProperty(serializer: typeof SerializerType, className: string, descr
  * tracker; the parent model receives `{ url, watched, completedAt }`
  * as the answer.
  */
-export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, question: {
+export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, question: ITextSource & {
     name: string;
     value: unknown;
     readOnly: boolean;
@@ -83,17 +77,21 @@ export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, 
 }): void {
     const url = String(question.getPropertyValue('videoUrl') ?? '');
     if (!url) {
-        container.innerHTML = '<p class="sh2-video-placeholder">No video URL configured.</p>';
+        container.innerHTML = '';
+        const placeholder = document.createElement('p');
+        placeholder.className = 'sh2-video-placeholder';
+        placeholder.textContent = customText(question, 'noVideoUrl');
+        container.appendChild(placeholder);
         return;
     }
     const startTime = Number(question.getPropertyValue('startTime') ?? 0);
     const endTime = Number(question.getPropertyValue('endTime') ?? 0);
     const autoStart = Boolean(question.getPropertyValue('autoStart') ?? false);
-    const requiredMessage = String(question.getPropertyValue('requiredWatchMessage') ?? '').trim();
     const isRequired = Boolean(question.isRequired);
 
     container.innerHTML = '';
     const player = document.createElement('video');
+    player.className = 'sh2-video-question';
     player.src = url;
     player.controls = !question.readOnly;
     player.preload = 'metadata';
@@ -146,8 +144,7 @@ export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, 
         lastTick = player.currentTime;
     });
 
-    const locale = (model.locale || 'en').slice(0, 2);
-    const localizedRequiredMessage = requiredMessage !== '' ? requiredMessage : DEFAULT_REQUIRED_MESSAGE[locale] ?? DEFAULT_REQUIRED_MESSAGE.en ?? '';
+    const localizedRequiredMessage = customText(question, 'requiredWatchMessage');
 
     // SurveyJS prevents next-page navigation via custom validation
     // by setting the question value to `null` and adding an error

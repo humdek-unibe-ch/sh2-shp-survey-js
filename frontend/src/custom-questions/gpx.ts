@@ -16,6 +16,8 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import type { ComponentCollection as ComponentCollectionType, Serializer as SerializerType } from 'survey-core';
+import { actionTitle } from './actionTitle';
+import { type ITextSource, addAuthorTexts, customText } from './texts';
 
 interface IRegisterArgs {
     componentCollection: typeof ComponentCollectionType;
@@ -41,6 +43,7 @@ export function registerGpxQuestion({ componentCollection, serializer }: IRegist
     });
     // After the component: it creates the `gpx` class the property belongs to.
     addProperty(serializer, 'gpx', { name: 'maxSampledPoints:number', default: 100, category: 'general' });
+    addAuthorTexts(serializer, 'gpx');
 }
 
 function addProperty(serializer: typeof SerializerType, className: string, descriptor: Record<string, unknown>): void {
@@ -112,7 +115,7 @@ function toRad(deg: number): number {
 
 export async function mountGpxQuestion(
     container: HTMLElement,
-    question: {
+    question: ITextSource & {
         name: string;
         value: unknown;
         readOnly: boolean;
@@ -137,30 +140,47 @@ export async function mountGpxQuestion(
     }
 
     const meta = document.createElement('div');
-    meta.className = 'sh2-gpx-question__meta';
+    meta.className = 'sh2-gpx-question__meta sh2-cq-hint';
+    meta.setAttribute('role', 'status');
 
     const showTrack = (track: IGpxTrack): void => {
         if (args.renderMap) {
             void args.renderMap(mapEl, track);
         }
-        renderMeta(meta, track);
+        meta.textContent = trackSummary(question, track);
     };
 
     if (!question.readOnly) {
+        const picker = document.createElement('div');
+        picker.className = 'sh2-gpx-question__picker';
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.gpx,application/gpx+xml,application/xml';
-        wrap.appendChild(input);
+        input.hidden = true;
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border sh2-cq-button';
+        const chooseLabel = actionTitle(customText(question, 'chooseFileText'));
+        choose.append(chooseLabel);
+        const fileName = document.createElement('span');
+        fileName.className = 'sh2-cq-hint';
+        fileName.textContent = customText(question, 'noFileText');
+        choose.addEventListener('click', () => input.click());
+        picker.append(choose, fileName, input);
+        wrap.appendChild(picker);
         input.addEventListener('change', async () => {
             const file = input.files?.[0];
+            input.value = '';
             if (!file) return;
+            fileName.textContent = file.name;
             let track: IGpxTrack;
             try {
                 track = parseGpxText(await file.text(), Number(question.getPropertyValue('maxSampledPoints') ?? 100));
             } catch (err) {
-                meta.textContent = `Failed to parse GPX: ${(err as Error).message}`;
+                meta.textContent = customText(question, 'parseFailed', { reason: (err as Error).message });
                 return;
             }
+            meta.textContent = customText(question, 'uploading');
             try {
                 const uploaded = await args.uploadFile(question.name, file);
                 args.setAnswer({
@@ -171,10 +191,11 @@ export async function mountGpxQuestion(
                     distanceMeters: track.distanceMeters,
                     pointCount: track.pointCount,
                 });
+                chooseLabel.textContent = customText(question, 'chooseAnotherFileText');
                 showTrack(track);
             } catch (err) {
                 // The server's reason (wrong type, too large) or the app's (needs updating).
-                meta.textContent = `Upload failed: ${(err as Error).message}`;
+                meta.textContent = customText(question, 'uploadFailed', { reason: (err as Error).message });
             }
         });
     }
@@ -196,9 +217,13 @@ export async function mountGpxQuestion(
     }
 }
 
-function renderMeta(el: HTMLElement, track: IGpxTrack): void {
-    const km = track.distanceMeters >= 1000
+function trackSummary(question: ITextSource, track: IGpxTrack): string {
+    const distance = track.distanceMeters >= 1000
         ? `${(track.distanceMeters / 1000).toFixed(2)} km`
         : `${Math.round(track.distanceMeters)} m`;
-    el.innerHTML = `<small>${track.pointCount} GPS points · sampled ${track.sampledPoints.length} · ${km}</small>`;
+    return customText(question, 'trackSummary', {
+        points: String(track.pointCount),
+        sampled: String(track.sampledPoints.length),
+        distance,
+    });
 }

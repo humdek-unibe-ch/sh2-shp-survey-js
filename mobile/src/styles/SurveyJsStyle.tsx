@@ -469,7 +469,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
 
     const Transport = loadTransport();
     return (
-        <View style={{ paddingVertical: 8 }}>
+        <View>
             <Transport
                 key={reloadKey}
                 html={html}

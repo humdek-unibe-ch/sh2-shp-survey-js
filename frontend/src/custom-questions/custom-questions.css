@@ -2,39 +2,114 @@
  * SPDX-FileCopyrightText: 2026 Humdek, University of Bern
  * SPDX-License-Identifier: MPL-2.0
  *
- * Minimal styling for the plugin's custom question types. Kept
- * deliberately small + dependency-free so the runtime never collides
- * with the host Mantine theme. Customisation is expected to happen
- * via the section-level `css` field on the host renderer.
+ * Styling for the plugin's custom question types. Buttons carry the SurveyJS
+ * `sd-action` classes and colours come from the SurveyJS theme variables, so
+ * the controls look like the survey's own on web and in the app.
+ * Customisation is expected to happen via the section-level `css` field.
  */
 
-.sh2-gpx-question__map {
-    border-radius: 4px;
-    overflow: hidden;
-    border: 1px solid rgba(0, 0, 0, 0.15);
+.sh2-cq-host > :not(.sh2-cq-mount) {
+    display: none;
 }
 
-.sh2-gpx-question__meta {
-    margin-top: 4px;
-    color: rgba(0, 0, 0, 0.65);
-}
-
-.sh2-microphone-question {
-    display: flex;
-    flex-direction: column;
+/* The look comes from the SurveyJS `sd-action` classes on the same button. */
+.sh2-cq-button .sd-action__title {
+    display: inline-flex;
+    align-items: center;
     gap: 8px;
 }
 
-.sh2-microphone-question button {
-    align-self: flex-start;
+.sh2-cq-hint {
+    font-size: 0.875em;
+    color: var(--sjs2-color-fg-basic-secondary, rgba(0, 0, 0, 0.6));
 }
 
-.sh2-microphone-question__status {
-    font-size: 0.85em;
-    color: rgba(0, 0, 0, 0.7);
+/* Video */
+
+.sh2-video-question {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--sjs2-radius-semantic-form, 8px);
+    background: #000;
 }
 
 .sh2-video-placeholder {
     font-style: italic;
     color: rgba(0, 0, 0, 0.6);
+}
+
+/* GPX */
+
+.sh2-gpx-question {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sh2-gpx-question__picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.sh2-gpx-question__map {
+    border-radius: var(--sjs2-radius-semantic-form, 8px);
+    overflow: hidden;
+    border: 1px solid var(--sjs2-color-border-basic-secondary, rgba(0, 0, 0, 0.15));
+}
+
+.sh2-gpx-question__meta:empty {
+    display: none;
+}
+
+/* Voice recording */
+
+.sh2-microphone-question {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sh2-microphone-question__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.sh2-microphone-question__dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.sh2-microphone-question.is-recording .sh2-microphone-question__dot {
+    background: var(--sjs2-color-border-alert-primary, #e60a3e);
+}
+
+.sh2-microphone-question.is-recording .sh2-microphone-question__status {
+    color: var(--sjs2-color-border-alert-primary, #e60a3e);
+}
+
+.sh2-microphone-question audio {
+    width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .sh2-microphone-question.is-recording .sh2-microphone-question__dot {
+        animation: sh2-recording-pulse 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes sh2-recording-pulse {
+    50% {
+        opacity: 0.3;
+    }
 }

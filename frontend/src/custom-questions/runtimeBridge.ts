@@ -22,6 +22,7 @@ import type { IUploadedFile } from '../api/surveys';
 import type { IGpxTrack } from './gpx';
 import { mountGpxQuestion } from './gpx';
 import { mountMicrophoneQuestion } from './microphone';
+import type { TRecordingRefusal } from './texts';
 import { mountVideoQuestion } from './video';
 
 export interface IRuntimeFileBridge {
@@ -30,8 +31,8 @@ export interface IRuntimeFileBridge {
     uploadFile: (questionName: string, file: File) => Promise<IUploadedFile>;
     /** The map of a GPX answer (web: Leaflet); without it the answer shows its numbers only. */
     renderGpxMap?: (mapEl: HTMLElement, track: IGpxTrack) => Promise<void>;
-    /** Runs before a recording starts (the app asks the system for the microphone); a message refuses it. */
-    beforeRecording?: () => Promise<string | null>;
+    /** Runs before a recording starts (the app asks the system for the microphone); a reason refuses it. */
+    beforeRecording?: () => Promise<TRecordingRefusal | null>;
     /** A stored file link as this runtime can open it (the app has no BFF); null when it cannot. */
     fileUrl?: (url: string) => string | null;
 }
@@ -40,6 +41,23 @@ export interface IRuntimeFileBridge {
 export function uploadErrorMessage(error: unknown): string {
     const body = (error as { body?: { error?: unknown } } | null)?.body;
     return typeof body?.error === 'string' && body.error !== '' ? body.error : 'The file could not be uploaded.';
+}
+
+/**
+ * Where a custom question draws its own UI: a div of ours inside the question's
+ * content area, so SurveyJS keeps the title, description and padding, and the
+ * inner `file` / `expression` control it renders there is hidden by CSS.
+ */
+export function customQuestionMount(questionElement: HTMLElement): HTMLElement {
+    const content = questionElement.querySelector<HTMLElement>('.sd-question__content') ?? questionElement;
+    content.classList.add('sh2-cq-host');
+    let mount = content.querySelector<HTMLElement>(':scope > .sh2-cq-mount');
+    if (!mount) {
+        mount = document.createElement('div');
+        mount.className = 'sh2-cq-mount';
+        content.appendChild(mount);
+    }
+    return mount;
 }
 
 export function registerCustomQuestionRuntime(
@@ -66,6 +84,8 @@ export function registerCustomQuestionRuntime(
             readOnly: boolean;
             isRequired: boolean;
             getPropertyValue: (name: string) => unknown;
+            getLocalizableStringText?: (name: string) => string;
+            getLocale?: () => string;
             customWidget?: unknown;
         };
         const type = q.getType();
@@ -77,26 +97,26 @@ export function registerCustomQuestionRuntime(
                 target.data = { ...target.data, [q.name]: value };
             }
         };
+        if (type !== 'video' && type !== 'gpx' && type !== 'microphone') return;
+        const mount = customQuestionMount(options.htmlElement);
         switch (type) {
             case 'video':
-                mountVideoQuestion(sender, options.htmlElement, q);
+                mountVideoQuestion(sender, mount, q);
                 break;
             case 'gpx':
-                void mountGpxQuestion(options.htmlElement, q, {
+                void mountGpxQuestion(mount, q, {
                     setAnswer,
                     uploadFile: upload,
                     renderMap: bridge.renderGpxMap,
                 });
                 break;
             case 'microphone':
-                void mountMicrophoneQuestion(options.htmlElement, q, {
+                void mountMicrophoneQuestion(mount, q, {
                     setAnswer,
                     uploadFile: upload,
                     prepare: bridge.beforeRecording,
                     fileUrl: bridge.fileUrl,
                 });
-                break;
-            default:
                 break;
         }
     });
