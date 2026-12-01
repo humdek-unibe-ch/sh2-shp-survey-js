@@ -87,6 +87,45 @@ final class SurveyFileAnswersTest extends TestCase
         self::assertSame('hello', $out['text']);
     }
 
+    /**
+     * `SurveysAdminController::dashboardResults` maps every row through `answersToClient`, so the
+     * Answers tab lists get a signed link for a photo, a GPX track and a voice note. The controller
+     * needs the host kernel, so this tests that mapping on a row shaped like `buildResults` rows.
+     */
+    public function testDashboardRowsGetSignedLinksForPhotoGpxAndVoiceAnswers(): void
+    {
+        $row = [
+            'record_id' => 12,
+            'response_id' => 'R_12',
+            'date' => '2026-12-01 09:08:40',
+            'id_users' => null,
+            'photo' => [['name' => 'a.png', 'type' => 'image/png', 'content' => self::MINE]],
+            'track' => ['key' => self::MINE, 'filename' => 'run.gpx', 'pointCount' => 3, 'distanceMeters' => 2690.5],
+            'voice' => ['key' => self::MINE, 'filename' => 'r.webm', 'durationMs' => 5000, 'mimeType' => 'audio/webm'],
+            'mood' => 3,
+            'matrix' => ['sleep_well' => 'yes'],
+        ];
+
+        $out = array_map($this->answers()->answersToClient(...), [$row])[0];
+
+        $photo = $out['photo'];
+        self::assertIsArray($photo);
+        self::assertIsArray($photo[0]);
+        $pointer = json_decode((string) $photo[0]['content'], true);
+        self::assertIsArray($pointer);
+        self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $pointer['url']);
+        foreach (['track', 'voice'] as $name) {
+            $answer = $out[$name];
+            self::assertIsArray($answer);
+            self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $answer['url']);
+            self::assertSame(self::MINE, $answer['key']);
+        }
+        self::assertSame(5000, $out['voice']['durationMs']);
+        foreach (['record_id', 'response_id', 'date', 'id_users', 'mood', 'matrix'] as $column) {
+            self::assertSame($row[$column], $out[$column], $column . ' is not a file and stays as it was');
+        }
+    }
+
     private function owns(string $key): bool
     {
         return $key === self::MINE;

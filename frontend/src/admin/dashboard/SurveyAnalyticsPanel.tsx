@@ -14,10 +14,18 @@ import { Alert, Code, Stack, Text } from '@mantine/core';
 import { fetchLicenseKey } from '../../api/surveys-admin';
 import type { IDashboardResults } from '../../api/surveys-admin';
 import { applyStorageSettings } from '../../runtime/storageSettings';
+import { registerCustomQuestions } from '../../custom-questions/register';
+import { getPluginApi } from '../../runtime/pluginApi';
+import { customQuestionOptions } from '../../custom-questions/customQuestionFlags';
+import { registerAnswerMediaVisualizers } from './answerMedia';
+import type { IAnalyticsVisualizerApi } from './answerMedia';
+import { questionsWithChartableAnswers } from './numericChartQuestions';
+import type { IChartLibrary, IChartQuestion } from './numericChartQuestions';
 
 interface IAnalyticsBridge {
     Model: new (definition: unknown) => unknown;
     setLicenseKey: (key: string) => void;
+    library: IChartLibrary;
     VisualizationPanel: new (
         questions: Array<unknown>,
         data: Array<Record<string, unknown>>,
@@ -35,10 +43,15 @@ async function loadAnalytics(): Promise<IAnalyticsBridge | null> {
             import('survey-analytics'),
         ]);
         applyStorageSettings(core);
+        // The GPX and voice questions only exist in the survey model once registered
+        // (the Answers tab can be the first screen opened); photo, GPX and voice get a list.
+        await registerCustomQuestions(customQuestionOptions(getPluginApi()));
+        registerAnswerMediaVisualizers(analytics as unknown as IAnalyticsVisualizerApi);
         return {
             Model: (core as unknown as IAnalyticsBridge).Model,
             setLicenseKey: (core as unknown as IAnalyticsBridge).setLicenseKey,
             VisualizationPanel: (analytics as unknown as IAnalyticsBridge).VisualizationPanel,
+            library: analytics as unknown as IChartLibrary,
         };
     } catch {
         return null;
@@ -79,9 +92,9 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
 
     useEffect(() => {
         if (!bridge || !containerRef.current || licenseConfigured !== true) return;
-        const surveyModel = new bridge.Model(results.definition) as { getAllQuestions: () => Array<unknown> };
+        const surveyModel = new bridge.Model(results.definition) as { getAllQuestions: () => IChartQuestion[] };
         const panel = new bridge.VisualizationPanel(
-            surveyModel.getAllQuestions(),
+            questionsWithChartableAnswers(surveyModel.getAllQuestions(), results.rows, bridge.library),
             results.rows,
             { showHeader: true, allowDynamicLayout: true },
         );
@@ -114,9 +127,14 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
             </Alert>
         );
     }
-    // The two classes are SurveyJS's theme root: they give the charts the
+    // The first two classes are SurveyJS's theme root: they give the charts the
     // design tokens that `theme/mantine-adapter.css` points at Mantine.
+    // `shp-sjs-dashboard` scopes `dashboard.css` (host-like dropdowns).
     return (
-        <div ref={containerRef} className="sd-theme-root sjs-theme-overrides" style={{ minHeight: 320 }} />
+        <div
+            ref={containerRef}
+            className="sd-theme-root sjs-theme-overrides shp-sjs-dashboard"
+            style={{ minHeight: 320 }}
+        />
     );
 }

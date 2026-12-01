@@ -38,6 +38,7 @@ import 'leaflet/dist/leaflet.css';
 import './theme/mantine-adapter.css';
 import './custom-questions/custom-questions.css';
 import './admin/ui/admin-ui.css';
+import './admin/dashboard/dashboard.css';
 
 import { definePlugin } from '@selfhelp/shared/plugin-sdk';
 import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
