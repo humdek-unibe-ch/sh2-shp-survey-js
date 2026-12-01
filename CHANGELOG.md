@@ -20,16 +20,31 @@ passes `page` to plugin styles and lends plugins its HTML sanitizer and
 where-used list, and for the app's uploads, microphone and kept guest key a
 mobile app with renderer `0.4.0` (older apps degrade).
 
+### Changed (survey language)
+- **The survey follows the page's language.** On web the survey takes the
+  language from the host's `page.locale` (plugin API 0.3.0), in the app from
+  `values.language`, and switches when the participant changes the language
+  (the app sends `SET_LOCALE`). A survey shows its translations for that
+  language, else its default texts. SurveyJS's own words (Next, Complete, the
+  required-field message) come in German, French and Italian; English ships
+  with survey-core. Before, the survey always showed its default language.
+- **Translation tab.** The Creator shows its Translation tab (it was hidden,
+  `showTranslationTab` off by default), where an author adds languages and
+  fills in every text of the survey per language. The designer loads every
+  language SurveyJS ships (`survey-core/i18n`), so "Add Language" offers them
+  all (it was disabled: only English was loaded).
+
 ### Changed (custom question look and texts)
 - **Translated texts.** The voice recording, GPX and video questions no longer
   show fixed English. Their button labels and hints (`recordText`,
   `recordAgainText`, `stopText`, `readyText`, `chooseFileText`,
   `chooseAnotherFileText`, `noFileText`, and the video's
   `requiredWatchMessage`, now localizable) are edited per language in the
-  Creator like a title; empty means the built-in text in the survey language
-  (en, de, fr, it; English otherwise). Status and error lines always use the
-  built-in translations. The app's microphone refusal is sent as a reason
-  (`denied`, `blocked`, `appTooOld`, `appNotReady`) and shown translated.
+  Creator like a title (Translation tab); empty means the English default.
+  Status and error lines are English. The video's message lost its built-in
+  de/fr/it texts: it is translated in the Creator like the others. The app's
+  microphone refusal is sent as a reason (`denied`, `blocked`, `appTooOld`,
+  `appNotReady`) and the question shows the matching text.
 - **The survey's look.** The questions mount inside the question's content
   area, so SurveyJS keeps their title and padding (they used to replace the
   whole question). The record, stop and "choose a GPX file" buttons are the

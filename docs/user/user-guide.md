@@ -81,6 +81,7 @@ The **Design** tab holds the SurveyJS editor:
 | **Preview** | The survey as a participant sees it. |
 | **Logic** | Show or hide questions, calculated values, triggers. |
 | **JSON Editor** | The survey as text; useful to copy between surveys. |
+| **Translation** | Every text of the survey per language, side by side. Participants see the page's language; a missing translation shows the default text. |
 
 The survey always has the site's look and follows light and dark mode,
 so there is no theme to choose.
@@ -123,14 +124,18 @@ the question in the **Designer**; the texts are in its property panel:
 | GPX track | Choose a GPX file, Choose another file, No file chosen | General |
 | Video | The message shown when the participant skips a required video | Validation |
 
-Leave a text empty to use the built-in one: it is shown in the survey's
-language (English, German, French or Italian; English for any other
-language). Type a text to replace it. Like a question title, each text
-has one value per survey language: switch the language at the top of
-the editor, or fill them all in the **Translation** tab.
+Like a question title, each text has one value per survey language:
+switch the language at the top of the editor, or fill them all in the
+**Translation** tab. A text you leave empty shows its English default.
 
 Status messages (recording time, "saving", an upload error, a refused
-microphone) always use the built-in text in the survey's language.
+microphone) are in English.
+
+The survey's language is the page's language: when a participant switches
+the site or the app to German, the survey shows its German texts (where you
+translated them) and the survey's own buttons in German (Weiter,
+Abschliessen). SurveyJS's own words are included for English, German, French
+and Italian.
 
 ---
 
