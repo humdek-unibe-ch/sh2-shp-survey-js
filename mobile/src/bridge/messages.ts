@@ -175,6 +175,7 @@ export type THostToWebviewType =
     | 'SUBMIT_RESULT'
     | 'SESSION_EXPIRED'
     | 'SET_LOCALE'
+    | 'SET_THEME'
     | 'UPLOAD_RESULT'
     | 'PERMISSION_RESULT';
 
@@ -182,7 +183,8 @@ export type THostToWebviewType =
 export interface IInitMessage extends IBridgeEnvelope<'INIT'> {
     surveyKey: string;
     texts: ISurveyTexts;
-    theme: string | null;
+    /** The app's light or dark mode; null on a host that does not say (light). */
+    theme: TColorScheme | null;
     locale: string | null;
     /** The backend the file links point to (`apiBaseUrl()`); null without one. */
     apiBaseUrl: string | null;
@@ -220,6 +222,14 @@ export interface ISetLocaleMessage extends IBridgeEnvelope<'SET_LOCALE'> {
     locale: string;
 }
 
+/** The app's light or dark mode; the survey follows it. */
+export type TColorScheme = 'light' | 'dark';
+
+/** Host pushes a light/dark switch to the runtime. */
+export interface ISetThemeMessage extends IBridgeEnvelope<'SET_THEME'> {
+    theme: TColorScheme;
+}
+
 /** Host returns the outcome of an `UPLOAD_FILE`. */
 export type IUploadResultMessage = IBridgeEnvelope<'UPLOAD_RESULT'> & { requestId: string } & (
     | { ok: true; file: IBridgeUploadedFile }
@@ -239,6 +249,7 @@ export type THostToWebviewMessage =
     | ISubmitResultMessage
     | ISessionExpiredMessage
     | ISetLocaleMessage
+    | ISetThemeMessage
     | IUploadResultMessage
     | IPermissionResultMessage;
 
@@ -280,6 +291,7 @@ const HOST_TO_WEBVIEW_TYPES: ReadonlySet<string> = new Set<THostToWebviewType>([
     'SUBMIT_RESULT',
     'SESSION_EXPIRED',
     'SET_LOCALE',
+    'SET_THEME',
     'UPLOAD_RESULT',
     'PERMISSION_RESULT',
 ]);
@@ -379,6 +391,8 @@ export function isHostToWebviewMessage(value: unknown): value is THostToWebviewM
             return true;
         case 'SET_LOCALE':
             return typeof msg.locale === 'string';
+        case 'SET_THEME':
+            return msg.theme === 'light' || msg.theme === 'dark';
         case 'UPLOAD_RESULT':
             return (
                 isNonEmptyString(msg.requestId) &&

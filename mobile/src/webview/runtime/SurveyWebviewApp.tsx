@@ -29,6 +29,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import { useEffect, useRef, useState } from 'react';
 import { ComponentCollection, Model, Serializer, settings, setupLocale } from 'survey-core';
+import { DefaultDark, DefaultLight } from 'survey-core/themes';
 import { registerSurveyLocales } from '../../../../frontend/src/runtime/surveyLocales';
 import { Survey } from 'survey-react-ui';
 
@@ -41,7 +42,7 @@ import { registerVideoQuestion } from '../../../../frontend/src/custom-questions
 import '../../../../frontend/src/custom-questions/custom-questions.css';
 import type { IRuntimeConfig } from '../../api/surveys';
 import { BRIDGE_SOURCE, BRIDGE_PROTOCOL_VERSION } from '../../bridge/messages';
-import type { THostToWebviewMessage } from '../../bridge/messages';
+import type { TColorScheme, THostToWebviewMessage } from '../../bridge/messages';
 import {
     createSurveyRuntimeController,
     isExternalRedirect,
@@ -57,6 +58,25 @@ import { sectionHtml } from './safeHtml';
 settings.commentSuffix = COMMENT_SUFFIX;
 registerSurveyLocales(setupLocale);
 
+/**
+ * Follows the app's light or dark mode with SurveyJS's own default theme in
+ * that mode. Its brand colours are left out, so the app's blue (`runtime.css`,
+ * the HeroUI look) stays and only surfaces and text change.
+ */
+function withoutBrand<T extends { cssVariables: Record<string, string> }>(theme: T): T {
+    return {
+        ...theme,
+        cssVariables: Object.fromEntries(Object.entries(theme.cssVariables).filter(([name]) => !name.includes('-brand-'))),
+    };
+}
+
+const SCHEME_THEMES = { light: withoutBrand(DefaultLight), dark: withoutBrand(DefaultDark) };
+
+function applyColorScheme(model: Model | null, scheme: TColorScheme): void {
+    document.documentElement.dataset.colorScheme = scheme;
+    model?.applyTheme(SCHEME_THEMES[scheme]);
+}
+
 // The plugin's question types, as the web registers them (without the host's
 // rich text editor: a rich text question is a plain text box here).
 registerRichTextQuestion({ componentCollection: ComponentCollection, richTextEditor: null });
@@ -69,6 +89,9 @@ type TSurveyLoaded = Extract<THostToWebviewMessage, { type: 'SURVEY_LOADED' }>;
 export function SurveyWebviewApp(): React.ReactElement {
     const [lifecycle, setLifecycle] = useState<TRuntimeLifecycle>('booting');
     const [model, setModel] = useState<Model | null>(null);
+    // The survey a light/dark switch restyles; the message handler outlives renders.
+    const modelRef = useRef<Model | null>(null);
+    modelRef.current = model;
     const [statusText, setStatusText] = useState<string | null>(null);
     const [texts, setTexts] = useState<ISurveyTexts | null>(null);
     const [runtimeConfig, setRuntimeConfig] = useState<IRuntimeConfig | null>(null);
@@ -79,6 +102,7 @@ export function SurveyWebviewApp(): React.ReactElement {
     const apiBaseUrlRef = useRef<string | null>(null);
     const surveyKeyRef = useRef<string>('');
     const localeRef = useRef<string | null>(null);
+    const colorSchemeRef = useRef<TColorScheme>('light');
     const loadedRef = useRef<TSurveyLoaded | null>(null);
 
     useEffect(() => {
@@ -115,6 +139,8 @@ export function SurveyWebviewApp(): React.ReactElement {
             case 'INIT':
                 setTexts(message.texts);
                 localeRef.current = message.locale;
+                colorSchemeRef.current = message.theme ?? 'light';
+                applyColorScheme(null, colorSchemeRef.current);
                 apiBaseUrlRef.current = message.apiBaseUrl;
                 surveyKeyRef.current = message.surveyKey;
                 if (bridgeRef.current) hostCallsRef.current = createHostCalls(bridgeRef.current.post, message.uploadMaxBytes);
@@ -138,6 +164,10 @@ export function SurveyWebviewApp(): React.ReactElement {
                 localeRef.current = message.locale;
                 controllerRef.current?.handleHostMessage(message);
                 return;
+            case 'SET_THEME':
+                colorSchemeRef.current = message.theme;
+                applyColorScheme(modelRef.current, message.theme);
+                return;
             default:
                 if (hostCallsRef.current?.handle(message)) return;
                 controllerRef.current?.handleHostMessage(message);
@@ -154,6 +184,7 @@ export function SurveyWebviewApp(): React.ReactElement {
             nextModel.setVariable(key, value);
         }
         if (localeRef.current) nextModel.locale = localeRef.current;
+        applyColorScheme(nextModel, colorSchemeRef.current);
 
         let initialResponseId: string | null = null;
         if (draft) {

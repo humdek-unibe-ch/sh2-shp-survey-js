@@ -30,6 +30,10 @@ describe('buildTextsFromSection', () => {
                 alert_error_title: 'Oops',
                 alert_error: 'Try again',
                 btn_new_response_label: { content: ' Answer again ' },
+                label_load_error: 'Could not load',
+                btn_retry_label: 'Again',
+                label_session_expired: 'Signed out',
+                label_app_update_required: 'Update the app',
             },
         });
         expect(texts).toEqual({
@@ -44,6 +48,10 @@ describe('buildTextsFromSection', () => {
             errorTitle: 'Oops',
             error: 'Try again',
             newResponse: 'Answer again',
+            loadError: 'Could not load',
+            retry: 'Again',
+            sessionExpired: 'Signed out',
+            appUpdateRequired: 'Update the app',
         });
     });
 

@@ -40,6 +40,11 @@ export interface ISurveyTexts {
     errorTitle: string | null;
     error: string | null;
     newResponse: string | null;
+    /** Load error title, Retry button, expired sign-in and too-old app: the English default when empty. */
+    loadError: string | null;
+    retry: string | null;
+    sessionExpired: string | null;
+    appUpdateRequired: string | null;
 }
 
 export function extractFieldString(section: ISectionLike | undefined, key: string): string | null {
@@ -73,5 +78,9 @@ export function buildTextsFromSection(section?: ISectionLike): ISurveyTexts {
         errorTitle: text('alert_error_title'),
         error: text('alert_error'),
         newResponse: text('btn_new_response_label'),
+        loadError: text('label_load_error'),
+        retry: text('btn_retry_label'),
+        sessionExpired: text('label_session_expired'),
+        appUpdateRequired: text('label_app_update_required'),
     };
 }

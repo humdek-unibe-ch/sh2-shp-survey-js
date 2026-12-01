@@ -59,6 +59,19 @@ body {
     color: #c20e4d;
 }
 
+/* The app's dark mode (`data-color-scheme`, set from INIT.theme / SET_THEME): HeroUI's dark text, success and danger. */
+html[data-color-scheme='dark'] .sh2-survey-status {
+    color: #d4d4d8;
+}
+
+html[data-color-scheme='dark'] .sh2-survey-status--success {
+    color: #45d483;
+}
+
+html[data-color-scheme='dark'] .sh2-survey-status--error {
+    color: #f871a0;
+}
+
 .sh2-survey-spinner {
     display: inline-block;
     width: 24px;

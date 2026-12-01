@@ -48,6 +48,7 @@ import {
     BRIDGE_SOURCE,
     isWebviewToHostMessage,
     type TBridgePermissionState,
+    type TColorScheme,
     type THostToWebviewMessage,
     type TWebviewToHostMessage,
 } from '../bridge/messages';
@@ -59,11 +60,51 @@ import {
     buildTextsFromSection,
     extractSurveyId,
     type ISectionLike,
+    type ISurveyTexts,
 } from './section';
+
+/** The typed page the host passes (`IPluginStylePage` of plugin API 0.3); an older app passes only `values`. */
+interface ISurveyHostPage {
+    id: number | null;
+    locale?: string | null;
+    colorScheme?: TColorScheme;
+}
+
+/**
+ * The parts of the app's UI adapters (`host.ui`, C35) the native frame uses.
+ * The published `@selfhelp/shared` this package compiles against predates the
+ * member, so it is typed here; an app without it passes nothing.
+ */
+export interface ISurveyHostUi {
+    MobileCard: React.ComponentType<{ children?: React.ReactNode; className?: string }>;
+    MobileText: React.ComponentType<{
+        children?: React.ReactNode;
+        emphasis?: 'title' | 'body' | 'muted';
+        className?: string;
+    }>;
+    MobileButton: React.ComponentType<{
+        label?: string;
+        onPress?: () => void;
+        variant?: 'primary' | 'secondary';
+        size?: 'sm' | 'md' | 'lg';
+        accessibilityLabel?: string;
+    }>;
+}
+
+/**
+ * The host's UI adapters when it hands the three the frame needs, else null so
+ * the frame keeps its plain React Native rendering (an older app). Exported for
+ * the tests.
+ */
+export function hostUi(host: IMobileHostServices | null): ISurveyHostUi | null {
+    const ui = (host as { ui?: Partial<ISurveyHostUi> } | null)?.ui;
+    return ui?.MobileCard && ui.MobileText && ui.MobileButton ? (ui as ISurveyHostUi) : null;
+}
 
 export interface ISurveyJsStyleProps {
     section: ISectionLike;
     values?: Record<string, unknown>;
+    page?: ISurveyHostPage;
 }
 
 type TShellState =
@@ -170,22 +211,25 @@ function extractDraftData(payload: Record<string, unknown>): Record<string, unkn
     return {};
 }
 
-export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.ReactElement | null {
+export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): React.ReactElement | null {
     const surveyKey = useMemo(() => extractSurveyId(section), [section]);
-    // Every call names its page and section (rule 7.7); the host's page
-    // renderer seeds `page_id` into the values every style receives.
-    const pageId = Number(values?.page_id);
+    // Every call names its page and section (rule 7.7). The host passes the typed
+    // page (id, language, light/dark mode); an older app only the `values`.
+    const pageId = page?.id ?? Number(values?.page_id);
     const sectionId = Number(section?.id);
     const ref = useMemo<ISurveySectionRef | null>(
         () => (pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
         [pageId, sectionId],
     );
     const texts = useMemo(() => buildTextsFromSection(section), [section]);
-    // The app's page renderer seeds the app language (`de-CH`) into `values.language`.
-    const surveyLocale = surveyLocaleOf(values?.language);
+    const surveyLocale = surveyLocaleOf(page ? page.locale : values?.language);
     const surveyLocaleRef = useRef(surveyLocale);
     surveyLocaleRef.current = surveyLocale;
+    const colorScheme: TColorScheme = (page?.colorScheme ?? values?.color_scheme) === 'dark' ? 'dark' : 'light';
+    const colorSchemeRef = useRef(colorScheme);
+    colorSchemeRef.current = colorScheme;
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
+    const ui = useMemo(() => hostUi(host), [host]);
     const html = useMemo(() => runtimeHtmlFor(host?.apiBaseUrl() ?? null), [host]);
 
     const [state, setState] = useState<TShellState>({ kind: 'running' });
@@ -202,6 +246,10 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
     useEffect(() => {
         if (surveyLocale) post({ source: BRIDGE_SOURCE, type: 'SET_LOCALE', locale: surveyLocale });
     }, [surveyLocale, post]);
+
+    useEffect(() => {
+        post({ source: BRIDGE_SOURCE, type: 'SET_THEME', theme: colorScheme });
+    }, [colorScheme, post]);
 
     const handleRedirect = useCallback((target: string, external: boolean): void => {
         const action = chooseRedirectAction(
@@ -250,7 +298,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                         type: 'INIT',
                         surveyKey,
                         texts,
-                        theme: null,
+                        theme: colorSchemeRef.current,
                         locale: surveyLocaleRef.current,
                         apiBaseUrl: host.apiBaseUrl(),
                         uploadMaxBytes: host.upload ? HOST_UPLOAD_MAX_BYTES : 0,
@@ -405,7 +453,7 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
                 }
                 setState({
                     kind: 'error',
-                    message: err instanceof Error ? `Survey not available: ${err.message}` : 'Survey not available.',
+                    message: err instanceof Error ? err.message : '',
                 });
             }
         },
@@ -441,39 +489,41 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
 
     if (!surveyKey) {
         return (
-            <Notice tone="warning" text="The SurveyJS section is missing a selected survey." />
+            <Notice ui={ui} tone="warning" text="The SurveyJS section is missing a selected survey." />
         );
     }
     if (!host) {
         return (
             <Notice
+                ui={ui}
                 tone="warning"
-                text="SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey."
+                text={frameText(texts.appUpdateRequired, 'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.')}
             />
         );
     }
     if (state.kind === 'login-required') {
         // The section's text; an empty one shows nothing.
         const text = sectionText(texts.loginRequired);
-        return text === null ? null : <Notice tone="neutral" text={text} />;
+        return text === null ? null : <Notice ui={ui} tone="neutral" text={text} />;
     }
     if (state.kind === 'session-expired') {
         return (
-            <Notice tone="neutral" text="Your session has expired. Please sign in again to continue." />
+            <Notice
+                ui={ui}
+                tone="neutral"
+                text={frameText(texts.sessionExpired, 'Your session has expired. Please sign in again to continue.')}
+            />
         );
     }
     if (state.kind === 'error') {
         return (
-            <View style={{ padding: 12, borderWidth: 1, borderColor: '#fa5252', borderRadius: 6, gap: 8 }}>
-                <Text style={{ color: '#c92a2a' }}>{state.message}</Text>
-                <Pressable
-                    onPress={retry}
-                    accessibilityRole="button"
-                    style={{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#e9ecef', borderRadius: 6 }}
-                >
-                    <Text style={{ color: '#212529', fontWeight: '600' }}>Retry</Text>
-                </Pressable>
-            </View>
+            <SurveyErrorBox
+                ui={ui}
+                title={frameText(texts.loadError, 'Survey unavailable')}
+                message={state.message}
+                retryLabel={frameText(texts.retry, 'Retry')}
+                onRetry={retry}
+            />
         );
     }
 
@@ -492,7 +542,75 @@ export function SurveyJsStyle({ section, values }: ISurveyJsStyleProps): React.R
     );
 }
 
-function Notice({ tone, text }: { tone: 'warning' | 'neutral'; text: string }): React.ReactElement {
+/**
+ * The error state of the frame: the message and a Retry button. With the app's
+ * adapters it is a themed card (light and dark); without them the plain box.
+ * Exported for the tests.
+ */
+export function SurveyErrorBox({
+    ui,
+    title,
+    message,
+    retryLabel,
+    onRetry,
+}: {
+    ui: ISurveyHostUi | null;
+    title: string;
+    message: string;
+    retryLabel: string;
+    onRetry: () => void;
+}): React.ReactElement {
+    if (ui) {
+        return (
+            <ui.MobileCard className="border border-danger">
+                <View accessibilityRole="alert" style={{ gap: 8 }}>
+                    <ui.MobileText emphasis="title" className="text-danger">{title}</ui.MobileText>
+                    <ui.MobileText emphasis="muted">{message}</ui.MobileText>
+                    <View style={{ alignSelf: 'flex-start' }}>
+                        <ui.MobileButton label={retryLabel} variant="secondary" size="sm" onPress={onRetry} accessibilityLabel={retryLabel} />
+                    </View>
+                </View>
+            </ui.MobileCard>
+        );
+    }
+    return (
+        <View accessibilityRole="alert" style={{ padding: 12, borderWidth: 1, borderColor: '#fa5252', borderRadius: 6, gap: 8 }}>
+            <Text style={{ color: '#c92a2a', fontWeight: '600' }}>{title}</Text>
+            <Text style={{ color: '#c92a2a' }}>{message}</Text>
+            <Pressable
+                onPress={onRetry}
+                accessibilityRole="button"
+                accessibilityLabel={retryLabel}
+                style={{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#e9ecef', borderRadius: 6 }}
+            >
+                <Text style={{ color: '#212529', fontWeight: '600' }}>{retryLabel}</Text>
+            </Pressable>
+        </View>
+    );
+}
+
+/** A frame text from the section (markup removed), else the English default: the participant must see something here. */
+export function frameText(label: string | null, fallback: string): string {
+    return sectionText(label) ?? fallback;
+}
+
+/** A short message shown instead of the survey. Exported for the tests. */
+export function Notice({
+    ui,
+    tone,
+    text,
+}: {
+    ui: ISurveyHostUi | null;
+    tone: 'warning' | 'neutral';
+    text: string;
+}): React.ReactElement {
+    if (ui) {
+        return (
+            <ui.MobileCard className={tone === 'warning' ? 'border border-warning' : undefined}>
+                <ui.MobileText emphasis={tone === 'warning' ? 'body' : 'muted'}>{text}</ui.MobileText>
+            </ui.MobileCard>
+        );
+    }
     const palette =
         tone === 'warning'
             ? { border: '#fab005', color: '#856404' }
@@ -504,12 +622,27 @@ function Notice({ tone, text }: { tone: 'warning' | 'neutral'; text: string }): 
     );
 }
 
+/** The loading text: the section's `label_loading` when set (markup removed), else the default. */
+export function loadingLabel(texts: Pick<ISurveyTexts, 'loading'>): string {
+    return sectionText(texts.loading) ?? 'Loading survey…';
+}
+
 /** Re-exported so the host can show a spinner consistently if it wants. */
-export function SurveyJsLoading(): React.ReactElement {
+export function SurveyJsLoading({
+    ui = null,
+    label = 'Loading survey…',
+}: {
+    ui?: ISurveyHostUi | null;
+    label?: string;
+}): React.ReactElement {
     return (
         <View style={{ paddingVertical: 16, alignItems: 'center' }}>
             <ActivityIndicator />
-            <Text style={{ marginTop: 8, color: '#495057' }}>Loading survey…</Text>
+            {ui ? (
+                <ui.MobileText emphasis="muted">{label}</ui.MobileText>
+            ) : (
+                <Text style={{ marginTop: 8, color: '#495057' }}>{label}</Text>
+            )}
         </View>
     );
 }

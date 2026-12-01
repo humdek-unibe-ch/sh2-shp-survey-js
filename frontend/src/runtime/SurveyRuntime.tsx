@@ -67,6 +67,7 @@ import { getPluginApi } from './pluginApi';
 
 import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
 import { surveyLocaleOf } from './surveyLocale';
+import { customQuestionOptions } from '../custom-questions/customQuestionFlags';
 
 type TPluginStyleSection = {
     id: number;
@@ -132,6 +133,7 @@ interface ISurveyTexts {
     errorTitle: string | null;
     error: string | null;
     newResponse: string | null;
+    loadError: string | null;
 }
 
 async function loadRuntime(): Promise<ISurveyRuntimeBridge> {
@@ -179,6 +181,7 @@ export function SurveyRuntime({
             errorTitle: text('alert_error_title'),
             error: text('alert_error'),
             newResponse: text('btn_new_response_label'),
+            loadError: text('label_load_error'),
         };
     }, [runtimeSection]);
     const sectionId = runtimeSection?.id;
@@ -220,24 +223,7 @@ export function SurveyRuntime({
                 const b = await loadRuntime();
                 if (cancelled) return;
                 ensureRuntimeProperties(b);
-                const pluginApi = getPluginApi();
-                const isEnabled = (key: string, fallback: boolean): boolean => {
-                    if (!pluginApi || typeof pluginApi.isFeatureEnabled !== 'function') return fallback;
-                    try {
-                        return pluginApi.isFeatureEnabled(key);
-                    } catch {
-                        return fallback;
-                    }
-                };
-                await registerCustomQuestions({
-                    flags: {
-                        gpx: isEnabled('gpx', false),
-                        video: isEnabled('video', false),
-                        microphone: isEnabled('microphone', false),
-                        richText: isEnabled('rich-text', true),
-                    },
-                    richTextEditor: pluginApi?.richTextEditor ?? null,
-                });
+                await registerCustomQuestions(customQuestionOptions(getPluginApi()));
                 if (cancelled) return;
                 setBridge(b);
             } catch (err) {
@@ -516,9 +502,10 @@ export function SurveyRuntime({
     }
 
     if (lifecycle.kind === 'error') {
+        const loadErrorTitle = stateMessageHtml(texts.loadError);
         return (
             <StateFrame>
-                <Alert color="red" title="Survey unavailable">
+                <Alert color="red" role="alert" title={loadErrorTitle ? <MessageHtml html={loadErrorTitle} /> : 'Survey unavailable'}>
                     {lifecycle.message}
                 </Alert>
             </StateFrame>

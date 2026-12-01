@@ -333,6 +333,26 @@
             "translatable": true
         },
         {
+            "name": "label_load_error",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
+            "name": "btn_retry_label",
+            "type": "text",
+            "translatable": true
+        },
+        {
+            "name": "label_session_expired",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
+            "name": "label_app_update_required",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
             "name": "timeout",
             "type": "number"
         },
@@ -482,6 +502,26 @@
                     "name": "btn_new_response_label",
                     "title": "Button - New Response",
                     "help": "Label of the button that starts a new response after submitting. Never shown when once per user or once per schedule is on. Empty: nothing is shown."
+                },
+                {
+                    "name": "label_load_error",
+                    "title": "Label - Load Error",
+                    "help": "Title shown when the survey cannot be loaded (for example without a connection), above the reason. Empty: \"Survey unavailable\"."
+                },
+                {
+                    "name": "btn_retry_label",
+                    "title": "Button - Retry",
+                    "help": "Label of the button that loads the survey again after a load error (in the app). Empty: \"Retry\"."
+                },
+                {
+                    "name": "label_session_expired",
+                    "title": "Label - Session Expired",
+                    "help": "Shown in the app instead of the survey when the participant's sign-in has expired. Empty: \"Your session has expired. Please sign in again to continue.\""
+                },
+                {
+                    "name": "label_app_update_required",
+                    "title": "Label - App Update Required",
+                    "help": "Shown in the app instead of the survey when the app is too old to show it. Empty: \"SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.\""
                 },
                 {
                     "name": "timeout",

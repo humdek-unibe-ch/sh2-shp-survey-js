@@ -82,6 +82,9 @@ describe('isHostToWebviewMessage', () => {
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SUBMIT_RESULT', ok: true })).toBe(true);
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SESSION_EXPIRED' })).toBe(true);
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_LOCALE', locale: 'de' })).toBe(true);
+        // the app's light/dark mode, so the survey follows it
+        expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_THEME', theme: 'dark' })).toBe(true);
+        expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_THEME', theme: 'light' })).toBe(true);
     });
 
     it('rejects malformed / wrong-direction payloads', () => {
@@ -93,6 +96,8 @@ describe('isHostToWebviewMessage', () => {
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SURVEY_LOADED', definition: {}, state: {} })).toBe(false);
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'INIT', surveyKey: 'k', config: {} })).toBe(false);
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_LOCALE' })).toBe(false);
+        expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_THEME', theme: 'sepia' })).toBe(false);
+        expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'SET_THEME' })).toBe(false);
         // a webview->host type is NOT a valid host->webview message
         expect(isHostToWebviewMessage({ source: BRIDGE_SOURCE, type: 'LOAD_SURVEY', surveyKey: 'k' })).toBe(false);
     });
