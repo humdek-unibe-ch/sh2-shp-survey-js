@@ -85,7 +85,6 @@ export function registerCustomQuestionRuntime(
             isRequired: boolean;
             getPropertyValue: (name: string) => unknown;
             getLocalizableStringText?: (name: string) => string;
-            getLocale?: () => string;
             customWidget?: unknown;
         };
         const type = q.getType();

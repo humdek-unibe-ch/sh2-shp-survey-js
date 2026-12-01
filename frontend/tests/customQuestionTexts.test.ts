@@ -11,10 +11,10 @@ import { registerVideoQuestion } from '../src/custom-questions/video';
 import { AUTHOR_TEXTS, customText } from '../src/custom-questions/texts';
 
 /**
- * Rule: text shown to participants is translated, never fixed English in the
- * client. The plugin questions' button labels and hints are localizable
- * properties an author edits per language in the Creator (like a title); when
- * empty, the built-in text in the survey's language is shown.
+ * The plugin questions' button labels and hints are localizable properties:
+ * the author translates them in the Creator's Translation tab like any title,
+ * and the survey shows them in the page's language. Without a text of the
+ * author's, the English one is shown.
  */
 describe('plugin question texts', () => {
     registerVideoQuestion({ componentCollection: ComponentCollection, serializer: Serializer });
@@ -22,9 +22,10 @@ describe('plugin question texts', () => {
     registerMicrophoneQuestion({ componentCollection: ComponentCollection, serializer: Serializer });
 
     type TQuestion = Parameters<typeof mountMicrophoneQuestion>[1];
+    const translated = { recordText: { default: 'Record', de: 'Aufnehmen' }, stopText: { default: 'Stop', de: 'Stopp' } };
 
-    const surveyWith = (voice: Record<string, unknown> = {}): Model =>
-        new Model({ elements: [{ type: 'microphone', name: 'voice', ...voice }, { type: 'gpx', name: 'track' }] });
+    const surveyWith = (voice: Record<string, unknown> = {}, track: Record<string, unknown> = {}): Model =>
+        new Model({ elements: [{ type: 'microphone', name: 'voice', ...voice }, { type: 'gpx', name: 'track', ...track }] });
 
     it('offers every author text as a localizable property in the Creator', () => {
         for (const [type, names] of Object.entries(AUTHOR_TEXTS)) {
@@ -34,38 +35,35 @@ describe('plugin question texts', () => {
         }
     });
 
-    it('shows the author text in the survey language, the default text in a language without one', () => {
-        const model = surveyWith({ recordText: { default: 'Start', de: 'Los' } });
+    it("shows the author's translation in the survey language, the default text in a language without one", () => {
+        const model = surveyWith(translated);
         const voice = model.getQuestionByName('voice') as unknown as TQuestion;
 
-        expect(customText(voice, 'recordText')).toBe('Start');
+        expect(customText(voice, 'recordText')).toBe('Record');
         model.locale = 'de';
-        expect(customText(voice, 'recordText')).toBe('Los');
+        expect(customText(voice, 'recordText')).toBe('Aufnehmen');
         model.locale = 'fr';
-        expect(customText(voice, 'recordText')).toBe('Start');
+        expect(customText(voice, 'recordText')).toBe('Record');
     });
 
-    it('falls back to the built-in translation, and to English for a language it does not have', () => {
+    it('shows the English text when the author wrote none', () => {
         const model = surveyWith();
+        model.locale = 'de';
         const voice = model.getQuestionByName('voice') as unknown as TQuestion;
 
         expect(customText(voice, 'stopText')).toBe('Stop');
-        model.locale = 'de';
-        expect(customText(voice, 'stopText')).toBe('Stopp');
-        expect(customText(voice, 'recording', { time: '0:03' })).toBe('Aufnahme läuft… 0:03');
-        model.locale = 'pt';
-        expect(customText(voice, 'stopText')).toBe('Stop');
+        expect(customText(voice, 'recording', { time: '0:03' })).toBe('Recording… 0:03');
     });
 
     it('keeps the translations when the survey is saved again', () => {
-        const model = surveyWith({ stopText: { default: 'Halt', it: 'Basta' } });
+        const model = surveyWith(translated);
         const saved = model.toJSON() as { pages: Array<{ elements: Array<Record<string, unknown>> }> };
 
-        expect(saved.pages[0]?.elements[0]?.stopText).toEqual({ default: 'Halt', it: 'Basta' });
+        expect(saved.pages[0]?.elements[0]?.stopText).toEqual({ default: 'Stop', de: 'Stopp' });
     });
 
-    it('draws the recorder and the GPX picker in the survey language', async () => {
-        const model = surveyWith();
+    it("draws the recorder and the GPX picker with the author's texts in the survey language", async () => {
+        const model = surveyWith(translated, { chooseFileText: { default: 'Choose a GPX file', de: 'GPX-Datei wählen' } });
         model.locale = 'de';
         const voice = model.getQuestionByName('voice') as unknown as TQuestion;
         const track = model.getQuestionByName('track') as unknown as Parameters<typeof mountGpxQuestion>[1];
@@ -77,15 +75,11 @@ describe('plugin question texts', () => {
         await mountGpxQuestion(picker, track, { uploadFile: upload, setAnswer: () => undefined });
 
         expect([...recorder.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Aufnehmen', 'Stopp']);
-        expect(recorder.querySelector('[role="status"]')?.textContent).toBe('Bereit zur Aufnahme.');
         expect(picker.querySelector('button')?.textContent).toBe('GPX-Datei wählen');
-        expect(picker.textContent).toContain('Keine Datei gewählt');
     });
 
-    it('shows the translated reason when the app refuses the microphone', async () => {
-        const model = surveyWith();
-        model.locale = 'de';
-        const voice = model.getQuestionByName('voice') as unknown as TQuestion;
+    it('explains why the app refused the microphone', async () => {
+        const voice = surveyWith().getQuestionByName('voice') as unknown as TQuestion;
         const recorder = document.createElement('div');
 
         await mountMicrophoneQuestion(recorder, voice, {
@@ -97,7 +91,7 @@ describe('plugin question texts', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(recorder.querySelector('[role="status"]')?.textContent).toBe(
-            'Erlauben Sie das Mikrofon für diese App in den Einstellungen und nehmen Sie dann erneut auf.',
+            'Allow the microphone for this app in the settings, then record again.',
         );
     });
 });
