@@ -20,6 +20,7 @@ use Humdek\SurveyJsBundle\Service\SurveyPdfService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
 use Humdek\SurveyJsBundle\Service\SurveyService;
+use Humdek\SurveyJsBundle\Service\SurveyVersionAuthors;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,6 +57,7 @@ final class SurveysAdminController
         private readonly SurveyAccessService $access,
         private readonly SurveyJsRealtimePublisher $realtime,
         private readonly SurveyFileAnswers $fileAnswers,
+        private readonly SurveyVersionAuthors $versionAuthors,
     ) {
     }
 
@@ -256,9 +258,11 @@ final class SurveysAdminController
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
         }
+        $versions = $this->versions->findForSurvey($survey);
+        $authors = $this->versionAuthors->forVersions($versions);
         return $this->api->success(array_map(
-            fn (SurveyVersion $version) => $this->versionSummary($version),
-            $this->versions->findForSurvey($survey),
+            fn (SurveyVersion $version) => $this->versionSummary($version, $authors[(int) $version->getId()]),
+            $versions,
         ));
     }
 
@@ -308,7 +312,7 @@ final class SurveysAdminController
             return $this->api->failure('Version does not belong to this survey.', 400);
         }
         return $this->api->success([
-            ...$this->versionSummary($version),
+            ...$this->versionSummary($version, $this->versionAuthors->forVersions([$version])[(int) $version->getId()]),
             'definition' => $version->getDefinition(),
         ]);
     }
@@ -367,7 +371,11 @@ final class SurveysAdminController
             return $this->forbidden();
         }
         $limit = min(20000, max(1, (int) $request->query->get('limit', 5000)));
-        return $this->api->success($this->dashboardService->buildResults($survey, $limit));
+        $results = $this->dashboardService->buildResults($survey, $limit);
+        // The photo, GPX and voice lists of the Answers tab link each file like the response detail does.
+        $results['rows'] = array_map($this->fileAnswers->answersToClient(...), $results['rows']);
+
+        return $this->api->success($results);
     }
 
     /**
@@ -499,15 +507,16 @@ final class SurveysAdminController
     }
 
     /**
+     * @param array{id: int, name: string, email: ?string}|null $createdBy null: published by the system, or by a user the host no longer knows
      * @return array<string, mixed>
      */
-    private function versionSummary(SurveyVersion $version): array
+    private function versionSummary(SurveyVersion $version, ?array $createdBy): array
     {
         return [
             'id' => $version->getId(),
             'revision' => $version->getRevision(),
             'createdAt' => $version->getCreatedAt()->format(DATE_ATOM),
-            'createdByUserId' => $version->getCreatedByUserId(),
+            'createdBy' => $createdBy,
             'definitionSha256' => $version->getDefinitionSha256(),
         ];
     }

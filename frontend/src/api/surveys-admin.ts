@@ -51,7 +51,8 @@ export interface IAdminSurveyVersion {
     id: number;
     revision: number;
     createdAt: string;
-    createdByUserId: number | null;
+    /** Who published it; null = the system, or a user the host no longer knows. The email is null unless the host lets the caller read users. */
+    createdBy: { id: number; name: string; email: string | null } | null;
     definitionSha256: string;
 }
 

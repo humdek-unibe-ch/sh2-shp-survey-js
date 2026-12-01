@@ -128,7 +128,7 @@ declare module 'survey-core' {
     export const Serializer: {
         addProperty: (className: string, descriptor: Record<string, unknown>) => void;
         getProperty: (className: string, name: string) => unknown;
-        findProperty: (className: string, name: string) => { defaultValue: unknown } | null;
+        findProperty: (className: string, name: string) => { defaultValue: unknown; isLocalizable?: boolean } | null;
         removeProperty: (className: string, name: string) => void;
     };
     export const surveyLocalization: {

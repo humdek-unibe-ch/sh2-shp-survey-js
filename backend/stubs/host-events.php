@@ -286,6 +286,19 @@ namespace App\Plugin\Users {
             public function deleteRecord(string $pluginId, int $actorUserId, string $tableName, int $recordId): void;
         }
     }
+    if (!\interface_exists(PluginUserDirectoryInterface::class, false)) {
+        /** Mirrors the host user directory (C34): names for every user found, emails only for a caller who may read users. */
+        interface PluginUserDirectoryInterface
+        {
+            public const MAX_IDS = 1000;
+
+            /**
+             * @param list<int> $userIds
+             * @return array<int, array{id: int, name: string, email: ?string}>
+             */
+            public function describe(array $userIds): array;
+        }
+    }
 }
 
 namespace App\Entity {
