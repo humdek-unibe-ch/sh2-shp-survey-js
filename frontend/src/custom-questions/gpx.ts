@@ -17,6 +17,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import type { ComponentCollection as ComponentCollectionType, Serializer as SerializerType } from 'survey-core';
 import { actionTitle } from './actionTitle';
+import { CUSTOM_QUESTION_TITLES } from './titles';
 import { type ITextSource, addAuthorTexts, customText } from './texts';
 
 interface IRegisterArgs {
@@ -27,7 +28,7 @@ interface IRegisterArgs {
 export function registerGpxQuestion({ componentCollection, serializer }: IRegisterArgs): void {
     componentCollection.Instance.add({
         name: 'gpx',
-        title: 'GPX track',
+        title: CUSTOM_QUESTION_TITLES.gpx,
         iconName: 'icon-gpx',
         questionJSON: {
             type: 'file',

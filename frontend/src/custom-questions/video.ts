@@ -21,6 +21,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import type { ComponentCollection as ComponentCollectionType, ISurveyModel, Serializer as SerializerType } from 'survey-core';
 import { type ITextSource, addAuthorTexts, customText } from './texts';
+import { CUSTOM_QUESTION_TITLES } from './titles';
 
 interface IRegisterArgs {
     componentCollection: typeof ComponentCollectionType;
@@ -30,7 +31,7 @@ interface IRegisterArgs {
 export function registerVideoQuestion({ componentCollection, serializer }: IRegisterArgs): void {
     componentCollection.Instance.add({
         name: 'video',
-        title: 'Video reply',
+        title: CUSTOM_QUESTION_TITLES.video,
         iconName: 'icon-video',
         questionJSON: {
             type: 'expression',

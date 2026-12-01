@@ -33,6 +33,7 @@ import {
 } from '../api/surveys-admin';
 import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
 import { getPluginApi } from '../runtime/pluginApi';
+import { customQuestionOptions } from '../custom-questions/customQuestionFlags';
 import { isRichTextEditorEnabled, registerTiptapPropertyEditors } from '../creator/richTextEditorAdapter';
 import { registerCustomQuestions } from '../custom-questions/register';
 import { computeDefinitionDiff, normalizeDefinition, type TSurveyModelConstructor } from './definitionDiff';
@@ -301,23 +302,8 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
             if (pluginApi && isRichTextEditorEnabled(definition)) {
                 registerTiptapPropertyEditors(bridge.rawModule as never, pluginApi);
             }
-            const isFlagEnabled = (key: string, fallback: boolean): boolean => {
-                try {
-                    return pluginApi?.isFeatureEnabled(key) ?? fallback;
-                } catch {
-                    return fallback;
-                }
-            };
             // The same question types as the public survey.
-            await registerCustomQuestions({
-                flags: {
-                    gpx: isFlagEnabled('gpx', false),
-                    video: isFlagEnabled('video', false),
-                    microphone: isFlagEnabled('microphone', false),
-                    richText: isFlagEnabled('rich-text', true),
-                },
-                richTextEditor: pluginApi?.richTextEditor ?? null,
-            });
+            await registerCustomQuestions(customQuestionOptions(pluginApi));
 
             const instance = new bridge.SurveyCreator({
                 showLogicTab: true,

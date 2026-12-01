@@ -16,6 +16,7 @@ import { fetchResponseDetail, getVersion, listVersions, type ISurveyResponseSumm
 import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
 import { registerCustomQuestions } from '../custom-questions/register';
 import { getPluginApi } from '../runtime/pluginApi';
+import { customQuestionOptions } from '../custom-questions/customQuestionFlags';
 import { applyStorageSettings } from '../runtime/storageSettings';
 
 interface IViewState {
@@ -55,18 +56,7 @@ export function SurveyResponseView({ surveyId, responseRef, fallbackDefinition, 
             }
             applyMantineSurveyDefaults(core.Serializer);
             applyStorageSettings(core);
-            const pluginApi = getPluginApi();
-            const flag = (key: string, fallback: boolean): boolean => {
-                try {
-                    return pluginApi?.isFeatureEnabled(key) ?? fallback;
-                } catch {
-                    return fallback;
-                }
-            };
-            await registerCustomQuestions({
-                flags: { gpx: flag('gpx', false), video: flag('video', false), microphone: flag('microphone', false), richText: flag('rich-text', true) },
-                richTextEditor: pluginApi?.richTextEditor ?? null,
-            });
+            await registerCustomQuestions(customQuestionOptions(getPluginApi()));
             const model = new core.Model(definition);
             model.readOnly = true;
             model.questionsOnPageMode = 'singlePage';
