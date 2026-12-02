@@ -63,10 +63,11 @@ mobile app with renderer `0.4.0` (older apps degrade).
   view, the Answers tab and the web runtime.
 
 ### Changed (app look)
-- **The frame around the survey is HeroUI.** The loading line, the load-error
-  box with its Retry button and the notices are drawn with the app's own UI
-  components when the app hands them over (`host.ui`, C35), so they follow the
-  app's theme and light/dark mode; an older app keeps the plain look.
+- **The frame around the survey is HeroUI.** The load-error box with its Retry
+  button and the notices are drawn with the app's own UI components when the
+  app hands them over (`host.ui`, C35), so they follow the app's theme and
+  light/dark mode; an older app keeps the plain look. The loading line is shown
+  inside the survey's WebView.
 - **Its texts are CMS fields.** New translatable section fields
   `label_load_error`, `btn_retry_label`, `label_session_expired` and
   `label_app_update_required` (with English defaults when empty); the loading

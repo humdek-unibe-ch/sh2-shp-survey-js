@@ -285,14 +285,3 @@ function diffQuestions(
         }
     }
 }
-
-export function formatChangeSummary(diff: IDefinitionDiffResult): string {
-    if (!diff.hasChanges) return 'No changes since last publish';
-    const parts: string[] = [];
-    if (diff.counts.added) parts.push(`${diff.counts.added} added`);
-    if (diff.counts.removed) parts.push(`${diff.counts.removed} removed`);
-    if (diff.counts.modified) parts.push(`${diff.counts.modified} modified`);
-    if (diff.counts.moved) parts.push(`${diff.counts.moved} moved`);
-    if (diff.counts.settings) parts.push(`${diff.counts.settings} setting(s)`);
-    return parts.join(', ');
-}

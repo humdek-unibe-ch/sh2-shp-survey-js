@@ -28,7 +28,7 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
 import { getMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
@@ -618,31 +618,6 @@ export function Notice({
     return (
         <View style={{ padding: 12, borderWidth: 1, borderColor: palette.border, borderRadius: 6 }}>
             <Text style={{ color: palette.color }}>{text}</Text>
-        </View>
-    );
-}
-
-/** The loading text: the section's `label_loading` when set (markup removed), else the default. */
-export function loadingLabel(texts: Pick<ISurveyTexts, 'loading'>): string {
-    return sectionText(texts.loading) ?? 'Loading survey…';
-}
-
-/** Re-exported so the host can show a spinner consistently if it wants. */
-export function SurveyJsLoading({
-    ui = null,
-    label = 'Loading survey…',
-}: {
-    ui?: ISurveyHostUi | null;
-    label?: string;
-}): React.ReactElement {
-    return (
-        <View style={{ paddingVertical: 16, alignItems: 'center' }}>
-            <ActivityIndicator />
-            {ui ? (
-                <ui.MobileText emphasis="muted">{label}</ui.MobileText>
-            ) : (
-                <Text style={{ marginTop: 8, color: '#495057' }}>{label}</Text>
-            )}
         </View>
     );
 }
