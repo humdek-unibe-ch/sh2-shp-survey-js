@@ -103,8 +103,10 @@ describe('VersionComparison', () => {
         expect(text).toContain('TitleStimmung');
         expect(text).toContain('DescriptionWie?');
         expect(text).toContain('Choices › “red”rot');
-        // The header says "Added" once; the added texts themselves are plain, not tinted green.
+        // A language that is only added says so once in its header; the rows carry no bars.
         expect(panel.innerHTML).not.toContain('green');
+        expect(panel.innerHTML).not.toContain('-filled');
+        expect(panel.textContent).not.toContain('Added:');
         // No row repeats where it is.
         expect(text).not.toContain('Question “Mood” –');
         expect(text).not.toContain('Question “Favourite colour” –');
@@ -112,7 +114,7 @@ describe('VersionComparison', () => {
         expect(doc.querySelector('.mantine-Accordion-control')!.textContent).toBe('AddedGerman4 texts');
     });
 
-    it('shows both counts for a language with added and changed texts, and a changed text as struck-through Before → After', () => {
+    it('shows both counts for a mixed language, marks each row by its kind, and a changed text as struck-through Before → After', () => {
         const older = { pages: [{ name: 'p1', elements: [
             { type: 'text', name: 'a', title: { default: 'A', de: 'Alt' } },
             { type: 'text', name: 'b', title: 'B' },
@@ -129,8 +131,10 @@ describe('VersionComparison', () => {
         expect(panel.textContent).toContain('Before: Alt→After: Neu');
         const struck = [...panel.querySelectorAll<HTMLElement>('[style*="line-through"]')];
         expect(struck.map((element) => element.textContent)).toEqual(['Before: Alt']);
-        // Only the changed row carries a bar, in the colour of its "Changed" badge.
+        // A language with added and changed texts marks every row: the changed one blue, the added one green.
         expect(panel.innerHTML.split('--mantine-color-blue-filled').length - 1).toBe(1);
+        expect(panel.innerHTML.split('--mantine-color-green-filled').length - 1).toBe(1);
+        expect(panel.textContent).toContain('Added: B-de');
     });
 
     it('shows the JSON as a line diff: removed lines with −, added lines with +, long unchanged stretches folded', () => {

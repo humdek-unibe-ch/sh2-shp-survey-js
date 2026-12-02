@@ -114,16 +114,22 @@ function byPlace(texts: ITranslationText[]): ITranslationPlace[] {
     return [...places.values()];
 }
 
-// Label on the left, the text on the right. The language header already says "Added", so an added text is
-// plain; a changed or removed one gets a thin bar in its badge colour. Shared objects, as a language can have many rows.
+// Label on the left, the text on the right. When every text of a language changed the same way, the
+// header badge says it and the rows stay plain; in a mixed language every row gets a thin bar in the
+// colour of its badge. Shared objects, as a language can have many rows.
 const TEXT_ROW_BASE: React.CSSProperties = {
     gridTemplateColumns: 'minmax(6rem, 1fr) 2fr', gap: 'var(--mantine-spacing-xs)', alignItems: 'baseline', paddingLeft: 'var(--mantine-spacing-xs)',
 };
-const TEXT_ROW: Record<ITranslationText['kind'], React.CSSProperties> = {
-    added: { ...TEXT_ROW_BASE, borderLeft: '3px solid transparent' },
+const TEXT_ROW_PLAIN: React.CSSProperties = { ...TEXT_ROW_BASE, borderLeft: '3px solid transparent' };
+const TEXT_ROW_MARKED: Record<ITranslationText['kind'], React.CSSProperties> = {
+    added: { ...TEXT_ROW_BASE, borderLeft: '3px solid var(--mantine-color-green-filled)' },
     changed: { ...TEXT_ROW_BASE, borderLeft: '3px solid var(--mantine-color-blue-filled)' },
     removed: { ...TEXT_ROW_BASE, borderLeft: '3px solid var(--mantine-color-red-filled)' },
 };
+
+/** Whether a language mixes added, changed and removed texts, so each row needs its own marker. */
+const isMixed = (language: { added: number; changed: number; removed: number }): boolean =>
+    [language.added, language.changed, language.removed].filter((count) => count > 0).length > 1;
 
 function TranslationsCard({ languages }: { languages: ILanguageChanges[] }): React.ReactElement {
     return (
@@ -144,9 +150,9 @@ function TranslationsCard({ languages }: { languages: ILanguageChanges[] }): Rea
                                                 {place.typeLabel && <Text size="xs" c="dimmed">{place.typeLabel}</Text>}
                                             </Group>
                                             {place.texts.map((text, index) => (
-                                                <Box key={`${text.what}-${index}`} display="grid" style={TEXT_ROW[text.kind]}>
+                                                <Box key={`${text.what}-${index}`} display="grid" style={isMixed(language) ? TEXT_ROW_MARKED[text.kind] : TEXT_ROW_PLAIN}>
                                                     <Text size="xs" c="dimmed">{text.what}</Text>
-                                                    <TranslatedText text={text} />
+                                                    <TranslatedText text={text} mixed={isMixed(language)} />
                                                 </Box>
                                             ))}
                                         </Stack>
@@ -164,8 +170,15 @@ function TranslationsCard({ languages }: { languages: ILanguageChanges[] }): Rea
 const WRAP: React.CSSProperties = { overflowWrap: 'anywhere' };
 
 /** An added text as it is; a removed one dimmed and struck through; a changed one as old → new. */
-function TranslatedText({ text }: { text: ITranslationText }): React.ReactElement {
-    if (text.kind === 'added') return <Text size="sm" style={WRAP}>{text.newValue.text}</Text>;
+function TranslatedText({ text, mixed }: { text: ITranslationText; mixed: boolean }): React.ReactElement {
+    if (text.kind === 'added') {
+        return (
+            <Text size="sm" style={WRAP}>
+                {mixed && <VisuallyHidden>Added: </VisuallyHidden>}
+                {text.newValue.text}
+            </Text>
+        );
+    }
     const old = (caption: string): React.ReactElement => (
         <Text size="sm" c="dimmed" td="line-through" style={WRAP}>
             <VisuallyHidden>{`${caption}: `}</VisuallyHidden>

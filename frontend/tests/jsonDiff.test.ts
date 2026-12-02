@@ -32,6 +32,27 @@ describe('diffLines', () => {
     });
 });
 
+describe('diffLines on a big input', () => {
+    it('splits at lines found once on each side, so a few changes in thousands of lines stay a few changed lines', () => {
+        const body = Array.from({ length: 2400 }, (_, i) => `  "line ${i}": ${i},`);
+        const older = ['{', ...body, '"end": 1', '}x'];
+        const changedBody = body.map((line, i) => (i === 700 || i === 1800 ? `  "line ${i}": "changed",` : line));
+        const newer = ['[', ...changedBody, '"end": 2', '}y'];
+
+        const lines = diffLines(older, newer);
+
+        expect(lines.filter((line) => line.kind === 'removed').map((line) => line.text)).toEqual(['{', '  "line 700": 700,', '  "line 1800": 1800,', '"end": 1', '}x']);
+        expect(lines.filter((line) => line.kind === 'added')).toHaveLength(5);
+        expect(lines.filter((line) => line.kind === 'same')).toHaveLength(2398);
+    });
+
+    it('shows a big part without any shared single line as removed, then added', () => {
+        const older = Array.from({ length: 2100 }, () => 'a');
+        const newer = Array.from({ length: 2100 }, () => 'b');
+        expect(signs(diffLines(older, newer)).slice(2099, 2101)).toEqual(['-a', '+b']);
+    });
+});
+
 describe('foldUnchanged', () => {
     const same = (n: number, prefix = 's'): IDiffLine[] => Array.from({ length: n }, (_, i) => ({ kind: 'same', text: `${prefix}${i}` }));
 
