@@ -194,7 +194,7 @@ resolved). An older app passes only `values` (`values.language`,
   in the WebView with the web's own code (`frontend/src/custom-questions`,
   imported at build time; it has only type imports, so no second
   `survey-core`, no Leaflet). The GPX answer shows no map in the app (Leaflet
-  and online tiles stay web-only; open point F441 in `findings.md` of
+  and online tiles stay web-only; open point F442 in `findings.md` of
   `sh2-concepts`). Rich text is a plain text box (the host's
   editor is web-only). The texts of these questions (record, stop, choose a
   file, the video's watch message, ...) are localizable question properties
