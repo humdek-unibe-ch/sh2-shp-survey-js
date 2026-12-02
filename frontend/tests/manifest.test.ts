@@ -39,9 +39,8 @@ const manifest = JSON.parse(
     apiRoutes: Array<{ name: string; path: string; methods: string[]; public?: boolean; permission?: string; permissions?: string[] }>;
 };
 
-/** The core version the current SelfHelp pre-release ships (CRITICAL 5). */
 /** The first core with the plugin data doors this version uses (plugin API 0.3.0). */
-const CURRENT_CORE = '0.1.53';
+const CURRENT_CORE = '0.2.0';
 
 interface Semver { major: number; minor: number; patch: number; pre?: string }
 
@@ -89,10 +88,11 @@ describe('SurveyJS plugin.json release contract', () => {
         expect(manifest.mobile.version).toBe(manifest.version);
     });
 
-    it('resolves against the current 0.1.x core version scheme (not legacy 8.x/1.x)', () => {
+    it('resolves against the current 0.x core version scheme (not legacy 8.x/1.x)', () => {
         expect(satisfies(CURRENT_CORE, manifest.compatibility.selfhelp)).toBe(true);
-        // A later 0.1.x core patch still resolves.
-        expect(satisfies('0.1.99', manifest.compatibility.selfhelp)).toBe(true);
+        // A later core patch still resolves; a core without the doors does not.
+        expect(satisfies('0.2.99', manifest.compatibility.selfhelp)).toBe(true);
+        expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
     });
 
     it('declares an OPEN-ENDED core range (ecosystem compatibility policy)', () => {
@@ -102,7 +102,7 @@ describe('SurveyJS plugin.json release contract', () => {
         // blocked flag / advisories. A closed upper bound would wrongly block every
         // future core minor. The floor is the first core with the plugin API 0.3.0
         // doors this version uses.
-        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.1.53');
+        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.2.0');
         expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(true);
         expect(satisfies('1.0.0', manifest.compatibility.selfhelp)).toBe(true);
         // Below the declared floor still fails.

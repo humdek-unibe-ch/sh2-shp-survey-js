@@ -24,8 +24,8 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   (draft or published) and actions that use the survey; places the caller may
   not open are counted, never named.
 
-**Needs** plugin API `0.3.0` (core after `0.1.52`: the record, table, file and
-caller doors), `compatibility.selfhelp` `>=0.1.53` (an open floor), a frontend that
+**Needs** plugin API `0.3.0` (core `0.2.0`: the record, table, file and
+caller doors), `compatibility.selfhelp` `>=0.2.0` (an open floor), a frontend that
 passes `page` to plugin styles and lends plugins its HTML sanitizer and
 where-used list, and for the app's uploads, microphone and kept guest key a
 mobile app with renderer `0.4.0` (older apps degrade).
@@ -133,7 +133,7 @@ mobile app with renderer `0.4.0` (older apps degrade).
   `license_key` (a secret the host stores, C14); `SURVEYJS_LICENSE_KEY` still
   overrides it.
 - **Manifest.** `pluginApiVersion` `0.3.0`, `compatibility.selfhelp`
-  `>=0.1.53` (open floor, as the compatibility policy asks), `compatibility.mobile` `>=0.4.0`; `ownedTables` lists only
+  `>=0.2.0` (open floor, as the compatibility policy asks), `compatibility.mobile` `>=0.4.0`; `ownedTables` lists only
   `surveys` and `survey_versions`. Shared `^1.31.0`.
 - **Mobile uploads, voice recording and HTML texts (wave 9).** File answers
   upload in the app through the host (`host.upload`, after a progress save, at

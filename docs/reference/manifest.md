@@ -16,7 +16,7 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 | `name` | SurveyJS |
 | `version` | 0.3.4 |
 | `pluginApiVersion` | 0.3.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers) |
-| `compatibility.selfhelp` | `>=0.1.53` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
+| `compatibility.selfhelp` | `>=0.2.0` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
 | `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
 
