@@ -14,6 +14,9 @@ SPDX-License-Identifier: MPL-2.0
  * React/react-dom are deduped + force-bundled (the published package lists
  * them as peers, but the WebView runs in its own document and must carry its
  * own copy). The host's React tree is the RN shell OUTSIDE the WebView.
+ * survey-core is deduped too: the web runtime files the WebView borrows from
+ * `../frontend/src` import it (`survey-core/i18n/*`), and they must resolve to
+ * this package's copy, also where `frontend/node_modules` is not installed.
  */
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -28,7 +31,7 @@ export default defineConfig({
         jsxImportSource: 'react',
     },
     resolve: {
-        dedupe: ['react', 'react-dom'],
+        dedupe: ['react', 'react-dom', 'survey-core'],
     },
     build: {
         outDir: fileURLToPath(new URL('./dist/webview', import.meta.url)),

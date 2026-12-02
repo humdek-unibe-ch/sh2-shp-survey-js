@@ -433,6 +433,11 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   not produce duplicate HTML ids.
 
 ### Fixed
+- **One copy of SurveyJS in the app's WebView.** The WebView build took
+  `survey-core` for the web runtime files it borrows (languages, custom
+  questions) from `frontend/node_modules`, so the bundle carried two copies
+  (4.8 MB, now 2.9 MB) and the build failed where only the mobile part is
+  installed (CI). `survey-core` is now deduped in `vite.webview.config.ts`.
 - **Deleting a survey deletes its answers.** The dialog said so, but the
   survey's data table stayed, and the uploaded files stayed on disk without
   their rows. The core now deletes the table, with its history and files. Once
