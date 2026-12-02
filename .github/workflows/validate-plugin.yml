@@ -14,7 +14,9 @@
 #      `pk_/fk_/idx_/uq_<plural>_<col>` constraint names. Any
 #      `CREATE TABLE` that does not match the rule fails the build.
 #   3. The plugin manifest's `dataAccess.ownedTables` lines up with the
-#      tables the migration actually creates (no orphan ownership).
+#      tables the migrations leave in place (no orphan ownership): every
+#      migration in order, a CREATE TABLE adds a table and a DROP TABLE
+#      removes it; the `down()` methods are not counted.
 #   4. Backend (Symfony bundle): `composer install`, PHPStan, PHPUnit if
 #      tests exist.
 #   5. Frontend npm package: `npm ci`, type-check, `npm run build`.
@@ -113,18 +115,37 @@ jobs:
             -d plugin.json \
             --strict=false
 
-      - name: Verify dataAccess.ownedTables matches CREATE TABLE statements
+      - name: Verify dataAccess.ownedTables matches the tables the migrations leave
         run: |
           set -euo pipefail
           declared=$(node -e "console.log((require('./plugin.json').dataAccess?.ownedTables ?? []).sort().join(','))")
-          created=$(grep -h -oE 'CREATE TABLE [a-z_][a-z0-9_]*' backend/src/Migrations/*.php \
-            | sed 's/^CREATE TABLE //' \
-            | sort -u \
-            | paste -sd, -)
+          # Every migration in file (version) order, without its down() method:
+          # CREATE TABLE adds a table, DROP TABLE removes it.
+          created=$(node -e "
+            const fs = require('fs');
+            const dir = 'backend/src/Migrations';
+            const tables = new Set();
+            for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.php')).sort()) {
+              let src = fs.readFileSync(dir + '/' + file, 'utf8');
+              const at = src.search(/function\s+down\s*\(/);
+              if (at !== -1) {
+                let i = src.indexOf('{', at), depth = 0, end = i;
+                for (; end < src.length; end++) {
+                  if (src[end] === '{') depth++;
+                  if (src[end] === '}' && --depth === 0) break;
+                }
+                src = src.slice(0, at) + src.slice(end + 1);
+              }
+              for (const m of src.matchAll(/(CREATE|DROP) TABLE (?:IF (?:NOT )?EXISTS )?([a-z_][a-z0-9_]*)/g)) {
+                if (m[1] === 'CREATE') tables.add(m[2]); else tables.delete(m[2]);
+              }
+            }
+            console.log([...tables].sort().join(','));
+          ")
           echo "declared: $declared"
           echo "created : $created"
           if [ "$declared" != "$created" ]; then
-            echo "::error::dataAccess.ownedTables ($declared) does not match the CREATE TABLE statements in the migration ($created)."
+            echo "::error::dataAccess.ownedTables ($declared) does not match the tables the migrations leave in place ($created)."
             exit 1
           fi
 
