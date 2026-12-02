@@ -325,11 +325,12 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
                 deleteLabel="Delete survey"
                 isLoading={pendingDelete !== null && busyId === pendingDelete.id}
             >
-                <Alert color="red" title="This cannot be undone">
+                <Alert color="red" title="The survey cannot be restored">
                     <Text size="sm">
-                        <strong>{pendingDelete?.name}</strong> is deleted with all its versions
-                        {pendingDelete?.responseCount ? `, its ${pendingDelete.responseCount} answers and their uploaded files` : ' and any answers it has'}.
-                        Sections that place it show nothing afterwards. To stop new answers but keep everything,
+                        <strong>{pendingDelete?.name}</strong> is deleted with all its versions.
+                        {pendingDelete?.responseCount ? ` Its ${pendingDelete.responseCount} answers and their uploaded files are kept:` : ' Any answers it has are kept:'}
+                        {' '}its answer table is marked deleted in Data, where an admin can restore it or erase it for good.
+                        Sections that place it show nothing afterwards. To stop new answers but keep the survey,
                         archive it instead.
                     </Text>
                 </Alert>

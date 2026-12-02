@@ -134,9 +134,9 @@ final class SurveyService
     }
 
     /**
-     * Deletes the survey with all its answers, as the delete dialog says: the
-     * core deletes its data table, an explicit erasure that also removes the
-     * history and the uploaded files.
+     * Deletes the survey with all its versions and marks its answer table
+     * deleted, as the delete dialog says: the core keeps the answers, their
+     * history and files (rule 5.6c); an admin restores or erases them in Data.
      */
     public function delete(Survey $survey): void
     {

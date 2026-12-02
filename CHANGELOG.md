@@ -438,11 +438,11 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   questions) from `frontend/node_modules`, so the bundle carried two copies
   (4.8 MB, now 2.9 MB) and the build failed where only the mobile part is
   installed (CI). `survey-core` is now deduped in `vite.webview.config.ts`.
-- **Deleting a survey deletes its answers.** The dialog said so, but the
-  survey's data table stayed, and the uploaded files stayed on disk without
-  their rows. The core now deletes the table, with its history and files. Once
-  the survey has answers, deleting it also needs the delete grant on its data
-  table.
+- **Deleting a survey deletes its answers.** The survey's data table stayed
+  as a live table. Deleting a survey now marks it deleted through the core,
+  like a delete in the Data screen: the answers, history and files are kept
+  until an admin erases them there, and the dialog says so. Once the survey
+  has answers, deleting it also needs the delete grant on its data table.
 - **Section texts are sanitized by the host.** A text the editor wrote as
   HTML went into the page unsanitized; it now goes through the host's
   `sanitizeHtml` (the core pages' rules). On a host without it the HTML is
