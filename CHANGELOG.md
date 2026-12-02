@@ -23,6 +23,11 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   show the host's where-used list (C7, `api.ui.ResourceUsageList`): the pages
   (draft or published) and actions that use the survey; places the caller may
   not open are counted, never named.
+- **Each answer names the page version it was given on.** Saving progress and
+  submitting pass the checked page and section to the record writer
+  (`section:`, contract C15), so the core stores the page version served
+  (`page_ref`: `page:<id>@v<n>`, or `@draft` in an editor's preview) on the
+  record and its history, as for a core form.
 
 **Needs** plugin API `0.3.0` (core `0.2.0`: the record, table, file and
 caller doors), `compatibility.selfhelp` `>=0.2.0` (an open floor), a frontend that

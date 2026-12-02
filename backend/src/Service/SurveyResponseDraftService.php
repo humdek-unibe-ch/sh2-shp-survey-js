@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Service;
 
 use Humdek\SurveyJsBundle\Entity\Survey;
+use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
  * Progress of a survey not yet submitted, so a participant can leave and come
@@ -49,6 +50,7 @@ final class SurveyResponseDraftService
         int $pageNo,
         ?string $language,
         ?array $rowKey = null,
+        ?PublicSectionScope $section = null,
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
         $version = $this->participantVersion->for($survey, $userId);
@@ -57,7 +59,7 @@ final class SurveyResponseDraftService
         }
 
         if ($rowKey !== null) {
-            return $this->saveKeyed($survey, $version, $rowKey, $responseId, $userId, $guestKey, $answers, $pageNo, $language);
+            return $this->saveKeyed($survey, $version, $rowKey, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section);
         }
 
         $existing = $responseId !== null && $responseId !== ''
@@ -84,6 +86,7 @@ final class SurveyResponseDraftService
             false,
             $existing,
             $userId,
+            section: $section,
         );
     }
 
@@ -131,6 +134,7 @@ final class SurveyResponseDraftService
         array $answers,
         int $pageNo,
         ?string $language,
+        ?PublicSectionScope $section,
     ): SurveyResponseRecord {
         $existing = $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]);
 
@@ -148,6 +152,7 @@ final class SurveyResponseDraftService
             $existing,
             $userId,
             $rowKey,
+            $section,
         );
     }
 

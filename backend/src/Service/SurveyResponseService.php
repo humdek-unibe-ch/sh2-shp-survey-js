@@ -10,6 +10,7 @@ namespace Humdek\SurveyJsBundle\Service;
 
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
+use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
  * Submission flow: normalizes the SurveyJS answers, checks the once-per-user
@@ -51,6 +52,7 @@ final class SurveyResponseService
         array $enforce = [],
         ?string $language = null,
         ?array $rowKey = null,
+        ?PublicSectionScope $section = null,
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
         $version = $this->participantVersion->for($survey, $userId);
@@ -103,6 +105,7 @@ final class SurveyResponseService
             $existing,
             $userId,
             $rowKey,
+            $section,
         );
         $this->realtime->surveyResponseSubmitted($survey, $record, $userId);
 

@@ -76,11 +76,9 @@ final class PluginManifestCertificationTest extends TestCase
             );
             self::assertNotSame('', trim($compat[$key]), "compatibility.$key must be a non-empty constraint");
         }
-        // Ecosystem 0.1.0 reconciliation: the host core line is 0.1.x
-        // (backend `selfhelp.cms_version` default + the unified registry's
-        // selfhelp-core releases). Pinning the line here makes an accidental
-        // wildcard or wrong-line range fail certification.
-        self::assertStringContainsString('0.1', (string) $compat['selfhelp'], 'selfhelp range must target the 0.1.x host core line');
+        // The host core is on the 0.x line (0.2.0 is the first core with the plugin data doors). An open floor on
+        // that line keeps an accidental wildcard or a legacy 8.x/1.x range from passing certification.
+        self::assertMatchesRegularExpression('/^>=0\.\d+\.\d+$/', trim((string) $compat['selfhelp']), 'selfhelp range must be an open floor on the 0.x host core line');
     }
 
     public function testTrustLevelAndCapabilityContractIsConsistent(): void

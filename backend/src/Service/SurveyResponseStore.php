@@ -20,6 +20,7 @@ use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
  * The one home of survey responses: one row per response in the core data
@@ -129,6 +130,7 @@ class SurveyResponseStore
      *
      * @param list<array{name: string, type: string, value: mixed, title?: string|null}> $cells normalized answers
      * @param array{0: string, 1: string}|null $rowKey column and value that name the row (stored as a cell)
+     * @param PublicSectionScope|null $section the checked page and section; the host stores the page version served (C15)
      */
     public function save(
         Survey $survey,
@@ -142,6 +144,7 @@ class SurveyResponseStore
         ?SurveyResponseRecord $existing = null,
         ?int $userId = null,
         ?array $rowKey = null,
+        ?PublicSectionScope $section = null,
     ): SurveyResponseRecord {
         $tableName = self::tableNameFor($survey);
         // The roles that may edit the survey get its new answers table (F15).
@@ -195,8 +198,8 @@ class SurveyResponseStore
         // owner. The record writer refuses anything else; the page and section were checked before (rule 7.7).
         $contentRef = self::contentRef($survey, $version->getRevision());
         $recordId = $userId !== null
-            ? $this->writer->saveFor(self::PLUGIN_ID, $existing->userId ?? $userId, $userId, $tableName, $data, $contentRef, $existing?->recordId, columnLabels: $labels)
-            : $this->writer->saveWithoutOwner(self::PLUGIN_ID, $tableName, $data, $contentRef, $existing?->recordId, columnLabels: $labels);
+            ? $this->writer->saveFor(self::PLUGIN_ID, $existing->userId ?? $userId, $userId, $tableName, $data, $contentRef, $existing?->recordId, section: $section, columnLabels: $labels)
+            : $this->writer->saveWithoutOwner(self::PLUGIN_ID, $tableName, $data, $contentRef, $existing?->recordId, section: $section, columnLabels: $labels);
         if ($fileColumns !== []) {
             $this->tables->markFileColumns(self::PLUGIN_ID, $tableName, $fileColumns);
         }

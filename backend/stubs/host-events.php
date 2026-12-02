@@ -275,13 +275,13 @@ namespace App\Plugin\Users {
              * @param array<string, mixed> $data
              * @param array<string, string> $columnLabels
              */
-            public function saveFor(string $pluginId, int $ownerUserId, int $actorUserId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int;
+            public function saveFor(string $pluginId, int $ownerUserId, int $actorUserId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?\App\Service\CMS\Effective\PublicSectionScope $section = null, array $columnLabels = []): int;
 
             /**
              * @param array<string, mixed> $data
              * @param array<string, string> $columnLabels
              */
-            public function saveWithoutOwner(string $pluginId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int;
+            public function saveWithoutOwner(string $pluginId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?\App\Service\CMS\Effective\PublicSectionScope $section = null, array $columnLabels = []): int;
 
             public function deleteRecord(string $pluginId, int $actorUserId, string $tableName, int $recordId): void;
         }

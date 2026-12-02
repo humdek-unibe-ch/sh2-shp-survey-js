@@ -13,6 +13,7 @@ use App\Plugin\Data\PluginRecordFilesInterface;
 use App\Plugin\Users\PluginRecordWriterInterface;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryResult;
+use App\Service\CMS\Effective\PublicSectionScope;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
@@ -81,16 +82,27 @@ final class SurveyResponseStoreWriteTest extends TestCase
         self::assertSame('res:surveyjs_survey:12@v2', $this->writes[0]['contentRef']);
     }
 
+    public function testEveryAnswerWriteNamesThePageAndSectionItWasGivenOn(): void
+    {
+        // Only its identity matters here: the store hands it to the host unchanged.
+        $scope = (new \ReflectionClass(PublicSectionScope::class))->newInstanceWithoutConstructor();
+
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_1', null, null, 0, false, null, 7, section: $scope);
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_2', 'GUESTKEY', null, 0, true, section: $scope);
+
+        self::assertSame([$scope, $scope], array_column($this->writes, 'section'), 'the host stores the page version served (C15)');
+    }
+
     private function store(): SurveyResponseStore
     {
         $writer = $this->createMock(PluginRecordWriterInterface::class);
-        $writer->method('saveFor')->willReturnCallback(function (string $pluginId, int $owner, int $actor, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int {
-            $this->writes[] = ['door' => 'saveFor', 'owner' => $owner, 'actor' => $actor, 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels];
+        $writer->method('saveFor')->willReturnCallback(function (string $pluginId, int $owner, int $actor, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?PublicSectionScope $section = null, array $columnLabels = []): int {
+            $this->writes[] = ['door' => 'saveFor', 'owner' => $owner, 'actor' => $actor, 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels, 'section' => $section];
 
             return $recordId ?? 99;
         });
-        $writer->method('saveWithoutOwner')->willReturnCallback(function (string $pluginId, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, array $columnLabels = []): int {
-            $this->writes[] = ['door' => 'saveWithoutOwner', 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels];
+        $writer->method('saveWithoutOwner')->willReturnCallback(function (string $pluginId, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?PublicSectionScope $section = null, array $columnLabels = []): int {
+            $this->writes[] = ['door' => 'saveWithoutOwner', 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels, 'section' => $section];
 
             return $recordId ?? 99;
         });

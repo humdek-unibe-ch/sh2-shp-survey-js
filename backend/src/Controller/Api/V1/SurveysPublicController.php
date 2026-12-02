@@ -197,7 +197,7 @@ final class SurveysPublicController
         $language = is_string($progress['locale'] ?? null) && $progress['locale'] !== '' ? $progress['locale'] : null;
 
         try {
-            $record = $this->responseService->submit($survey, $answers, $userId, $visitorId, $enforce, $language, $settings->rowKey($this->readUrlParams($request)));
+            $record = $this->responseService->submit($survey, $answers, $userId, $visitorId, $enforce, $language, $settings->rowKey($this->readUrlParams($request)), $settings->scope);
         } catch (SurveySubmissionRejectedException $e) {
             $status = match ($e->reason) {
                 SurveySubmissionRejectedException::REASON_AUTH_REQUIRED => 401,
@@ -267,7 +267,7 @@ final class SurveysPublicController
         $language = is_string($payload['locale'] ?? null) && $payload['locale'] !== '' ? $payload['locale'] : null;
 
         try {
-            $draft = $this->draftService->save($survey, $responseId, $userId, $visitorId, $answers, $pageNo, $language, $settings->rowKey($this->readUrlParams($request)));
+            $draft = $this->draftService->save($survey, $responseId, $userId, $visitorId, $answers, $pageNo, $language, $settings->rowKey($this->readUrlParams($request)), $settings->scope);
         } catch (\DomainException $e) {
             return $this->api->failure($e->getMessage(), 403, null, $response);
         }
