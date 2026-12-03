@@ -13,14 +13,12 @@ import { MantineProvider } from '@mantine/core';
 
 import { SurveyVersionsPage } from '../src/admin/SurveyVersionsPage';
 
-const HASH = 'a3f1c9d2e47b8a60b5d1c2e3f4a5968778695a4b3c2d1e0f9a8b7c6d5e4f3a2b';
-
 vi.mock('../src/api/surveys-admin', () => ({
     listVersions: vi.fn(async () => [
-        { id: 9, revision: 3, createdAt: '2026-12-01T10:00:00+00:00', createdBy: { id: 8, name: 'Ben Editor', email: null }, definitionSha256: HASH },
-        { id: 8, revision: 2, createdAt: '2026-11-30T10:00:00+00:00', createdBy: { id: 5, name: 'Ada Admin', email: 'ada@example.test' }, definitionSha256: HASH },
-        { id: 7, revision: 1, createdAt: '2026-11-30T09:00:00+00:00', createdBy: { id: 4, name: '', email: null }, definitionSha256: HASH },
-        { id: 6, revision: 0, createdAt: '2026-11-29T10:00:00+00:00', createdBy: null, definitionSha256: HASH },
+        { id: 9, revision: 3, createdAt: '2026-12-01T10:00:00+00:00', createdBy: { id: 8, name: 'Ben Editor', email: null } },
+        { id: 8, revision: 2, createdAt: '2026-11-30T10:00:00+00:00', createdBy: { id: 5, name: 'Ada Admin', email: 'ada@example.test' } },
+        { id: 7, revision: 1, createdAt: '2026-11-30T09:00:00+00:00', createdBy: { id: 4, name: '', email: null } },
+        { id: 6, revision: 0, createdAt: '2026-11-29T10:00:00+00:00', createdBy: null },
     ]),
     getVersion: vi.fn(),
     restoreVersion: vi.fn(),
@@ -46,7 +44,6 @@ describe('SurveyVersionsPage list', () => {
         expect(headers).toContain('By');
         expect(headers).not.toContain('SHA-256');
         expect(host.textContent).toContain('v2');
-        expect(host.textContent).not.toContain(HASH.slice(0, 12));
 
         await act(async () => root.unmount());
     });

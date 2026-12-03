@@ -29,7 +29,7 @@ import {
     Tooltip,
     VisuallyHidden,
 } from '@mantine/core';
-import { IconArchive, IconArchiveOff, IconCode, IconCopy, IconEye, IconPencil, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
+import { IconArchive, IconArchiveOff, IconCode, IconCopy, IconEye, IconPencil, IconPlus, IconRestore, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
 
 import {
     createSurvey,
@@ -38,14 +38,16 @@ import {
     fetchLicenseKey,
     getSurvey,
     listSurveys,
+    restoreSurvey,
     updateSurvey,
     type IAdminSurveyList,
     type IAdminSurveySummary,
+    type IDeletedSurvey,
 } from '../api/surveys-admin';
 import { IS_DEV_RUNTIME } from '../runtime-mode';
 import type { TSurveyView } from './adminUrl';
 import { dataScreenUrl } from './dataScreenUrl';
-import { filterSurveys, type TStateFilter } from './surveyListFilter';
+import { filterDeletedSurveys, filterSurveys, type TStateFilter } from './surveyListFilter';
 import { HostUsageList } from './HostUsageList';
 import { AdminModal, EmptyState, FilterActions, PageHeader } from './ui/AdminUi';
 
@@ -95,7 +97,7 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
         void reload();
     }, [reload]);
 
-    const run = useCallback(async (survey: IAdminSurveySummary, action: () => Promise<unknown>): Promise<boolean> => {
+    const run = useCallback(async (survey: { id: number }, action: () => Promise<unknown>): Promise<boolean> => {
         setBusyId(survey.id);
         setError(null);
         // A later action makes the last archive note stale; archiving sets a new one afterwards.
@@ -118,6 +120,7 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
     }, [run]);
 
     const visible = useMemo(() => filterSurveys(list?.items ?? [], filters.search, filters.state), [list, filters]);
+    const deleted = useMemo(() => filterDeletedSurveys(list?.deletedItems ?? [], filters.search, filters.state), [list, filters]);
     const archivedCount = useMemo(() => (list?.items ?? []).filter((survey) => survey.archived).length, [list]);
 
     return (
@@ -171,6 +174,7 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
                                 { value: 'active', label: 'Active' },
                                 { value: 'archived', label: `Archived (${archivedCount})` },
                                 { value: 'all', label: 'All' },
+                                { value: 'deleted', label: `Deleted (${list?.deletedItems.length ?? 0})` },
                             ]}
                             withCheckIcon={false}
                             allowDeselect={false}
@@ -260,10 +264,21 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
                                 </Table.Tr>
                             </Table.Thead>
                             <Table.Tbody>
-                                {visible.length === 0 ? (
+                                {deleted.length > 0 ? (
+                                    deleted.map((survey) => (
+                                        <DeletedSurveyRow
+                                            key={survey.id}
+                                            survey={survey}
+                                            busy={busyId === survey.id}
+                                            onRestore={() => void run(survey, () => restoreSurvey(survey.id))}
+                                        />
+                                    ))
+                                ) : visible.length === 0 ? (
                                     <Table.Tr>
                                         <Table.Td colSpan={5}>
-                                            {list.items.length === 0 ? (
+                                            {filters.state === 'deleted' ? (
+                                                <EmptyState title="No deleted surveys" description="A deleted survey is listed here until it is restored." />
+                                            ) : list.items.length === 0 ? (
                                                 <EmptyState
                                                     title="No surveys yet"
                                                     description={list.canCreate
@@ -294,8 +309,9 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
                     </div>
                     <Group className="sjs-admin-table__footer">
                         <Text size="sm" c="dimmed">
-                            Showing <Text span fw={700} c="var(--mantine-color-text)" inherit>{visible.length}</Text> of{' '}
-                            <Text span fw={700} c="var(--mantine-color-text)" inherit>{list.items.length}</Text> surveys
+                            Showing <Text span fw={700} c="var(--mantine-color-text)" inherit>{filters.state === 'deleted' ? deleted.length : visible.length}</Text> of{' '}
+                            <Text span fw={700} c="var(--mantine-color-text)" inherit>{filters.state === 'deleted' ? list.deletedItems.length : list.items.length}</Text>{' '}
+                            {filters.state === 'deleted' ? 'deleted surveys' : 'surveys'}
                         </Text>
                     </Group>
                 </div>
@@ -325,12 +341,12 @@ export function SurveyListPage({ onOpen }: ISurveyListPageProps): React.ReactEle
                 deleteLabel="Delete survey"
                 isLoading={pendingDelete !== null && busyId === pendingDelete.id}
             >
-                <Alert color="red" title="The survey cannot be restored">
+                <Alert color="red" title="Participants can no longer open it">
                     <Text size="sm">
-                        <strong>{pendingDelete?.name}</strong> is deleted with all its versions.
-                        {pendingDelete?.responseCount ? ` Its ${pendingDelete.responseCount} answers and their uploaded files are kept:` : ' Any answers it has are kept:'}
-                        {' '}its answer table is marked deleted in Data, where an admin can restore it or erase it for good.
-                        Sections that place it show nothing afterwards. To stop new answers but keep the survey,
+                        <strong>{pendingDelete?.name}</strong> is marked deleted. Its versions, access rights
+                        {pendingDelete?.responseCount ? `, ${pendingDelete.responseCount} answers and their uploaded files` : ' and any answers'} are kept:
+                        restore it from this list with the state Deleted. Its answer table is marked deleted in Data, where an admin can erase it for good.
+                        Sections that place it show nothing meanwhile. To stop new answers but keep the survey,
                         archive it instead.
                     </Text>
                 </Alert>
@@ -451,6 +467,32 @@ function SurveyRow({ survey, busy, canCreate, onOpen, onDuplicate, onArchive, on
                             </ActionIcon>
                         </Tooltip>
                     )}
+                </Group>
+            </Table.Td>
+        </Table.Tr>
+    );
+}
+
+function DeletedSurveyRow({ survey, busy, onRestore }: { survey: IDeletedSurvey; busy: boolean; onRestore: () => void }): React.ReactElement {
+    return (
+        <Table.Tr>
+            <Table.Td>
+                <Text fw={500}>{survey.name}</Text>
+                <Text className="sjs-admin-table__mono">{survey.surveyId}</Text>
+            </Table.Td>
+            <Table.Td colSpan={2}>
+                <Badge color="red" variant="light">Deleted</Badge>
+            </Table.Td>
+            <Table.Td>
+                <Text size="sm">{new Date(survey.deletedAt).toLocaleString()}</Text>
+            </Table.Td>
+            <Table.Td className="sjs-admin-table__actions">
+                <Group gap={4} wrap="nowrap" justify="flex-end">
+                    <Tooltip label="Restore with its versions, answers and access rights">
+                        <ActionIcon variant="subtle" color="blue" onClick={onRestore} loading={busy} aria-label={`Restore ${survey.name}`}>
+                            <IconRestore size={16} />
+                        </ActionIcon>
+                    </Tooltip>
                 </Group>
             </Table.Td>
         </Table.Tr>

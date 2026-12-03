@@ -5,7 +5,7 @@ SPDX-License-Identifier: MPL-2.0
 import { describe, expect, it } from 'vitest';
 
 import type { IAdminSurveySummary } from '../src/api/surveys-admin';
-import { filterSurveys } from '../src/admin/surveyListFilter';
+import { filterDeletedSurveys, filterSurveys } from '../src/admin/surveyListFilter';
 
 function survey(id: number, name: string, archived: boolean, updatedAt: string): IAdminSurveySummary {
     return {
@@ -35,6 +35,17 @@ const surveys = [
 describe('survey list filter', () => {
     it('shows the active surveys by default, keeping the server order', () => {
         expect(filterSurveys(surveys, '', 'active').map((s) => s.id)).toEqual([3, 1]);
+    });
+
+    it('shows deleted surveys only under their own state, and searches them too', () => {
+        const deleted = [
+            { id: 8, surveyId: 'SV_8ABC', name: 'Old diary', deletedAt: '2026-12-01T10:00:00+00:00' },
+            { id: 9, surveyId: 'SV_9ABC', name: 'Old mood', deletedAt: '2026-12-02T10:00:00+00:00' },
+        ];
+
+        expect(filterDeletedSurveys(deleted, 'diary', 'deleted').map((s) => s.id)).toEqual([8]);
+        expect(filterDeletedSurveys(deleted, '', 'all')).toEqual([]);
+        expect(filterSurveys(surveys, '', 'deleted')).toEqual([]);
     });
 
     it('shows archived surveys only when asked for', () => {

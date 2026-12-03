@@ -37,8 +37,17 @@ export interface IAdminSurveySummary {
     rights: IAdminSurveyRights;
 }
 
+/** A survey marked deleted that the caller may restore. */
+export interface IDeletedSurvey {
+    id: number;
+    surveyId: string;
+    name: string;
+    deletedAt: string;
+}
+
 export interface IAdminSurveyList {
     items: IAdminSurveySummary[];
+    deletedItems: IDeletedSurvey[];
     canCreate: boolean;
 }
 
@@ -53,7 +62,6 @@ export interface IAdminSurveyVersion {
     createdAt: string;
     /** Who published it; null = the system, or a user the host no longer knows. The email is null unless the host lets the caller read users. */
     createdBy: { id: number; name: string; email: string | null } | null;
-    definitionSha256: string;
 }
 
 export interface IAdminSurveyVersionDetail extends IAdminSurveyVersion {
@@ -246,6 +254,16 @@ export async function deleteSurvey(id: number): Promise<{ deleted: boolean }> {
         headers: { Accept: 'application/json', ...csrfHeaders() },
     });
     return asJson<{ deleted: boolean }>(res);
+}
+
+/** Brings a deleted survey back with its versions, answers and access rights. */
+export async function restoreSurvey(id: number): Promise<IAdminSurveySummary> {
+    const res = await fetch(`${BASE}/surveys/${id}/restore`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json', ...csrfHeaders() },
+    });
+    return asJson<IAdminSurveySummary>(res);
 }
 
 /**
