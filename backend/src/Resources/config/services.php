@@ -15,7 +15,6 @@ use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsRealtimeTopicSubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsStyleRegistrySubscriber;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
-use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyDashboardService;
 use Humdek\SurveyJsBundle\Service\SurveyDataInterpolator;
@@ -27,7 +26,6 @@ use Humdek\SurveyJsBundle\Service\SurveyResponseDraftService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
 use Humdek\SurveyJsBundle\Service\SurveyService;
-use Humdek\SurveyJsBundle\Service\VisitorIdResolver;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $configurator): void {
@@ -54,23 +52,6 @@ return static function (ContainerConfigurator $configurator): void {
     $services->set(SurveyResponseStore::class)->autowire();
     $services->set(SurveyDashboardService::class)->autowire();
     $services->set(SurveyPdfService::class)->autowire();
-
-    // Anonymous-user identity for once-per-user enforcement.
-    // `kernel.secret` is the host parameter that mirrors `APP_SECRET`;
-    // referencing `APP_SECRET` directly as a parameter would fail because
-    // env names are not parameters.
-    $services->set(VisitorIdResolver::class)
-        ->arg('$secret', '%env(default:kernel.secret:SURVEYJS_VISITOR_SECRET)%');
-
-    // Symfony's `default:` env processor needs the fallback as a parameter
-    // name, so the literal lives here. Uploads are core form files (the core
-    // stores, delivers and erases them); the plugin only signs short links.
-    $configurator->parameters()
-        ->set('surveyjs_default_file_url_ttl_seconds', 3600);
-
-    $services->set(SignedFileUrlService::class)
-        ->arg('$secret', '%env(default:kernel.secret:SURVEYJS_FILE_URL_SECRET)%')
-        ->arg('$defaultTtlSeconds', '%env(int:default:surveyjs_default_file_url_ttl_seconds:SURVEYJS_FILE_URL_TTL_SECONDS)%');
 
     // SurveyJsRealtimePublisher is autowired against the host
     // `App\Plugin\Realtime\PluginRealtimePublisherInterface` which the

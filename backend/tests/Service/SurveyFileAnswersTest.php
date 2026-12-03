@@ -134,7 +134,7 @@ final class SurveyFileAnswersTest extends TestCase
     /** The service with the host's file door (C32) as the core answers it for these keys. */
     private function answers(): SurveyFileAnswers
     {
-        return new SurveyFileAnswers(new SignedFileUrlService('secret'), new class implements PluginRecordFilesInterface {
+        return new SurveyFileAnswers(new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'secret'])), new class implements PluginRecordFilesInterface {
             public function store(string $pluginId, string $tableName, int $recordId, string $fieldKey, UploadedFile $file): string
             {
                 throw new \LogicException('not used');

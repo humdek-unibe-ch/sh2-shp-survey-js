@@ -155,6 +155,27 @@
             "type": "string",
             "secret": true,
             "envOverride": "SURVEYJS_LICENSE_KEY"
+        },
+        {
+            "key": "file_url_secret",
+            "label": "Secret that signs the download links of uploaded files (a long random text; without it files have no links)",
+            "type": "string",
+            "secret": true,
+            "envOverride": "SURVEYJS_FILE_URL_SECRET"
+        },
+        {
+            "key": "file_url_ttl_seconds",
+            "label": "Lifetime of a download link in seconds",
+            "type": "number",
+            "default": 3600,
+            "envOverride": "SURVEYJS_FILE_URL_TTL_SECONDS"
+        },
+        {
+            "key": "visitor_secret",
+            "label": "Secret that signs the visitor cookie (a long random text; without it no cookie is used)",
+            "type": "string",
+            "secret": true,
+            "envOverride": "SURVEYJS_VISITOR_SECRET"
         }
     ],
     "realtimeTopics": [

@@ -23,7 +23,7 @@ final class SignedFileUrlServiceTest extends TestCase
 
     public function testALinkOpensItsFileUntilItExpires(): void
     {
-        $service = new SignedFileUrlService('test-secret');
+        $service = new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'test-secret']));
         $query = $this->query($service->url(self::KEY));
 
         self::assertSame(self::KEY, $query['k']);
@@ -33,7 +33,7 @@ final class SignedFileUrlServiceTest extends TestCase
 
     public function testALinkDoesNotOpenAnotherFile(): void
     {
-        $service = new SignedFileUrlService('test-secret');
+        $service = new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'test-secret']));
         $query = $this->query($service->url(self::KEY));
 
         $this->expectException(SurveyFileException::class);
@@ -42,11 +42,29 @@ final class SignedFileUrlServiceTest extends TestCase
 
     public function testAnExpiredLinkIsRefused(): void
     {
-        $service = new SignedFileUrlService('test-secret');
+        $service = new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'test-secret']));
         $query = $this->query($service->url(self::KEY, -10));
 
         $this->expectException(SurveyFileException::class);
         $service->verify(self::KEY, (int) $query['e'], $query['s']);
+    }
+
+    public function testWithoutTheSecretThereIsNoLinkAndNoneIsAccepted(): void
+    {
+        $service = new SignedFileUrlService(FakeSettings::with(['file_url_secret' => null]));
+        self::assertSame('', $service->url(self::KEY));
+
+        $expires = time() + 60;
+        $signedWithNothing = rtrim(strtr(base64_encode(hash_hmac('sha256', self::KEY . '|' . $expires, '', true)), '+/', '-_'), '=');
+        $this->expectException(SurveyFileException::class);
+        $service->verify(self::KEY, $expires, $signedWithNothing);
+    }
+
+    public function testTheLinkLivesAsLongAsTheSettingSays(): void
+    {
+        $service = new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'test-secret', 'file_url_ttl_seconds' => 60]));
+
+        self::assertEqualsWithDelta(time() + 60, (int) $this->query($service->url(self::KEY))['e'], 2);
     }
 
     /**

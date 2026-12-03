@@ -14,7 +14,8 @@ use Humdek\SurveyJsBundle\Exception\SurveyFileException;
  * Short-lived signed links to a survey upload (a core form file key), so an
  * image, audio or GPX answer can be shown with a plain URL (no header for the
  * guest key). A link is only handed to whoever was allowed to read the answer
- * that names the file; the signature binds the key and the expiry.
+ * that names the file; the signature binds the key and the expiry. Without the
+ * secret (setting `file_url_secret`) there are no links and none is accepted.
  */
 final class SignedFileUrlService
 {
@@ -24,22 +25,25 @@ final class SignedFileUrlService
 
     /** Browser path through the host BFF, which forwards to `/cms-api/v1/...`. */
     private const DOWNLOAD_PATH = '/api/plugins/sh2-shp-survey-js/files';
-    private const DEFAULT_TTL_SECONDS = 3600;
 
     public function __construct(
-        private readonly string $secret,
-        private readonly int $defaultTtlSeconds = self::DEFAULT_TTL_SECONDS,
+        private readonly SurveyJsSettings $settings,
     ) {
     }
 
+    /** The link, or an empty string while the secret is not set. */
     public function url(string $key, ?int $ttlSeconds = null): string
     {
-        $expires = time() + ($ttlSeconds ?? $this->defaultTtlSeconds);
+        $secret = $this->settings->text(SurveyJsSettings::FILE_URL_SECRET);
+        if ($secret === null) {
+            return '';
+        }
+        $expires = time() + ($ttlSeconds ?? $this->settings->fileUrlTtlSeconds());
 
         return self::DOWNLOAD_PATH . '?' . http_build_query([
             self::QUERY_KEY => $key,
             self::QUERY_EXPIRES => $expires,
-            self::QUERY_SIGNATURE => $this->compute($key, $expires),
+            self::QUERY_SIGNATURE => self::compute($key, $expires, $secret),
         ]);
     }
 
@@ -48,13 +52,14 @@ final class SignedFileUrlService
         if ($expires < time()) {
             throw new SurveyFileException(SurveyFileException::REASON_SIGNATURE_EXPIRED, 'Signed URL has expired.');
         }
-        if (!hash_equals($this->compute($key, $expires), $signature)) {
+        $secret = $this->settings->text(SurveyJsSettings::FILE_URL_SECRET);
+        if ($secret === null || !hash_equals(self::compute($key, $expires, $secret), $signature)) {
             throw new SurveyFileException(SurveyFileException::REASON_SIGNATURE_INVALID, 'Signed URL signature mismatch.');
         }
     }
 
-    private function compute(string $key, int $expires): string
+    private static function compute(string $key, int $expires, string $secret): string
     {
-        return rtrim(strtr(base64_encode(hash_hmac('sha256', $key . '|' . $expires, $this->secret, true)), '+/', '-_'), '=');
+        return rtrim(strtr(base64_encode(hash_hmac('sha256', $key . '|' . $expires, $secret, true)), '+/', '-_'), '=');
     }
 }

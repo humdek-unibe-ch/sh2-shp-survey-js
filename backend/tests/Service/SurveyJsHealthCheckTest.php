@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
-use App\Plugin\Settings\PluginSettingsInterface;
 use Humdek\SurveyJsBundle\Service\SurveyJsLicense;
 use App\Plugin\Health\PluginHealthCheckInterface;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,25 +27,25 @@ final class SurveyJsHealthCheckTest extends TestCase
 {
     public function testTheHostReportGetsSubchecksInItsFormatAndAnUnreadableTableFails(): void
     {
-        $check = new SurveyJsHealthCheck($this->unreachableDatabase(), $this->license(null));
+        $check = new SurveyJsHealthCheck($this->unreachableDatabase(), $this->license(null), FakeSettings::with([]));
 
         self::assertInstanceOf(PluginHealthCheckInterface::class, $check);
         self::assertSame('sh2-shp-survey-js', $check->getPluginId());
 
         $report = $check->runHealthCheck();
         self::assertSame('failed', $report['status']);
-        self::assertSame(['database', 'license-key'], array_column($report['subchecks'], 'name'));
-        self::assertSame(['failed', 'warning'], array_column($report['subchecks'], 'status'));
+        self::assertSame(['database', 'license-key', 'file-url-secret', 'visitor-secret'], array_column($report['subchecks'], 'name'));
+        self::assertSame(['failed', 'warning', 'warning', 'warning'], array_column($report['subchecks'], 'status'));
         foreach ($report['subchecks'] as $subcheck) {
             self::assertNotSame('', $subcheck['message']);
         }
     }
 
-    public function testAConfiguredLicenseKeyIsOk(): void
+    public function testConfiguredKeysAreOk(): void
     {
-        $report = (new SurveyJsHealthCheck($this->unreachableDatabase(), $this->license('qa-license-key')))->runHealthCheck();
+        $report = (new SurveyJsHealthCheck($this->unreachableDatabase(), $this->license('qa-license-key'), FakeSettings::with(['file_url_secret' => 'a', 'visitor_secret' => 'b'])))->runHealthCheck();
 
-        self::assertSame('ok', $report['subchecks'][1]['status']);
+        self::assertSame(['failed', 'ok', 'ok', 'ok'], array_column($report['subchecks'], 'status'));
     }
 
     public function testAStoredSettingIsReadAndAMissingOneIsUnlicensed(): void
@@ -59,20 +58,7 @@ final class SurveyJsHealthCheckTest extends TestCase
     /** The host settings with the licence key the manifest declares (C14). */
     private function license(?string $value, bool $missing = false): SurveyJsLicense
     {
-        return new SurveyJsLicense(new class ($value, $missing) implements PluginSettingsInterface {
-            public function __construct(private readonly ?string $value, private readonly bool $missing)
-            {
-            }
-
-            public function get(string $pluginId, string $key): string|int|float|bool|null
-            {
-                if ($this->missing || $pluginId !== 'sh2-shp-survey-js' || $key !== 'license_key') {
-                    throw new \InvalidArgumentException('no such setting');
-                }
-
-                return $this->value;
-            }
-        });
+        return new SurveyJsLicense(FakeSettings::with($missing ? [] : ['license_key' => $value]));
     }
 
     private function unreachableDatabase(): EntityManagerInterface

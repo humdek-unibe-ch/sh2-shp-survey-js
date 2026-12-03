@@ -25,6 +25,7 @@ final class SurveyJsHealthCheck implements PluginHealthCheckInterface
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly SurveyJsLicense $license,
+        private readonly SurveyJsSettings $settings,
     ) {
     }
 
@@ -35,7 +36,12 @@ final class SurveyJsHealthCheck implements PluginHealthCheckInterface
 
     public function runHealthCheck(): array
     {
-        $subchecks = [$this->database(), $this->licenseKey()];
+        $subchecks = [
+            $this->database(),
+            $this->licenseKey(),
+            $this->secret('file-url-secret', SurveyJsSettings::FILE_URL_SECRET, 'SURVEYJS_FILE_URL_SECRET', 'uploaded files have no download links'),
+            $this->secret('visitor-secret', SurveyJsSettings::VISITOR_SECRET, 'SURVEYJS_VISITOR_SECRET', 'no visitor cookie is issued or accepted'),
+        ];
         $statuses = array_column($subchecks, 'status');
         $status = in_array('failed', $statuses, true) ? 'failed' : (in_array('warning', $statuses, true) ? 'warning' : 'ok');
 
@@ -68,5 +74,17 @@ final class SurveyJsHealthCheck implements PluginHealthCheckInterface
         return $this->license->key() !== null
             ? ['name' => 'license-key', 'status' => 'ok', 'message' => 'License key configured.']
             : ['name' => 'license-key', 'status' => 'warning', 'message' => 'No licence key set (plugin settings or SURVEYJS_LICENSE_KEY); the Creator and Dashboard run unlicensed.'];
+    }
+
+    /**
+     * A secret has no fallback: what it protects is off until it is set.
+     *
+     * @return array{name: string, status: 'ok'|'warning', message: string}
+     */
+    private function secret(string $name, string $setting, string $env, string $effect): array
+    {
+        return $this->settings->text($setting) !== null
+            ? ['name' => $name, 'status' => 'ok', 'message' => 'Secret configured.']
+            : ['name' => $name, 'status' => 'warning', 'message' => sprintf('Not set (plugin settings or %s): %s.', $env, $effect)];
     }
 }

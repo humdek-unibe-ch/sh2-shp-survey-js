@@ -14,6 +14,7 @@ use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyDashboardService;
+use Humdek\SurveyJsBundle\Service\SurveyEditorNames;
 use Humdek\SurveyJsBundle\Service\SurveyFileAnswers;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyPdfService;
@@ -58,6 +59,7 @@ final class SurveysAdminController
         private readonly SurveyJsRealtimePublisher $realtime,
         private readonly SurveyFileAnswers $fileAnswers,
         private readonly SurveyVersionAuthors $versionAuthors,
+        private readonly SurveyEditorNames $editors,
     ) {
     }
 
@@ -81,7 +83,7 @@ final class SurveysAdminController
         $body = $this->decode($request);
         $name = (string) ($body['name'] ?? '');
         $definition = is_array($body['definition'] ?? null) ? $body['definition'] : [];
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         if (trim($name) === '') {
             return $this->api->failure('name is required.', 422);
         }
@@ -165,7 +167,7 @@ final class SurveysAdminController
             return $invalid;
         }
         $body = $this->decode($request);
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         if (array_key_exists('definition', $body)) {
             if (!is_array($body['definition'])) {
                 return $this->api->failure('definition must be an object.', 422);
@@ -234,7 +236,7 @@ final class SurveysAdminController
                 $survey,
                 $this->normaliseSurveyDefinition($definition),
                 $this->stringOrNull($body['expectedDraftHash'] ?? null),
-                $this->userId($request),
+                $this->access->userId(),
                 (bool) ($body['force'] ?? false),
             );
         } catch (\DomainException $e) {
@@ -277,7 +279,7 @@ final class SurveysAdminController
             return $this->forbidden();
         }
         try {
-            $this->surveyService->restoreVersion($survey, $version, $this->userId($request));
+            $this->surveyService->restoreVersion($survey, $version, $this->access->userId());
         } catch (\DomainException $e) {
             return match ($e->getCode()) {
                 404 => $this->api->failure('Not found.', 404),
@@ -335,11 +337,11 @@ final class SurveysAdminController
         if (!in_array($state, ['editing', 'idle', 'left'], true)) {
             return $this->api->failure('Invalid state.', 422);
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         if ($userId === null) {
             return $this->api->failure('Authenticated user required.', 401);
         }
-        $this->realtime->surveyEditingPresence($survey, $userId, $this->userName($request, $userId), $state);
+        $this->realtime->surveyEditingPresence($survey, $userId, $this->editors->displayName($userId), $state);
         // `userId` lets the editor drop its own presence events from the topic.
         return $this->api->success(['published' => true, 'userId' => $userId]);
     }
@@ -532,28 +534,6 @@ final class SurveysAdminController
         }
         $decoded = json_decode($raw, true);
         return is_array($decoded) ? $decoded : [];
-    }
-
-    private function userId(Request $request): ?int
-    {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload) && isset($payload['id_users'])) {
-            return (int) $payload['id_users'];
-        }
-        return null;
-    }
-
-    private function userName(Request $request, int $fallbackId): string
-    {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload)) {
-            foreach (['user_name', 'username', 'email'] as $key) {
-                if (isset($payload[$key]) && is_string($payload[$key]) && $payload[$key] !== '') {
-                    return $payload[$key];
-                }
-            }
-        }
-        return 'User #' . $fallbackId;
     }
 
     private function stringOrNull(mixed $value): ?string

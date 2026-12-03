@@ -41,7 +41,7 @@ final class SurveyUploadLimitTest extends TestCase
             $this->createMock(PluginRecordWriterInterface::class),
             $tables,
             $files,
-            new SurveyFileAnswers(new SignedFileUrlService('secret'), $files),
+            new SurveyFileAnswers(new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'secret'])), $files),
             $this->createMock(SurveyAccessService::class),
         );
         $keys = array_map(static fn (int $n): string => 'uploads/form-files/guest/table_1/record_2/field_q/' . $n . '_aaaaaaaa_f.png', range(1, SurveyResponseStore::MAX_UPLOADS));

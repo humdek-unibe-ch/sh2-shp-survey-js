@@ -85,7 +85,7 @@ final class SurveysPublicController
             return $this->api->failure('Not found.', 404);
         }
         // A signed-in participant keeps the version they started on (C19).
-        $version = $this->participantVersion->for($survey, $this->userId($request));
+        $version = $this->participantVersion->for($survey, $this->access->userId());
         if ($version === null) {
             return $this->api->failure('No published version.', 404);
         }
@@ -95,7 +95,7 @@ final class SurveysPublicController
             return $settings;
         }
 
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
 
@@ -191,7 +191,7 @@ final class SurveysPublicController
             'editMode' => $editMode,
             'progress' => $progress,
         ];
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $language = is_string($progress['locale'] ?? null) && $progress['locale'] !== '' ? $progress['locale'] : null;
@@ -225,7 +225,7 @@ final class SurveysPublicController
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $responseId = $request->query->get('responseId');
@@ -258,7 +258,7 @@ final class SurveysPublicController
         if (!is_array($payload)) {
             return $this->api->failure('payload required.', 422);
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $responseId = is_string($body['responseId'] ?? null) ? $body['responseId'] : null;
@@ -284,7 +284,7 @@ final class SurveysPublicController
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = $this->api->success(['deleted' => true]);
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $responseId = $request->query->get('responseId');
@@ -311,7 +311,7 @@ final class SurveysPublicController
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $responseId = $request->query->get('responseId') ?? $request->query->get('record_id');
@@ -339,7 +339,7 @@ final class SurveysPublicController
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         $response = new JsonResponse();
         $visitorId = $this->visitor->ensureVisitorId($request, $response);
         $responseId = (string) $request->request->get('responseId', '');
@@ -469,7 +469,7 @@ final class SurveysPublicController
             $status = $e->getCode() >= 400 && $e->getCode() < 500 ? $e->getCode() : 400;
             return $this->api->failure($e->getMessage(), $status);
         }
-        if (!$settings->allowAnonymous && $this->userId($request) === null) {
+        if (!$settings->allowAnonymous && $this->access->userId() === null) {
             return $this->api->failure('This survey needs a login.', 401, SurveySubmissionRejectedException::REASON_AUTH_REQUIRED);
         }
 
@@ -487,15 +487,6 @@ final class SurveysPublicController
             'payload' => ['data' => $this->fileAnswers->answersToClient($draft->answers), 'locale' => $draft->language],
             'lastSavedAt' => $draft->lastChangedAt?->format(DATE_ATOM),
         ];
-    }
-
-    private function userId(Request $request): ?int
-    {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload) && isset($payload['id_users'])) {
-            return (int) $payload['id_users'];
-        }
-        return null;
     }
 
     /** The survey a client names: by the id a section stores, or by its public key (sections saved before 0.4.0). */

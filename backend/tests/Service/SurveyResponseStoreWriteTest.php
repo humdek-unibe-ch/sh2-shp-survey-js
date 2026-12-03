@@ -123,7 +123,7 @@ final class SurveyResponseStoreWriteTest extends TestCase
             $writer,
             $tables,
             $files,
-            new SurveyFileAnswers(new SignedFileUrlService('secret'), $files),
+            new SurveyFileAnswers(new SignedFileUrlService(FakeSettings::with(['file_url_secret' => 'secret'])), $files),
             $this->createMock(SurveyAccessService::class),
         );
     }
