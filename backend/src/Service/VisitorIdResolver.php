@@ -124,6 +124,21 @@ final class VisitorIdResolver
         return $fresh;
     }
 
+    /**
+     * The guest key as the responses know it: only its hash is stored and
+     * compared, so nobody who reads the answers can act as the guest. The key
+     * is a random 128-bit value, so a plain hash is enough.
+     */
+    public function guestKeyHash(Request $request, Response $response): string
+    {
+        return self::hashOf($this->ensureVisitorId($request, $response));
+    }
+
+    public static function hashOf(string $visitorId): string
+    {
+        return hash('sha256', $visitorId);
+    }
+
     private function secret(): ?string
     {
         return $this->settings->text(SurveyJsSettings::VISITOR_SECRET);

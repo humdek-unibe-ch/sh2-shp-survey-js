@@ -59,6 +59,10 @@ export interface IPublishedRuntimeState {
     lockoutReason: { reason: string; responseId: string; submittedAt: string | null } | null;
     draft: { responseId: string; pageNo: number; lastSavedAt: string | null } | null;
     completedResponseId: string | null;
+    /** Names the claim token of the link's code; null when there is none. */
+    claimKey?: string | null;
+    /** A guest key the server made because the call carried none. */
+    guestKey?: string | null;
 }
 
 export interface IPublishedSurvey {
@@ -76,6 +80,7 @@ export interface ISubmitResult {
     recordId: number;
     responseId: string;
     submittedAt: string;
+    claim?: ISurveyClaim | null;
 }
 
 /** An upload, stored by the core as a form file of the response; `key` names it in the answer. */
@@ -91,6 +96,7 @@ export interface IDraftPayload {
     pageNo: number;
     payload: Record<string, unknown>;
     lastSavedAt: string | null;
+    claim?: ISurveyClaim | null;
 }
 
 /** What the client says about a submit: which response, and where the participant stands. */
@@ -129,47 +135,101 @@ let guestKeyRestore: Promise<void> | null = null;
 
 const PLUGIN_ID = 'sh2-shp-survey-js';
 const GUEST_KEY_ITEM = 'guest_key';
+const CLAIM_ITEM = 'claim_';
+
+/** The link's response was started on another device or by someone else (`data.reason`). */
+export const REASON_STARTED_ELSEWHERE = 'response_started_elsewhere';
 
 /**
  * Reads the guest key from the plugin's device storage (host service C29), or
- * stores a new one, once per app run, so a guest finds their unfinished survey
- * again after the app was closed. Without device storage (an older app) the key
- * lives for the run.
+ * makes and stores one, once per app run, so a guest finds their unfinished
+ * survey again after the app was closed. An app without a secure random source
+ * sends none at first; the server then makes it ({@link adoptGuestKey}).
+ * Without device storage (an older app) the key lives for the run.
  */
 export function restoreGuestKey(host: IMobileHostServices): Promise<void> {
     guestKeyRestore ??= (async () => {
-        const storage = host.getPluginStorage?.(PLUGIN_ID);
-        if (!storage) return;
         try {
-            const stored = await storage.getItem(GUEST_KEY_ITEM);
-            if (stored !== null && /^[a-f0-9]{32}$/.test(stored)) {
+            const stored = await host.getPluginStorage?.(PLUGIN_ID).getItem(GUEST_KEY_ITEM);
+            if (stored && /^[a-f0-9]{32}$/i.test(stored)) {
                 guestKey = stored;
                 return;
             }
-            await storage.setItem(GUEST_KEY_ITEM, currentGuestKey());
         } catch {
             // The device store failed: the key lives for this run.
         }
+        const made = newGuestKey();
+        if (made !== null) await adoptGuestKey(host, made);
     })();
     return guestKeyRestore;
 }
 
-function currentGuestKey(): string {
-    if (guestKey === null) {
-        const bytes = new Uint8Array(16);
-        const cryptoApi = (globalThis as { crypto?: { getRandomValues?: (b: Uint8Array) => Uint8Array } }).crypto;
-        if (cryptoApi?.getRandomValues) {
-            cryptoApi.getRandomValues(bytes);
-        } else {
-            for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-        }
-        guestKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+/** Keeps the first guest key of this app, its own or the server's. */
+async function adoptGuestKey(host: IMobileHostServices, key: string): Promise<void> {
+    if (guestKey !== null) return;
+    guestKey = key;
+    await store(host, GUEST_KEY_ITEM, key);
+}
+
+async function store(host: IMobileHostServices, item: string, value: string): Promise<void> {
+    try {
+        await host.getPluginStorage?.(PLUGIN_ID).setItem(item, value);
+    } catch {
+        // The device store failed: the value lives for this run.
     }
-    return guestKey;
+}
+
+/** A random 128-bit key, or null when this app has no secure random source. */
+function newGuestKey(): string | null {
+    const secure = (globalThis as { crypto?: { getRandomValues?: (b: Uint8Array) => Uint8Array } }).crypto;
+    if (!secure?.getRandomValues) return null;
+    const bytes = new Uint8Array(16);
+    secure.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A claim token made by a save: it proves this app started the response of a link code. */
+export interface ISurveyClaim {
+    key: string;
+    token: string;
+}
+
+const claimTokens = new Map<string, string>();
+/** The link code each section is open with now, as the server names it. */
+const claimKeyOfSection = new Map<number, string>();
+
+async function openClaim(host: IMobileHostServices, ref: ISurveySectionRef, key: string | null | undefined): Promise<void> {
+    if (!key) {
+        claimKeyOfSection.delete(ref.sectionId);
+        return;
+    }
+    claimKeyOfSection.set(ref.sectionId, key);
+    if (claimTokens.has(key)) return;
+    try {
+        const stored = await host.getPluginStorage?.(PLUGIN_ID).getItem(CLAIM_ITEM + key);
+        if (stored) claimTokens.set(key, stored);
+    } catch {
+        // no stored token
+    }
+}
+
+async function keepClaim(host: IMobileHostServices, ref: ISurveySectionRef, claim: ISurveyClaim | null | undefined): Promise<void> {
+    if (!claim) return;
+    claimKeyOfSection.set(ref.sectionId, claim.key);
+    claimTokens.set(claim.key, claim.token);
+    await store(host, CLAIM_ITEM + claim.key, claim.token);
 }
 
 function sectionQuery(ref: ISurveySectionRef, extra: Record<string, string | number | boolean> = {}): Record<string, string | number | boolean> {
-    return { page_id: ref.pageId, section_id: ref.sectionId, guest_key: currentGuestKey(), ...extra };
+    guestKey ??= newGuestKey();
+    const claimToken = claimTokens.get(claimKeyOfSection.get(ref.sectionId) ?? '');
+    return {
+        page_id: ref.pageId,
+        section_id: ref.sectionId,
+        ...(guestKey !== null ? { guest_key: guestKey } : {}),
+        ...(claimToken !== undefined ? { claim_token: claimToken } : {}),
+        ...extra,
+    };
 }
 
 /** Unwrap a host response into the inner API-envelope `data`, throwing on failure. */
@@ -215,7 +275,10 @@ export async function loadPublishedSurvey(
         method: 'GET',
         query: sectionQuery(ref),
     });
-    return unwrap<IPublishedSurvey>(res);
+    const published = unwrap<IPublishedSurvey>(res);
+    if (published.state?.guestKey) await adoptGuestKey(host, published.state.guestKey);
+    await openClaim(host, ref, published.state?.claimKey);
+    return published;
 }
 
 export async function fetchDraft(
@@ -244,7 +307,9 @@ export async function saveProgress(
         query: sectionQuery(ref),
         body: payload,
     });
-    return unwrap<IDraftPayload>(res);
+    const saved = unwrap<IDraftPayload>(res);
+    await keepClaim(host, ref, saved.claim);
+    return saved;
 }
 
 /** The server reads every limit from the section; the client only says which response this is. */
@@ -261,7 +326,9 @@ export async function submitSurvey(
         query: sectionQuery(ref),
         body: { answers, enforce: { responseId: submission?.responseId, editMode: submission?.editMode ?? false, progress: submission?.progress ?? {} } },
     });
-    return unwrap<ISubmitResult>(res);
+    const saved = unwrap<ISubmitResult>(res);
+    await keepClaim(host, ref, saved.claim);
+    return saved;
 }
 
 /**

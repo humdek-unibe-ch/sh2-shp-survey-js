@@ -38,6 +38,7 @@ return static function (ContainerConfigurator $configurator): void {
         ->exclude([
             '../../{Entity,Exception,Migrations,Resources,Tests}',
             '../../HumdekSurveyJsBundle.php',
+            '../../Service/SurveyClaim.php',
             '../../Service/SurveyResponseRecord.php',
         ]);
 

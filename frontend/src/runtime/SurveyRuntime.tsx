@@ -44,6 +44,7 @@ import {
     type IDraftPayload,
     type IPublishedSurvey,
     type ISurveySectionRef,
+    REASON_STARTED_ELSEWHERE,
     RUNTIME_LICENSE_HEADER,
     deleteDraft,
     fetchDraft,
@@ -114,6 +115,7 @@ type LifecycleState =
     | { kind: 'not-active' }
     | { kind: 'login-required' }
     | { kind: 'locked'; reason?: string }
+    | { kind: 'started-elsewhere' }
     | { kind: 'ready' }
     | { kind: 'submitting' }
     | { kind: 'submitted' }
@@ -134,6 +136,7 @@ interface ISurveyTexts {
     error: string | null;
     newResponse: string | null;
     loadError: string | null;
+    startedElsewhere: string | null;
 }
 
 async function loadRuntime(): Promise<ISurveyRuntimeBridge> {
@@ -182,6 +185,7 @@ export function SurveyRuntime({
             error: text('alert_error'),
             newResponse: text('btn_new_response_label'),
             loadError: text('label_load_error'),
+            startedElsewhere: text('label_started_elsewhere'),
         };
     }, [runtimeSection]);
     const sectionId = runtimeSection?.id;
@@ -340,6 +344,7 @@ export function SurveyRuntime({
             captureMeta(value) {
                 metaRef.current = value;
             },
+            startedElsewhere,
         });
 
         // Step 5: autosave + page change persistence.
@@ -417,6 +422,10 @@ export function SurveyRuntime({
                     submittingRef.current = false;
                     if (disposed) return;
                     const reason = (err as { reason?: string }).reason ?? '';
+                    if (reason === REASON_STARTED_ELSEWHERE) {
+                        startedElsewhere();
+                        return;
+                    }
                     if (reason === 'not_active') {
                         setLifecycle({ kind: 'not-active' });
                         return;
@@ -441,6 +450,16 @@ export function SurveyRuntime({
             timerRef.current?.cancel();
             timerRef.current = null;
         };
+
+        /** The link's response is someone else's: nothing more is saved from here. */
+        function startedElsewhere(): void {
+            if (disposed) return;
+            if (autosaveTimer) clearInterval(autosaveTimer);
+            autosaveTimer = null;
+            timerRef.current?.cancel();
+            timerRef.current = null;
+            setLifecycle({ kind: 'started-elsewhere' });
+        }
 
         function ensureResponseId(): string {
             if (responseIdRef.current === null) {
@@ -471,7 +490,11 @@ export function SurveyRuntime({
                         locale: survey.locale,
                     },
                 });
-            } catch {
+            } catch (err) {
+                if ((err as { reason?: string }).reason === REASON_STARTED_ELSEWHERE) {
+                    startedElsewhere();
+                    return;
+                }
                 // Network failures are non-fatal: localStorage already
                 // holds the answer; the next autosave will retry.
             }
@@ -524,6 +547,10 @@ export function SurveyRuntime({
 
     if (lifecycle.kind === 'locked') {
         return renderInfoBlock(texts.done, 'blue');
+    }
+
+    if (lifecycle.kind === 'started-elsewhere') {
+        return renderInfoBlock(stateMessageHtml(texts.startedElsewhere) !== null ? texts.startedElsewhere : STARTED_ELSEWHERE_TEXT, 'orange');
     }
 
     if (lifecycle.kind === 'timed-out') {
@@ -627,6 +654,9 @@ function renderBusy(label: string | null): React.ReactElement {
 }
 
 
+/** Shown when the section leaves `label_started_elsewhere` empty: the participant must know why there is no survey. */
+const STARTED_ELSEWHERE_TEXT = 'This survey was already started on another device or by someone else. To continue, open it where it was started.';
+
 interface IHydrateArgs {
     published: IPublishedSurvey;
     sectionRef: ISurveySectionRef;
@@ -636,10 +666,12 @@ interface IHydrateArgs {
     /** The edit link's response could not be opened; the survey starts as a new answer. */
     editUnavailable: () => void;
     captureMeta: (value: ISurveyMeta) => void;
+    /** The link's response was started on another device or by someone else. */
+    startedElsewhere: () => void;
 }
 
 async function hydrateModel(model: import('survey-core').ISurveyModel, args: IHydrateArgs): Promise<void> {
-    const { published, sectionRef, draftStore, editModeResponseId, assignResponseId, editUnavailable, captureMeta } = args;
+    const { published, sectionRef, draftStore, editModeResponseId, assignResponseId, editUnavailable, captureMeta, startedElsewhere } = args;
     captureMeta(captureSurveyMeta());
 
     if (editModeResponseId) {
@@ -673,7 +705,11 @@ async function hydrateModel(model: import('survey-core').ISurveyModel, args: IHy
                 data: extractDraftData(draft.payload),
             };
         }
-    } catch {
+    } catch (err) {
+        if ((err as { reason?: string }).reason === REASON_STARTED_ELSEWHERE) {
+            startedElsewhere();
+            return;
+        }
         // ignore — we still attempt the local cache below.
     }
 
@@ -712,9 +748,9 @@ function readRuntimeLicenseKey(): string {
 
 /**
  * `auto_session_key`: a guest on a shared invite link gets a private `sid` in
- * the link on first open, so guests on the same link never resume each other
- * and the link continues the response on another device (it works as a
- * password). A link that already has one keeps it.
+ * the link on first open, so guests on the same link never resume each other.
+ * It only names the response; the claim token opens it (`api/claims.ts`). A
+ * link that already has one keeps it.
  */
 function ensureSessionKeyInUrl(): void {
     if (typeof window === 'undefined') return;
@@ -731,12 +767,7 @@ function readQueryParam(name: string): string | null {
 }
 
 function cryptoRandomHex(byteLength: number): string {
-    const bytes = new Uint8Array(byteLength);
-    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-        crypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < byteLength; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
+    const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 

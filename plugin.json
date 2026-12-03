@@ -354,6 +354,11 @@
             "translatable": true
         },
         {
+            "name": "label_started_elsewhere",
+            "type": "markdown-inline",
+            "translatable": true
+        },
+        {
             "name": "label_load_error",
             "type": "markdown-inline",
             "translatable": true
@@ -525,6 +530,11 @@
                     "help": "Label of the button that starts a new response after submitting. Never shown when once per user or once per schedule is on. Empty: nothing is shown."
                 },
                 {
+                    "name": "label_started_elsewhere",
+                    "title": "Label - Started Elsewhere",
+                    "help": "Shown when the link's response was started on another device or by someone else (update based on, auto session key). Empty: a default English text is shown, so the participant always knows."
+                },
+                {
                     "name": "label_load_error",
                     "title": "Label - Load Error",
                     "help": "Title shown when the survey cannot be loaded (for example without a connection), above the reason. Empty: \"Survey unavailable\"."
@@ -559,13 +569,13 @@
                 {
                     "name": "update_based_on",
                     "title": "Update Based On",
-                    "help": "Name of a column that identifies the response row; its value comes from the URL parameter of the same name. A participant who opens the link again continues or edits that row instead of starting a new one."
+                    "help": "Name of a column that identifies the response row; its value comes from the URL parameter of the same name. A participant who opens the link again continues that row instead of starting a new one: a signed-in participant with their account, a guest only in the browser or app where they started."
                 },
                 {
                     "name": "auto_session_key",
                     "title": "Auto Session Key",
                     "default": "0",
-                    "help": "Give each guest a private key in the link, so guests who share one invite link do not see each other's answers and can continue on another device. The link works as a password."
+                    "help": "Give each guest a private key in the link, so guests who share one invite link do not see each other's answers. A guest continues only in the browser or app where they started; forwarding the link does not open their answers."
                 }
             ],
             "resourceFields": {

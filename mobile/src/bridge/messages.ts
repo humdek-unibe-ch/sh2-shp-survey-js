@@ -199,12 +199,15 @@ export interface ISurveyLoadedMessage extends IBridgeEnvelope<'SURVEY_LOADED'> {
     runtimeConfig: IRuntimeConfig;
     state: IPublishedRuntimeState;
     draft: { responseId: string; pageNo: number; data: Record<string, unknown> } | null;
+    /** The link's response was started on another device or by someone else. */
+    startedElsewhere?: boolean;
 }
 
 /** Host confirms a progress save. */
 export interface IProgressSavedMessage extends IBridgeEnvelope<'PROGRESS_SAVED'> {
     ok: boolean;
     responseId?: string;
+    reason?: string;
 }
 
 /** Host returns the submission outcome. */

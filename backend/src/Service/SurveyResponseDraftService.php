@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Service;
 
 use Humdek\SurveyJsBundle\Entity\Survey;
+use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
 use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
@@ -40,6 +41,7 @@ final class SurveyResponseDraftService
      * @param array{0: string, 1: string}|null $rowKey
      *
      * @throws \DomainException when the response id belongs to someone else
+     * @throws SurveySubmissionRejectedException when the row key names someone else's response
      */
     public function save(
         Survey $survey,
@@ -51,6 +53,7 @@ final class SurveyResponseDraftService
         ?string $language,
         ?array $rowKey = null,
         ?PublicSectionScope $section = null,
+        SurveyClaim $claim = new SurveyClaim(),
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
         $version = $this->participantVersion->for($survey, $userId);
@@ -59,14 +62,14 @@ final class SurveyResponseDraftService
         }
 
         if ($rowKey !== null) {
-            return $this->saveKeyed($survey, $version, $rowKey, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section);
+            return $this->saveKeyed($survey, $version, $rowKey, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section, $claim);
         }
 
         $existing = $responseId !== null && $responseId !== ''
             ? $this->responses->findByResponseId($survey, $responseId)
             : null;
         if ($existing !== null) {
-            if (!$existing->belongsTo($userId, $guestKey)) {
+            if (!$existing->belongsTo($userId, $guestKey, $claim)) {
                 throw new \DomainException('This response belongs to someone else.');
             }
             if ($existing->isFinished()) {
@@ -97,16 +100,18 @@ final class SurveyResponseDraftService
      * row holding that key, and only that one.
      *
      * @param array{0: string, 1: string}|null $rowKey
+     *
+     * @throws SurveySubmissionRejectedException when the row with that key is someone else's
      */
-    public function resume(Survey $survey, ?int $userId, ?string $guestKey, ?string $responseId, ?array $rowKey = null): ?SurveyResponseRecord
+    public function resume(Survey $survey, ?int $userId, ?string $guestKey, ?string $responseId, ?array $rowKey = null, SurveyClaim $claim = new SurveyClaim()): ?SurveyResponseRecord
     {
         if ($rowKey !== null) {
-            return $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]);
+            return $this->byCode($survey, $rowKey, $userId, $guestKey, $claim);
         }
         if ($responseId !== null && $responseId !== '') {
             $record = $this->responses->findByResponseId($survey, $responseId);
 
-            return $record !== null && !$record->isFinished() && $record->belongsTo($userId, $guestKey) ? $record : null;
+            return $record !== null && !$record->isFinished() && $record->belongsTo($userId, $guestKey, $claim) ? $record : null;
         }
 
         $record = $this->responses->findUnfinished($survey, $userId, $guestKey);
@@ -114,12 +119,27 @@ final class SurveyResponseDraftService
             $record = $this->responses->findUnfinished($survey, null, $guestKey);
         }
 
+        return $record !== null && $record->belongsTo($userId, $guestKey, $claim) ? $record : null;
+    }
+
+    /**
+     * The unfinished row a link code names, when the caller may have it: the
+     * code finds the row, the claim token (or the account) opens it.
+     *
+     * @param array{0: string, 1: string} $rowKey
+     */
+    private function byCode(Survey $survey, array $rowKey, ?int $userId, ?string $guestKey, SurveyClaim $claim): ?SurveyResponseRecord
+    {
+        $record = $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]);
+        if ($record !== null && !$record->belongsTo($userId, $guestKey, $claim)) {
+            throw SurveySubmissionRejectedException::startedElsewhere();
+        }
+
         return $record;
     }
 
     /**
-     * Progress of the row holding the row key: knowing the key (it is in the
-     * link) makes the participant its owner.
+     * Progress of the row holding the row key.
      *
      * @param array{0: string, 1: string} $rowKey
      * @param array<string, mixed> $answers
@@ -135,8 +155,9 @@ final class SurveyResponseDraftService
         int $pageNo,
         ?string $language,
         ?PublicSectionScope $section,
+        SurveyClaim $claim,
     ): SurveyResponseRecord {
-        $existing = $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]);
+        $existing = $this->byCode($survey, $rowKey, $userId, $guestKey, $claim);
 
         return $this->responses->save(
             $survey,
@@ -153,6 +174,7 @@ final class SurveyResponseDraftService
             $userId,
             $rowKey,
             $section,
+            $claim,
         );
     }
 

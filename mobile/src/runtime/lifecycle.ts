@@ -17,15 +17,10 @@ import { stripHtmlToText } from '@selfhelp/shared';
  * web runtime (`frontend/src/runtime/storageSettings.ts`). */
 export const COMMENT_SUFFIX = '_Comment';
 
-/** Generate a `R_...` response id; uses Web Crypto when available. */
+/** Random hex from Web Crypto; the runtime runs in a WebView, which always has it. */
 export function cryptoRandomHex(byteLength: number): string {
     const bytes = new Uint8Array(byteLength);
-    const webCrypto = (globalThis as { crypto?: { getRandomValues?: (array: Uint8Array) => void } }).crypto;
-    if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-        webCrypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < byteLength; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
+    (globalThis as unknown as { crypto: { getRandomValues: (array: Uint8Array) => void } }).crypto.getRandomValues(bytes);
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 

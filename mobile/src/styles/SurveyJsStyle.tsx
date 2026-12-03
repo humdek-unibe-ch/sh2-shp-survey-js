@@ -34,6 +34,7 @@ import { getMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 
 import {
+    REASON_STARTED_ELSEWHERE,
     SurveyHostError,
     type ISurveySectionRef,
     discardProgress,
@@ -310,6 +311,7 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                         const published = await loadPublishedSurvey(host, surveyKey, ref);
                         let draft: { responseId: string; pageNo: number; data: Record<string, unknown> } | null =
                             null;
+                        let startedElsewhere = false;
                         const { runtimeConfig, state: runState } = published;
                         if (!runtimeConfig.restartOnRefresh && !runState.lockoutReason && !runState.notActive) {
                             try {
@@ -321,8 +323,9 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                                         data: extractDraftData(d.payload),
                                     };
                                 }
-                            } catch {
-                                /* draft is best-effort; fall through with none */
+                            } catch (err) {
+                                // Otherwise the draft is best effort; fall through with none.
+                                startedElsewhere = err instanceof SurveyHostError && err.reason === REASON_STARTED_ELSEWHERE;
                             }
                         }
                         post({
@@ -333,6 +336,7 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                             runtimeConfig: published.runtimeConfig,
                             state: published.state,
                             draft,
+                            startedElsewhere,
                         });
                     } catch (err) {
                         handleHostError(err);
@@ -352,7 +356,7 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                             setState({ kind: 'session-expired' });
                             return;
                         }
-                        post({ source: BRIDGE_SOURCE, type: 'PROGRESS_SAVED', ok: false });
+                        post({ source: BRIDGE_SOURCE, type: 'PROGRESS_SAVED', ok: false, reason: err instanceof SurveyHostError ? err.reason : undefined });
                     }
                     return;
                 case 'SUBMIT_SURVEY':

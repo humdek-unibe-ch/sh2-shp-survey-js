@@ -26,6 +26,9 @@ final class SurveySubmissionRejectedException extends \RuntimeException
     /** Outside the section's daily window. */
     public const REASON_NOT_ACTIVE = 'not_active';
 
+    /** The link code names a response another browser or person started. */
+    public const REASON_STARTED_ELSEWHERE = 'response_started_elsewhere';
+
     /**
      * Edit-mode submit referenced a responseId that does not exist
      * for this survey. Mapped to HTTP 404 by the public controller.
@@ -44,5 +47,10 @@ final class SurveySubmissionRejectedException extends \RuntimeException
         string $message,
     ) {
         parent::__construct($message);
+    }
+
+    public static function startedElsewhere(): self
+    {
+        return new self(self::REASON_STARTED_ELSEWHERE, 'This response was started on another device or by someone else.');
     }
 }

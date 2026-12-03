@@ -138,7 +138,15 @@ describe('SurveyJS WebView controller — completion', () => {
         expect(refuse('already_submitted_once')).toBe('locked');
         expect(refuse('already_submitted_in_window')).toBe('locked');
         expect(refuse('not_active')).toBe('not-active');
+        expect(refuse('response_started_elsewhere')).toBe('started-elsewhere');
         expect(refuse('server_error')).toBe('submit-failed');
+    });
+
+    it('stops when a progress save finds the response was started elsewhere', () => {
+        const { controller, model } = setup();
+        controller.attachModel(model);
+        controller.handleHostMessage({ source: BRIDGE_SOURCE, type: 'PROGRESS_SAVED', ok: false, reason: 'response_started_elsewhere' });
+        expect(controller.getLifecycle()).toBe('started-elsewhere');
     });
 
     it('surfaces session expiry', () => {

@@ -157,6 +157,10 @@ export function SurveyWebviewApp(): React.ReactElement {
                     setLifecycle('not-active');
                     return;
                 }
+                if (message.startedElsewhere) {
+                    setLifecycle('started-elsewhere');
+                    return;
+                }
                 buildModel(message, message.draft);
                 return;
             case 'SET_LOCALE':
@@ -339,6 +343,8 @@ function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, o
             );
         case 'locked':
             return <Message html={sectionHtml(texts?.done)} onLinkClick={onLinkClick} />;
+        case 'started-elsewhere':
+            return <Message html={sectionHtml(texts?.startedElsewhere) ?? 'This survey was already started on another device or by someone else. To continue, open it where it was started.'} onLinkClick={onLinkClick} />;
         case 'not-active':
             return <Message html={sectionHtml(texts?.notActive)} onLinkClick={onLinkClick} />;
         case 'timed-out':

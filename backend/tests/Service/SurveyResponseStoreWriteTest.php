@@ -18,6 +18,7 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
+use Humdek\SurveyJsBundle\Service\SurveyClaim;
 use Humdek\SurveyJsBundle\Service\SurveyFileAnswers;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
@@ -91,6 +92,27 @@ final class SurveyResponseStoreWriteTest extends TestCase
         $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_2', 'GUESTKEY', null, 0, true, section: $scope);
 
         self::assertSame([$scope, $scope], array_column($this->writes, 'section'), 'the host stores the page version served (C15)');
+    }
+
+    public function testAGuestsFirstSaveByLinkCodeMakesATokenAndStoresOnlyItsHash(): void
+    {
+        $key = ['extra_param_sid', 'abc'];
+        $first = new SurveyClaim();
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_1', 'GUESTKEY', null, 0, false, null, null, $key, claim: $first);
+        $token = (string) $first->issued();
+        $cell = $this->writes[0]['data']['claim_token'];
+
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $token);
+        self::assertSame('new:' . hash('sha256', $token), $cell);
+
+        $row = SurveyResponseRecord::fromRow(['record_id' => 40, 'id_users' => null, 'triggerType' => 'started', 'response_id' => 'R_1', 'guest_key' => 'GUESTKEY', 'claim_token' => $cell]);
+        $second = new SurveyClaim($token);
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_1', 'GUESTKEY', null, 0, false, $row, null, $key, claim: $second);
+        self::assertNull($second->issued(), 'the token in use stays');
+        self::assertSame(hash('sha256', $token), $this->writes[1]['data']['claim_token']);
+
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_1', null, null, 0, false, $row, 7, $key, claim: $second);
+        self::assertSame('', $this->writes[2]['data']['claim_token'], 'the account owns it now');
     }
 
     private function store(): SurveyResponseStore

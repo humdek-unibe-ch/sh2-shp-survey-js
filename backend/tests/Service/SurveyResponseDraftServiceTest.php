@@ -17,11 +17,14 @@ use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsHtmlSanitizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
+use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
+use Humdek\SurveyJsBundle\Service\SurveyClaim;
 use Humdek\SurveyJsBundle\Service\SurveyResponseDraftService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
 use Humdek\SurveyJsBundle\Service\SurveyResponseService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -112,15 +115,65 @@ final class SurveyResponseDraftServiceTest extends TestCase
         self::assertSame('R_USER', $this->service()->resume($this->survey(), 7, 'guest-1', null)?->responseId);
     }
 
-    public function testAKeyedLinkContinuesTheRowHoldingTheKeyWhoeverStartedIt(): void
+    public function testTheLinkCodeWithItsClaimTokenContinuesTheRow(): void
     {
-        $this->keyed['extra_param_code=P-17'] = $this->record('R_KEYED', 'updated', null, 'guest-other', 2);
+        $token = str_repeat('ab', 32);
+        $this->keyed['extra_param_code=P-17'] = $this->record('R_KEYED', 'updated', null, 'other-guest', claim: hash('sha256', $token));
+        $key = ['extra_param_code', 'P-17'];
 
-        $this->service()->save($this->survey(), null, null, 'guest-1', ['q1' => 'a'], 3, null, ['extra_param_code', 'P-17']);
+        $this->service()->save($this->survey(), 'R_NEW', null, 'guest-1', ['q1' => 'a'], 0, null, $key, claim: new SurveyClaim($token));
 
         self::assertSame('R_KEYED', $this->saves[0]['responseId']);
-        self::assertSame(['extra_param_code', 'P-17'], $this->saves[0]['rowKey'], 'the key is stored in the row');
-        self::assertSame('R_KEYED', $this->service()->resume($this->survey(), null, 'guest-1', null, ['extra_param_code', 'P-17'])?->responseId);
+        self::assertSame($key, $this->saves[0]['rowKey'], 'the key is stored in the row');
+        self::assertSame('R_KEYED', $this->service()->resume($this->survey(), null, 'guest-1', null, $key, new SurveyClaim($token))?->responseId);
+        self::assertSame('R_KEYED', $this->service()->resume($this->survey(), 7, null, null, $key, new SurveyClaim($token))?->responseId, 'a guest who signs in brings the token');
+    }
+
+    /** @return iterable<string, array{SurveyResponseRecord, ?int, ?string, SurveyClaim}> */
+    public static function othersOnTheSameLink(): iterable
+    {
+        $claimed = self::record('R_KEYED', 'updated', null, 'guest-1', claim: hash('sha256', 'the token'));
+        yield 'another browser' => [$claimed, null, 'guest-2', new SurveyClaim()];
+        yield 'the same browser without the used token' => [$claimed, null, 'guest-1', new SurveyClaim()];
+        yield 'a wrong token' => [$claimed, null, 'guest-2', new SurveyClaim(str_repeat('0', 64))];
+        yield 'someone signed in' => [$claimed, 7, 'guest-2', new SurveyClaim()];
+        yield 'another browser before the token was used' => [self::record('R_KEYED', 'started', null, 'guest-1', claim: 'new:' . hash('sha256', 'the token')), null, 'guest-2', new SurveyClaim()];
+        $owned = self::record('R_KEYED', 'updated', 9, null);
+        $prepared = self::record('', 'updated', null, null);
+        yield 'a guest on a row an import prepared' => [$prepared, null, 'guest-2', new SurveyClaim()];
+        yield 'someone signed in on a row an import prepared' => [$prepared, 7, null, new SurveyClaim()];
+        yield 'a guest on a user\'s row' => [$owned, null, 'guest-2', new SurveyClaim()];
+        yield 'another user on a user\'s row' => [$owned, 7, null, new SurveyClaim()];
+    }
+
+    #[DataProvider('othersOnTheSameLink')]
+    public function testAnyoneElseOnTheSameLinkCannotReadOrWriteTheResponse(SurveyResponseRecord $row, ?int $userId, ?string $guestKey, SurveyClaim $claim): void
+    {
+        $this->keyed['extra_param_sid=abc'] = $row;
+        $key = ['extra_param_sid', 'abc'];
+        $refused = [];
+        foreach ([
+            'read' => fn () => $this->service()->resume($this->survey(), $userId, $guestKey, null, $key, $claim),
+            'save' => fn () => $this->service()->save($this->survey(), null, $userId, $guestKey, ['q1' => 'x'], 0, null, $key, claim: $claim),
+        ] as $what => $call) {
+            try {
+                $call();
+            } catch (SurveySubmissionRejectedException $e) {
+                $refused[$what] = $e->reason;
+            }
+        }
+
+        self::assertSame(['read' => 'response_started_elsewhere', 'save' => 'response_started_elsewhere'], $refused);
+        self::assertSame([], $this->saves);
+    }
+
+    public function testALostReplyToTheFirstSaveLocksNobodyOut(): void
+    {
+        $this->keyed['extra_param_sid=abc'] = $this->record('R_KEYED', 'started', null, 'guest-1', claim: 'new:' . hash('sha256', 'never received'));
+
+        $this->service()->save($this->survey(), null, null, 'guest-1', ['q1' => 'a'], 0, null, ['extra_param_sid', 'abc']);
+
+        self::assertSame('R_KEYED', $this->saves[0]['responseId']);
     }
 
     public function testAKeyWithNoRowYetStartsANewRowHoldingIt(): void
@@ -184,9 +237,9 @@ final class SurveyResponseDraftServiceTest extends TestCase
         return $survey;
     }
 
-    private function record(string $responseId, string $trigger, ?int $userId, ?string $guestKey, int $pageNo = 0): SurveyResponseRecord
+    private static function record(string $responseId, string $trigger, ?int $userId, ?string $guestKey, int $pageNo = 0, ?string $claim = null): SurveyResponseRecord
     {
-        return new SurveyResponseRecord(1, $userId, null, $trigger, new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $responseId, 1, $guestKey, null, $pageNo, []);
+        return new SurveyResponseRecord(1, $userId, null, $trigger, new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $responseId, 1, $guestKey, null, $pageNo, [], claim: $claim);
     }
 
     /** No answers table yet, so no pin: every participant gets the current version. */

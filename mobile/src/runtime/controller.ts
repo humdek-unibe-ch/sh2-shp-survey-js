@@ -21,7 +21,7 @@ SPDX-License-Identifier: MPL-2.0
  * asserts the controller emits `SUBMIT_SURVEY` (never a `fetch`).
  */
 
-import type { IRuntimeConfig } from '../api/surveys';
+import { REASON_STARTED_ELSEWHERE, type IRuntimeConfig } from '../api/surveys';
 import type { THostToWebviewMessage, TWebviewToHostMessage } from '../bridge/messages';
 import { BRIDGE_SOURCE } from '../bridge/messages';
 import { newResponseId } from './lifecycle';
@@ -34,6 +34,7 @@ export type TRuntimeLifecycle =
     | 'submitted'
     | 'submit-failed'
     | 'locked'
+    | 'started-elsewhere'
     | 'not-active'
     | 'timed-out'
     | 'session-expired'
@@ -169,6 +170,11 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
             }
             return;
         }
+        if (msg.reason === REASON_STARTED_ELSEWHERE) {
+            stopTimers();
+            setLifecycle('started-elsewhere');
+            return;
+        }
         if (msg.reason === 'not_active') {
             stopTimers();
             setLifecycle('not-active');
@@ -192,6 +198,11 @@ export function createSurveyRuntimeController(options: IControllerOptions): ISur
                 setLifecycle('session-expired');
                 return;
             case 'PROGRESS_SAVED':
+                if (msg.reason === REASON_STARTED_ELSEWHERE) {
+                    stopTimers();
+                    setLifecycle('started-elsewhere');
+                    return;
+                }
                 if (msg.responseId) responseId = msg.responseId;
                 return;
             case 'SET_LOCALE':

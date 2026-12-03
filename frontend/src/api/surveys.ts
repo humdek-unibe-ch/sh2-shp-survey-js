@@ -21,6 +21,7 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import { csrfHeaders } from './csrf';
+import { claimHeaders, keepClaim, openClaim, type ISurveyClaim } from './claims';
 import { guestKeyHeaders } from './guestKey';
 import { extractUrlParams } from '../runtime/urlParams';
 
@@ -61,6 +62,8 @@ export interface IPublishedRuntimeState {
     lockoutReason: { reason: string; responseId: string; submittedAt: string | null } | null;
     draft: { responseId: string; pageNo: number; lastSavedAt: string | null } | null;
     completedResponseId: string | null;
+    /** Names the claim token of the link's code; null when the link carries none. */
+    claimKey?: string | null;
 }
 
 export interface IPublishedSurvey {
@@ -79,6 +82,8 @@ export interface ISubmitResult {
     recordId: number;
     responseId: string;
     submittedAt: string;
+    /** A claim token made by this save, to keep in this browser. */
+    claim?: ISurveyClaim | null;
 }
 
 export interface IDraftPayload {
@@ -87,6 +92,8 @@ export interface IDraftPayload {
     /** `data`: the answers so far; `locale`: the language they were given in. */
     payload: Record<string, unknown>;
     lastSavedAt: string | null;
+    /** A claim token made by this save, to keep in this browser. */
+    claim?: ISurveyClaim | null;
 }
 
 /** An upload, stored by the core as a form file of the response; `key` names it in the answer. */
@@ -184,8 +191,12 @@ export async function fetchPublishedSurvey(key: string, ref: ISurveySectionRef):
         }
     }
     const body = await ensureOk<{ data: IPublishedSurvey }>(res);
+    openClaim(ref.sectionId, body.data.state.claimKey);
     return body.data;
 }
+
+/** The link's response was started on another device or by someone else (`data.reason`). */
+export const REASON_STARTED_ELSEWHERE = 'response_started_elsewhere';
 
 export async function submitSurveyAnswers(
     key: string,
@@ -198,13 +209,14 @@ export async function submitSurveyAnswers(
         credentials: 'include',
         headers: {
             Accept: 'application/json',
-            ...guestKeyHeaders(),
+            ...guestKeyHeaders(), ...claimHeaders(ref.sectionId),
             'Content-Type': 'application/json',
             ...csrfHeaders(),
         },
         body: JSON.stringify({ answers, enforce: submission }),
     });
     const body = await ensureOk<{ data: ISubmitResult }>(res);
+    keepClaim(ref.sectionId, body.data.claim);
     return body.data;
 }
 
@@ -215,7 +227,7 @@ export async function fetchDraft(
 ): Promise<IDraftPayload | null> {
     const res = await fetch(sectionUrl(surveyPath(key, '/progress'), ref, responseId ? { responseId } : {}), {
         credentials: 'include',
-        headers: { Accept: 'application/json', ...guestKeyHeaders() },
+        headers: { Accept: 'application/json', ...guestKeyHeaders(), ...claimHeaders(ref.sectionId) },
     });
     const body = await ensureOk<{ data: IDraftPayload | null }>(res);
     return body.data;
@@ -235,13 +247,14 @@ export async function saveDraft(
         credentials: 'include',
         headers: {
             Accept: 'application/json',
-            ...guestKeyHeaders(),
+            ...guestKeyHeaders(), ...claimHeaders(ref.sectionId),
             'Content-Type': 'application/json',
             ...csrfHeaders(),
         },
         body: JSON.stringify(payload),
     });
     const body = await ensureOk<{ data: IDraftPayload }>(res);
+    keepClaim(ref.sectionId, body.data.claim);
     return body.data;
 }
 
@@ -249,7 +262,7 @@ export async function deleteDraft(key: string, ref: ISurveySectionRef, responseI
     const res = await fetch(sectionUrl(surveyPath(key, '/progress'), ref, responseId ? { responseId } : {}), {
         method: 'DELETE',
         credentials: 'include',
-        headers: { Accept: 'application/json', ...guestKeyHeaders(), ...csrfHeaders() },
+        headers: { Accept: 'application/json', ...guestKeyHeaders(), ...claimHeaders(ref.sectionId), ...csrfHeaders() },
     });
     if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
@@ -263,7 +276,7 @@ export async function fetchEditableResponse(
 ): Promise<IEditResponsePayload | null> {
     const res = await fetch(sectionUrl(surveyPath(key, '/edit'), ref, { responseId }), {
         credentials: 'include',
-        headers: { Accept: 'application/json', ...guestKeyHeaders() },
+        headers: { Accept: 'application/json', ...guestKeyHeaders(), ...claimHeaders(ref.sectionId) },
     });
     if (res.status === 404) {
         return null;
@@ -286,7 +299,7 @@ export async function uploadSurveyFile(
         credentials: 'include',
         headers: {
             Accept: 'application/json',
-            ...guestKeyHeaders(),
+            ...guestKeyHeaders(), ...claimHeaders(ref.sectionId),
             ...csrfHeaders(),
         },
         body: form,

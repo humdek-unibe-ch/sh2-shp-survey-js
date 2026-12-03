@@ -33,13 +33,16 @@ use App\Service\CMS\Effective\PublicSectionScope;
  * where it stands: `started` (first progress save), `updated` (later saves),
  * `finished` (submitted). Besides the answers (keyed by the immutable question
  * name) each row carries the reserved columns {@see self::RESERVED_COLUMNS}.
- * A guest's row has no owner; it is found again by its guest key.
+ * A guest's row has no owner; it is found again by the hash of its guest key,
+ * or by its link code and claim token ({@see SurveyClaim}).
  */
 class SurveyResponseStore
 {
     public const COL_RESPONSE_ID = 'response_id';
     public const COL_REVISION = 'survey_revision';
     public const COL_GUEST_KEY = 'guest_key';
+    /** Hash of a guest's claim token, on rows opened by a link code ({@see SurveyClaim}). */
+    public const COL_CLAIM = 'claim_token';
     public const COL_LANGUAGE = 'language';
     public const COL_PAGE = 'page_no';
     /** Every file uploaded to the response (core form file keys), written on upload so no file is left unnamed. */
@@ -52,6 +55,7 @@ class SurveyResponseStore
         self::COL_RESPONSE_ID,
         self::COL_REVISION,
         self::COL_GUEST_KEY,
+        self::COL_CLAIM,
         self::COL_LANGUAGE,
         self::COL_PAGE,
         self::COL_UPLOADS,
@@ -130,6 +134,7 @@ class SurveyResponseStore
      *
      * @param list<array{name: string, type: string, value: mixed, title?: string|null}> $cells normalized answers
      * @param array{0: string, 1: string}|null $rowKey column and value that name the row (stored as a cell)
+     * @param SurveyClaim|null $claim the caller's claim token, needed with a row key
      * @param PublicSectionScope|null $section the checked page and section; the host stores the page version served (C15)
      */
     public function save(
@@ -145,6 +150,7 @@ class SurveyResponseStore
         ?int $userId = null,
         ?array $rowKey = null,
         ?PublicSectionScope $section = null,
+        ?SurveyClaim $claim = null,
     ): SurveyResponseRecord {
         $tableName = self::tableNameFor($survey);
         // The roles that may edit the survey get its new answers table (F15).
@@ -183,6 +189,12 @@ class SurveyResponseStore
         // row, so the next visit with the same link finds it.
         if ($rowKey !== null && !in_array($rowKey[0], [...self::RESERVED_COLUMNS, ...self::SYSTEM_COLUMNS], true)) {
             $data[$rowKey[0]] = $rowKey[1];
+        }
+        // A signed-in participant owns the row by account: a claim made as a guest ends.
+        if ($userId !== null) {
+            $data[self::COL_CLAIM] = '';
+        } elseif ($rowKey !== null) {
+            $data[self::COL_CLAIM] = ($claim ?? new SurveyClaim())->cellFor($existing?->claim);
         }
         $data += [
             self::COL_RESPONSE_ID => $responseId,

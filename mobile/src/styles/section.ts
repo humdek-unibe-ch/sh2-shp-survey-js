@@ -40,6 +40,8 @@ export interface ISurveyTexts {
     errorTitle: string | null;
     error: string | null;
     newResponse: string | null;
+    /** The link's response was started elsewhere: the English default when empty. */
+    startedElsewhere: string | null;
     /** Load error title, Retry button, expired sign-in and too-old app: the English default when empty. */
     loadError: string | null;
     retry: string | null;
@@ -79,6 +81,7 @@ export function buildTextsFromSection(section?: ISectionLike): ISurveyTexts {
         error: text('alert_error'),
         newResponse: text('btn_new_response_label'),
         loadError: text('label_load_error'),
+        startedElsewhere: text('label_started_elsewhere'),
         retry: text('btn_retry_label'),
         sessionExpired: text('label_session_expired'),
         appUpdateRequired: text('label_app_update_required'),

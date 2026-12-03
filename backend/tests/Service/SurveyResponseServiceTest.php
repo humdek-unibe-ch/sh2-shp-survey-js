@@ -98,13 +98,26 @@ final class SurveyResponseServiceTest extends TestCase
 
     public function testAKeyedSubmitFinishesTheRowHoldingTheKey(): void
     {
-        $open = $this->record('R_KEYED', 'updated', null, 'guest-other');
+        $open = $this->record('R_KEYED', 'updated', null, 'guest-1');
         $this->keyed['extra_param_code=P-17'] = $open;
 
         $this->service()->submit($this->survey(), ['q1' => 'yes'], null, 'guest-1', ['responseId' => 'R_MINE'], null, ['extra_param_code', 'P-17']);
 
         self::assertSame($open, $this->saves[0]['existing']);
         self::assertSame('R_KEYED', $this->saves[0]['responseId']);
+    }
+
+    public function testAKeyedSubmitOnSomeoneElsesRowIsRefused(): void
+    {
+        $this->keyed['extra_param_code=P-17'] = $this->record('R_KEYED', 'updated', null, 'other-guest');
+
+        try {
+            $this->service()->submit($this->survey(), ['q1' => 'a'], null, 'guest-1', [], null, ['extra_param_code', 'P-17']);
+            self::fail('The submit must be refused.');
+        } catch (SurveySubmissionRejectedException $e) {
+            self::assertSame('response_started_elsewhere', $e->reason);
+        }
+        self::assertSame([], $this->saves);
     }
 
     public function testAFinishedRowIsNeverJoinedByItsKey(): void

@@ -33,6 +33,7 @@ describe('buildTextsFromSection', () => {
                 label_load_error: 'Could not load',
                 btn_retry_label: 'Again',
                 label_session_expired: 'Signed out',
+                label_started_elsewhere: 'Started elsewhere',
                 label_app_update_required: 'Update the app',
             },
         });
@@ -51,6 +52,7 @@ describe('buildTextsFromSection', () => {
             loadError: 'Could not load',
             retry: 'Again',
             sessionExpired: 'Signed out',
+            startedElsewhere: 'Started elsewhere',
             appUpdateRequired: 'Update the app',
         });
     });

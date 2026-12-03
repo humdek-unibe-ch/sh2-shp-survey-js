@@ -37,6 +37,8 @@ final class SurveyResponseRecord
         public readonly array $answers,
         /** @var list<string> files uploaded to the response, see {@see SurveyResponseStore::COL_UPLOADS} */
         public readonly array $uploadedFiles = [],
+        /** Hash of the claim token of a guest's row opened by a link code ({@see SurveyClaim}). */
+        public readonly ?string $claim = null,
     ) {
     }
 
@@ -71,6 +73,7 @@ final class SurveyResponseRecord
             pageNo: (int) $text(SurveyResponseStore::COL_PAGE),
             answers: $answers,
             uploadedFiles: self::uploads($row[SurveyResponseStore::COL_UPLOADS] ?? null),
+            claim: $text(SurveyResponseStore::COL_CLAIM) !== '' ? $text(SurveyResponseStore::COL_CLAIM) : null,
         );
     }
 
@@ -113,8 +116,12 @@ final class SurveyResponseRecord
         ];
     }
 
-    /** Whether the participant (signed-in user or guest key) owns this response. */
-    public function belongsTo(?int $userId, ?string $guestKey): bool
+    /**
+     * Whether the participant owns this response: the signed-in user, or the
+     * guest by guest key; a row with a claim token needs that token
+     * ({@see SurveyClaim}).
+     */
+    public function belongsTo(?int $userId, ?string $guestKey, ?SurveyClaim $claim = null): bool
     {
         if ($userId !== null && $this->userId === $userId) {
             return true;
@@ -122,7 +129,15 @@ final class SurveyResponseRecord
 
         // A guest key never opens a row a user owns: the next person on the
         // same browser sends the same key.
-        return $this->userId === null && $guestKey !== null && $guestKey !== '' && $this->guestKey === $guestKey;
+        if ($this->userId !== null) {
+            return false;
+        }
+        $sameGuest = $guestKey !== null && $guestKey !== '' && $this->guestKey === $guestKey;
+        if ($this->claim === null) {
+            return $sameGuest;
+        }
+
+        return $claim?->matches($this->claim) === true || ($sameGuest && SurveyClaim::isUnused($this->claim));
     }
 
     private static function decode(mixed $value): mixed

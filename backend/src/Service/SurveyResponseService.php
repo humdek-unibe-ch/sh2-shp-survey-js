@@ -53,6 +53,7 @@ final class SurveyResponseService
         ?string $language = null,
         ?array $rowKey = null,
         ?PublicSectionScope $section = null,
+        SurveyClaim $claim = new SurveyClaim(),
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
         $version = $this->participantVersion->for($survey, $userId);
@@ -74,7 +75,7 @@ final class SurveyResponseService
                     sprintf('No submitted response "%s" to edit.', (string) $candidate),
                 );
             }
-            if (!$known->belongsTo($userId, $guestKey)) {
+            if (!$known->belongsTo($userId, $guestKey, $claim)) {
                 throw new SurveySubmissionRejectedException(
                     SurveySubmissionRejectedException::REASON_EDIT_FORBIDDEN,
                     'You do not own the response being edited.',
@@ -89,7 +90,10 @@ final class SurveyResponseService
             // a row key it is the unfinished row holding that key.
             $existing = $rowKey !== null
                 ? $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1])
-                : ($known !== null && !$known->isFinished() && $known->belongsTo($userId, $guestKey) ? $known : null);
+                : ($known !== null && !$known->isFinished() && $known->belongsTo($userId, $guestKey, $claim) ? $known : null);
+            if ($rowKey !== null && $existing !== null && !$existing->belongsTo($userId, $guestKey, $claim)) {
+                throw SurveySubmissionRejectedException::startedElsewhere();
+            }
             $responseId = $existing->responseId ?? ($known === null && $candidate !== null ? $candidate : $this->generateResponseId($survey));
         }
 
@@ -106,6 +110,7 @@ final class SurveyResponseService
             $userId,
             $rowKey,
             $section,
+            $claim,
         );
         $this->realtime->surveyResponseSubmitted($survey, $record, $userId);
 
