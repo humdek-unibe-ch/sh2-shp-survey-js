@@ -85,9 +85,7 @@ final class SurveysPublicController
         if (!$survey instanceof Survey || $survey->isArchived()) {
             return $this->api->failure('Not found.', 404);
         }
-        // A signed-in participant keeps the version they started on (C19).
-        $version = $this->participantVersion->for($survey, $this->access->userId());
-        if ($version === null) {
+        if ($survey->getCurrentVersion() === null) {
             return $this->api->failure('No published version.', 404);
         }
 
@@ -104,6 +102,14 @@ final class SurveysPublicController
 
         $alreadyLocked = $this->checkLockoutStatus($survey, $userId, $guestKey, $settings);
         $rowKey = $settings->rowKey($this->readUrlParams($request));
+        // A signed-in participant keeps the version they started on (C19). On the first open with `auto_session_key` the
+        // link has no code yet: the response it gets is a new one.
+        $version = $rowKey !== null || $settings->autoSessionKey
+            ? $this->participantVersion->forLinkCode($survey, $userId, $rowKey !== null ? $this->responseStore->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]) : null)
+            : $this->participantVersion->for($survey, $userId);
+        if ($version === null) {
+            return $this->api->failure('No published version.', 404);
+        }
         // With a link code the answers open with the claim token, which the client looks up by `claimKey`: the progress call tells.
         $existingDraft = $rowKey === null ? $this->draftService->resume($survey, $userId, $guestKey, null, null, SurveyClaim::fromRequest($request)) : null;
         $completed = $this->responseStore->findLatestFinished($survey, $userId, $guestKey);

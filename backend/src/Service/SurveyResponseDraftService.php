@@ -56,13 +56,14 @@ final class SurveyResponseDraftService
         SurveyClaim $claim = new SurveyClaim(),
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
-        $version = $this->participantVersion->for($survey, $userId);
+        $keyed = $rowKey !== null ? $this->byCode($survey, $rowKey, $userId, $guestKey, $claim) : null;
+        $version = $rowKey !== null ? $this->participantVersion->forLinkCode($survey, $userId, $keyed) : $this->participantVersion->for($survey, $userId);
         if ($version === null) {
             throw new \DomainException(sprintf('Survey "%s" has no published version.', $survey->getSurveyId()));
         }
 
         if ($rowKey !== null) {
-            return $this->saveKeyed($survey, $version, $rowKey, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section, $claim);
+            return $this->saveKeyed($survey, $version, $rowKey, $keyed, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section, $claim);
         }
 
         $existing = $responseId !== null && $responseId !== ''
@@ -148,6 +149,7 @@ final class SurveyResponseDraftService
         Survey $survey,
         SurveyVersion $version,
         array $rowKey,
+        ?SurveyResponseRecord $existing,
         ?string $responseId,
         ?int $userId,
         ?string $guestKey,
@@ -157,8 +159,6 @@ final class SurveyResponseDraftService
         ?PublicSectionScope $section,
         SurveyClaim $claim,
     ): SurveyResponseRecord {
-        $existing = $this->byCode($survey, $rowKey, $userId, $guestKey, $claim);
-
         return $this->responses->save(
             $survey,
             $version,

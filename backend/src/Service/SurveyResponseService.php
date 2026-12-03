@@ -56,7 +56,8 @@ final class SurveyResponseService
         SurveyClaim $claim = new SurveyClaim(),
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
-        $version = $this->participantVersion->for($survey, $userId);
+        $keyed = $rowKey !== null ? $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]) : null;
+        $version = $rowKey !== null ? $this->participantVersion->forLinkCode($survey, $userId, $keyed) : $this->participantVersion->for($survey, $userId);
         if ($version === null) {
             throw new \DomainException(sprintf('Survey "%s" has no published version.', $survey->getSurveyId()));
         }
@@ -89,7 +90,7 @@ final class SurveyResponseService
             // known id (finished, or someone else's) gets a fresh response. With
             // a row key it is the unfinished row holding that key.
             $existing = $rowKey !== null
-                ? $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1])
+                ? $keyed
                 : ($known !== null && !$known->isFinished() && $known->belongsTo($userId, $guestKey, $claim) ? $known : null);
             if ($rowKey !== null && $existing !== null && !$existing->belongsTo($userId, $guestKey, $claim)) {
                 throw SurveySubmissionRejectedException::startedElsewhere();
