@@ -16,7 +16,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 /**
  * Lists the surveys on the core "Permissions for role" screen, under the
  * resource type `surveyjs_survey` the manifest declares (H6), so an admin can
- * grant a role rights on single surveys.
+ * grant a role rights on single surveys. Deleted surveys stay listed: saving a
+ * role sends its whole set of grants, and one left out would be lost (F229).
  */
 final class SurveyJsDataAccessResourcesSubscriber implements EventSubscriberInterface
 {
@@ -36,7 +37,7 @@ final class SurveyJsDataAccessResourcesSubscriber implements EventSubscriberInte
         }
         foreach ($this->surveys->findAll() as $survey) {
             if ($survey->getId() !== null) {
-                $event->addResource((int) $survey->getId(), $survey->getName(), $survey->getSurveyId());
+                $event->addResource((int) $survey->getId(), $survey->getName() . ($survey->isDeleted() ? ' (deleted)' : ''), $survey->getSurveyId());
             }
         }
     }

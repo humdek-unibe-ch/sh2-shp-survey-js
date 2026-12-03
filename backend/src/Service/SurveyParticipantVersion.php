@@ -12,8 +12,6 @@ namespace Humdek\SurveyJsBundle\Service;
 use App\Plugin\Data\PluginDataTableInterface;
 use App\Plugin\Resource\PluginResourceServiceInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
 
 /**
  * The survey version a participant answers (C19): a signed-in participant who
@@ -27,7 +25,7 @@ final class SurveyParticipantVersion
     public function __construct(
         private readonly PluginResourceServiceInterface $resources,
         private readonly PluginDataTableInterface $tables,
-        private readonly SurveyVersionRepository $versions,
+        private readonly SurveyHistory $history,
     ) {
     }
 
@@ -49,6 +47,8 @@ final class SurveyParticipantVersion
         }
 
         // A pinned version that is gone falls back to the current one (F314).
-        return $this->versions->findOneBy(['survey' => $survey, 'revision' => $pinned]) ?? $current;
+        $definition = $this->history->definitionAt($survey, $pinned);
+
+        return $definition === null ? $current : new SurveyVersion($survey, $pinned, $definition);
     }
 }

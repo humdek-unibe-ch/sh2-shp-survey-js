@@ -15,7 +15,7 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryResult;
 use App\Service\CMS\Effective\PublicSectionScope;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyClaim;

@@ -221,6 +221,29 @@ namespace App\Plugin\Resource {
     }
 }
 
+namespace App\Plugin\Revision {
+    if (!\interface_exists(PluginRevisionJournalInterface::class, false)) {
+        /** Plugin-side stub of the host's revision journal (contract C8). */
+        interface PluginRevisionJournalInterface
+        {
+            /** @param array<string, mixed> $snapshot */
+            public function recordVersion(string $type, int $id, array $snapshot, ?string $label = null): int;
+
+            public function currentVersion(string $type, int $id): int;
+
+            /** @return array<string, mixed>|null */
+            public function stateAt(string $type, int $id, int $version): ?array;
+
+            /** @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int} */
+            public function history(string $type, int $id, int $page = 1, int $pageSize = 20): array;
+
+            public function markDeleted(string $type, int $id): int;
+
+            public function restore(string $type, int $id): int;
+        }
+    }
+}
+
 namespace App\Plugin\Data {
     if (!\interface_exists(PluginDataTableInterface::class, false)) {
         /** Mirrors the host door to a plugin's own data tables (C31). */
@@ -237,6 +260,8 @@ namespace App\Plugin\Data {
             public function markFileColumns(string $pluginId, string $tableName, array $fieldKeys): void;
 
             public function delete(string $pluginId, string $tableName): void;
+
+            public function restore(string $pluginId, int $tableId): void;
 
             /** @return array{can_view: bool, can_update: bool, can_delete: bool} */
             public function rightsOn(string $pluginId, string $tableName, int $userId): array;

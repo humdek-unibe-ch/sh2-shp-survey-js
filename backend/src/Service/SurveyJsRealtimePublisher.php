@@ -10,7 +10,6 @@ namespace Humdek\SurveyJsBundle\Service;
 
 use App\Plugin\Realtime\PluginRealtimePublisherInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 
 /**
  * Thin wrapper around the host `PluginRealtimePublisher`.

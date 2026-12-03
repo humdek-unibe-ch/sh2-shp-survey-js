@@ -12,9 +12,9 @@ use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
+use Humdek\SurveyJsBundle\Service\SurveyHistory;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -35,6 +35,13 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class SurveyServicePublishGuardTest extends TestCase
 {
+    private SurveyHistory $history;
+
+    protected function setUp(): void
+    {
+        $this->history = new SurveyHistory(new FakeJournal());
+    }
+
     public function testPublishBlocksRenamingAnsweredQuestion(): void
     {
         $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
@@ -119,8 +126,7 @@ final class SurveyServicePublishGuardTest extends TestCase
                 ],
             ]],
         ], null);
-        $this->setEntityId($published, 91);
-        $survey->setCurrentVersion($published);
+        $this->publishedIn($survey, $published);
         $survey->setDraftDefinition($this->singleQuestionDefinition('mood_score', 'Mood score'), null);
 
         $version = $this->buildService(completedRuns: 4)->publishDraft($survey, null);
@@ -191,61 +197,52 @@ final class SurveyServicePublishGuardTest extends TestCase
                 ['type' => 'text', 'name' => 'notes', 'title' => 'Notes'],
             ]]],
         ], null);
-        $this->setEntityId($withNotes, 13);
-        $survey->setCurrentVersion($withNotes);
+        $this->publishedIn($survey, $withNotes);
         $survey->setDraftDefinition($this->singleQuestionDefinition('mood_score', 'Mood score'), null);
 
         $version = $this->buildService(completedRuns: 3)->publishDraft($survey, null);
 
-        self::assertSame(2, $version->getRevision(), 'removing the unanswered `notes` is allowed');
+        self::assertSame(3, $version->getRevision(), 'removing the unanswered `notes` is allowed');
     }
 
     public function testRestoringAnOlderVersionWithoutAnUnansweredNewQuestionWorks(): void
     {
         $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
-        $v1 = $survey->getCurrentVersion();
-        self::assertNotNull($v1);
         $v2 = new SurveyVersion($survey, 2, [
             'pages' => [['name' => 'page1', 'elements' => [
                 ['type' => 'rating', 'name' => 'mood_score', 'title' => 'Mood score'],
                 ['type' => 'text', 'name' => 'my_answer', 'title' => 'New, unanswered'],
             ]]],
         ], null);
-        $this->setEntityId($v2, 12);
-        $survey->setCurrentVersion($v2);
+        $this->publishedIn($survey, $v2);
 
-        $this->buildService(completedRuns: 3)->restoreVersion($survey, $v1, null);
+        $this->buildService(completedRuns: 3)->restoreVersion($survey, 1, null);
 
-        self::assertSame(11, $survey->getCurrentVersion()?->getId(), 'v1 is current again');
+        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'v1 is current again');
     }
 
     public function testRestoringAVersionRunsThePublishGuards(): void
     {
         $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
         // A version from before the name guard existed.
-        $old = new SurveyVersion($survey, 2, $this->singleQuestionDefinition('page_no', 'Page'), null);
-        $this->setEntityId($old, 12);
+        $this->history->record($survey, $this->singleQuestionDefinition('page_no', 'Page'));
 
         try {
-            $this->buildService(completedRuns: 0)->restoreVersion($survey, $old, null);
+            $this->buildService(completedRuns: 0)->restoreVersion($survey, 2, null);
             self::fail('Expected restoring a version with a reserved name to be refused.');
         } catch (\DomainException $e) {
             self::assertSame(422, $e->getCode());
         }
-        self::assertSame(11, $survey->getCurrentVersion()?->getId(), 'the version participants get is unchanged');
+        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'the version participants get is unchanged');
     }
 
-    public function testRestoringAnotherSurveysVersionIsNotFound(): void
+    public function testRestoringAVersionTheSurveyDoesNotHaveIsNotFound(): void
     {
         $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
-        $other = new Survey('Other', 'SV_OTHER');
-        $this->setEntityId($other, 2);
-        $foreign = new SurveyVersion($other, 1, $this->singleQuestionDefinition('mood_score', 'Mood score'), null);
-        $this->setEntityId($foreign, 21);
 
         $this->expectException(\DomainException::class);
         $this->expectExceptionCode(404);
-        $this->buildService(completedRuns: 0)->restoreVersion($survey, $foreign, null);
+        $this->buildService(completedRuns: 0)->restoreVersion($survey, 9, null);
     }
 
     private function surveyWithPublishedQuestion(string $name, string $title): Survey
@@ -253,8 +250,7 @@ final class SurveyServicePublishGuardTest extends TestCase
         $survey = new Survey('Test', 'SV_' . strtoupper($name));
         $this->setEntityId($survey, 1);
         $published = new SurveyVersion($survey, 1, $this->singleQuestionDefinition($name, $title), null);
-        $this->setEntityId($published, 11);
-        $survey->setCurrentVersion($published);
+        $this->publishedIn($survey, $published);
         return $survey;
     }
 
@@ -276,23 +272,14 @@ final class SurveyServicePublishGuardTest extends TestCase
     private function buildService(int $completedRuns): SurveyService
     {
         $em = $this->createMock(EntityManagerInterface::class);
-        // The immutable-key guard runs BEFORE the transaction. The allowed
-        // cases don't need to exercise the persistence internals (the final
-        // SurveyVersionRepository cannot be doubled), so the transaction just
-        // returns a sentinel published version; a blocked case throws the 409
-        // before this is ever reached.
-        $em->method('wrapInTransaction')->willReturn($this->publishedSentinel());
-
+        $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
 
         $surveys = (new \ReflectionClass(SurveyRepository::class))->newInstanceWithoutConstructor();
         \assert($surveys instanceof SurveyRepository);
-        $versions = (new \ReflectionClass(SurveyVersionRepository::class))->newInstanceWithoutConstructor();
-        \assert($versions instanceof SurveyVersionRepository);
-
         return new SurveyService(
             $em,
             $surveys,
-            $versions,
+            $this->history,
             $this->createMock(SurveyJsRealtimePublisher::class),
             $this->tablesWithAnswersTo($completedRuns > 0 ? ['mood_score'] : null),
             $this->createMock(SurveyAccessService::class),
@@ -315,13 +302,11 @@ final class SurveyServicePublishGuardTest extends TestCase
         return $tables;
     }
 
-    private function publishedSentinel(): SurveyVersion
+    /** The version as the journal and the live copy hold it after a publish. */
+    private function publishedIn(Survey $survey, SurveyVersion $version): void
     {
-        $survey = new Survey('Sentinel', 'SV_SENTINEL');
-        $this->setEntityId($survey, 999);
-        $version = new SurveyVersion($survey, 2, ['pages' => []], null);
-        $this->setEntityId($version, 9999);
-        return $version;
+        self::assertSame($version->getRevision(), $this->history->record($survey, $version->getDefinition()));
+        $survey->setCurrentVersion($version);
     }
 
     private function setEntityId(object $entity, int $id): void

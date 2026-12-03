@@ -146,7 +146,7 @@ final class SurveyResponseDraftService
      */
     private function saveKeyed(
         Survey $survey,
-        \Humdek\SurveyJsBundle\Entity\SurveyVersion $version,
+        SurveyVersion $version,
         array $rowKey,
         ?string $responseId,
         ?int $userId,

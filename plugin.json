@@ -121,7 +121,7 @@
         },
         {
             "key": "surveyjs.survey.delete",
-            "description": "Delete the surveys a role has the delete grant on.",
+            "description": "Delete and restore the surveys a role has the delete grant on.",
             "defaultRoles": [
                 "admin"
             ]
@@ -129,7 +129,6 @@
     ],
     "dataAccess": {
         "ownedTables": [
-            "survey_versions",
             "surveys"
         ],
         "ownedDataTablePrefix": "sh2_surveyjs_",
@@ -662,6 +661,18 @@
                 "id": "\\d+"
             },
             "permission": "surveyjs.survey.update"
+        },
+        {
+            "name": "surveyjs_admin_restore",
+            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/restore",
+            "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::restore",
+            "methods": [
+                "POST"
+            ],
+            "requirements": {
+                "id": "\\d+"
+            },
+            "permission": "surveyjs.survey.delete"
         },
         {
             "name": "surveyjs_admin_delete",

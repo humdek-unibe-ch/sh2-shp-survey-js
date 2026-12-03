@@ -10,7 +10,7 @@ namespace Humdek\SurveyJsBundle\Tests\Service;
 
 use App\Plugin\Users\PluginUserDirectoryInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyVersionAuthors;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -76,9 +76,6 @@ final class SurveyVersionAuthorsTest extends TestCase
 
     private function version(int $id, ?int $createdByUserId): SurveyVersion
     {
-        $version = new SurveyVersion(new Survey('Test', 'SV_TEST'), $id, [], $createdByUserId);
-        (new \ReflectionProperty(SurveyVersion::class, 'id'))->setValue($version, $id);
-
-        return $version;
+        return new SurveyVersion(new Survey('Test', 'SV_TEST'), $id, [], $createdByUserId);
     }
 }

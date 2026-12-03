@@ -9,11 +9,11 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
 use Humdek\SurveyJsBundle\Service\SurveyParticipantVersion;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
+use Humdek\SurveyJsBundle\Service\SurveyHistory;
 use App\Plugin\Resource\PluginResourceServiceInterface;
 use App\Plugin\Data\PluginDataTableInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsHtmlSanitizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
@@ -248,8 +248,7 @@ final class SurveyResponseDraftServiceTest extends TestCase
         return new SurveyParticipantVersion(
             $this->createMock(PluginResourceServiceInterface::class),
             $this->createMock(PluginDataTableInterface::class),
-            // Final; only read when a pin exists, which none does here.
-            (new \ReflectionClass(SurveyVersionRepository::class))->newInstanceWithoutConstructor(),
+            new SurveyHistory(new FakeJournal()),
         );
     }
 }

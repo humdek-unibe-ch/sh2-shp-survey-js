@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 
 /**
  * Normalizes a SurveyJS submission JSON ({question_name: value, ...})

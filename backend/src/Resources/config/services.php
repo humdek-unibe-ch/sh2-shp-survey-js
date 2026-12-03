@@ -14,7 +14,6 @@ use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsLookupRegistrySubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsRealtimeTopicSubscriber;
 use Humdek\SurveyJsBundle\EventSubscriber\SurveyJsStyleRegistrySubscriber;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyDashboardService;
 use Humdek\SurveyJsBundle\Service\SurveyDataInterpolator;
@@ -40,10 +39,10 @@ return static function (ContainerConfigurator $configurator): void {
             '../../HumdekSurveyJsBundle.php',
             '../../Service/SurveyClaim.php',
             '../../Service/SurveyResponseRecord.php',
+            '../../Service/SurveyVersion.php',
         ]);
 
     $services->set(SurveyRepository::class)->autowire();
-    $services->set(SurveyVersionRepository::class)->autowire();
 
     $services->set(SurveyJsHtmlSanitizer::class)->autowire();
     $services->set(SurveyAnswerNormalizer::class)->autowire();

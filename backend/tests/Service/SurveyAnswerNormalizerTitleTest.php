@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsHtmlSanitizer;
 use PHPUnit\Framework\TestCase;

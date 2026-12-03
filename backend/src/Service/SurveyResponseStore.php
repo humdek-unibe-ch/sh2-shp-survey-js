@@ -19,7 +19,6 @@ use App\Service\CMS\DataQuery\DataSort;
 use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use App\Service\CMS\Effective\PublicSectionScope;
 
 /**

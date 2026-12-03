@@ -22,20 +22,28 @@ class SurveyRepository extends ServiceEntityRepository
         parent::__construct($registry, Survey::class);
     }
 
+    /** A survey that is not deleted. */
+    public function findLive(int $id): ?Survey
+    {
+        return $this->findOneBy(['id' => $id, 'deletedAt' => null]);
+    }
+
+    /** A survey that is not deleted, by its public key. */
     public function findOneBySurveyId(string $surveyId): ?Survey
     {
-        return $this->findOneBy(['surveyId' => $surveyId]);
+        return $this->findOneBy(['surveyId' => $surveyId, 'deletedAt' => null]);
     }
 
     /**
-     * Every survey, archived ones included (the admin list filters them by
+     * Every survey that is not deleted (or only the deleted ones), archived ones included (the admin list filters them by
      * state; the section picker hides them), last changed first.
      *
      * @return Survey[]
      */
-    public function findAllNewestFirst(): array
+    public function findAllNewestFirst(bool $deleted = false): array
     {
         return $this->createQueryBuilder('s')
+            ->where($deleted ? 's.deletedAt IS NOT NULL' : 's.deletedAt IS NULL')
             ->orderBy('s.updatedAt', 'DESC')
             ->getQuery()
             ->getResult();

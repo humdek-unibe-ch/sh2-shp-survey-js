@@ -529,7 +529,7 @@ final class SurveysPublicController
     /** The survey a client names: by the id a section stores, or by its public key (sections saved before 0.4.0). */
     private function resolveSurvey(string $key): ?Survey
     {
-        return ctype_digit($key) ? $this->surveys->find((int) $key) : $this->surveys->findOneBySurveyId($key);
+        return ctype_digit($key) ? $this->surveys->findLive((int) $key) : $this->surveys->findOneBySurveyId($key);
     }
 
     /**

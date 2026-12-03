@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Service;
 
 use App\Plugin\Users\PluginUserDirectoryInterface;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 
 /**
  * Who published each version, from the host user directory (C34): the name for
@@ -27,7 +26,7 @@ final class SurveyVersionAuthors
      * A version without an author (system) or whose author the host no longer knows maps to null.
      *
      * @param array<SurveyVersion> $versions
-     * @return array<int, array{id: int, name: string, email: ?string}|null> keyed by version id
+     * @return array<int, array{id: int, name: string, email: ?string}|null> keyed by revision
      */
     public function forVersions(array $versions): array
     {
@@ -46,7 +45,7 @@ final class SurveyVersionAuthors
         $authors = [];
         foreach ($versions as $version) {
             $userId = $version->getCreatedByUserId();
-            $authors[(int) $version->getId()] = $userId === null ? null : ($people[$userId] ?? null);
+            $authors[$version->getRevision()] = $userId === null ? null : ($people[$userId] ?? null);
         }
 
         return $authors;

@@ -18,7 +18,7 @@ use Humdek\SurveyJsBundle\Entity\Survey;
  * resource, type `surveyjs_survey` (C3): the route permission
  * (`surveyjs.survey.*`) says what a role may do at all, the grant says on
  * which surveys. The host stores the grants, keeps the superuser above them,
- * removes them when a survey is deleted, and tells the screens about changes;
+ * keeps them when a survey is marked deleted, and tells the screens about changes;
  * this class only asks.
  *
  * Who may see, export or delete a survey's answers is the grant on its data
@@ -171,12 +171,6 @@ class SurveyAccessService
         if ($survey->getId() !== null) {
             $this->resources->changed(self::RESOURCE_TYPE, (int) $survey->getId(), $published);
         }
-    }
-
-    /** After the commit of a delete: the host removes every grant on the survey and tells the open screens. */
-    public function deleted(int $surveyId): void
-    {
-        $this->resources->deleted(self::RESOURCE_TYPE, $surveyId);
     }
 
     /**

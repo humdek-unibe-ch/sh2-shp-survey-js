@@ -11,9 +11,7 @@ namespace Humdek\SurveyJsBundle\Service;
 use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
 
 /**
  * Survey CRUD + version publishing.
@@ -33,7 +31,7 @@ final class SurveyService
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly SurveyRepository $surveys,
-        private readonly SurveyVersionRepository $versions,
+        private readonly SurveyHistory $history,
         private readonly SurveyJsRealtimePublisher $realtime,
         private readonly PluginDataTableInterface $tables,
         private readonly SurveyAccessService $access,
@@ -97,9 +95,7 @@ final class SurveyService
         $this->assertStorableQuestionNames($definition);
 
         return $this->em->wrapInTransaction(function () use ($survey, $definition, $userId): SurveyVersion {
-            $revision = $this->versions->nextRevision($survey);
-            $version = new SurveyVersion($survey, $revision, $definition, $userId);
-            $this->em->persist($version);
+            $version = new SurveyVersion($survey, $this->history->record($survey, $definition), $definition, $userId);
             $survey->setCurrentVersion($version);
             $this->em->flush();
 
@@ -108,11 +104,10 @@ final class SurveyService
         });
     }
 
-    public function restoreVersion(Survey $survey, SurveyVersion $version, ?int $userId): Survey
+    /** Makes an earlier version live again; like a page's, it keeps its number and adds none. */
+    public function restoreVersion(Survey $survey, int $revision, ?int $userId): Survey
     {
-        if ($version->getSurvey()->getId() !== $survey->getId()) {
-            throw new \DomainException('Version does not belong to this survey.', 404);
-        }
+        $version = $this->history->find($survey, $revision) ?? throw new \DomainException('No such version.', 404);
         // A restored version goes live like a published one: the same guards
         // (a version from before a guard existed may break it).
         $definition = $this->normaliseDefinition($version->getDefinition());
@@ -134,15 +129,36 @@ final class SurveyService
     }
 
     /**
-     * Deletes the survey with all its versions and marks its answer table
-     * deleted, as the delete dialog says: the core keeps the answers, their
-     * history and files (rule 5.6c); an admin restores or erases them in Data.
+     * Marks the survey and its answer table deleted; nothing is removed (rule
+     * 5.6c). Its versions, answers, files and access rights stay for
+     * {@see restore()}; an admin can erase the answers in Data.
      */
     public function delete(Survey $survey): void
     {
         $this->em->wrapInTransaction(function () use ($survey): void {
-            $this->tables->delete(SurveyAccessService::PLUGIN_ID, SurveyResponseStore::tableNameFor($survey));
-            $this->em->remove($survey);
+            $table = SurveyResponseStore::tableNameFor($survey);
+            $tableId = $this->tables->findId(SurveyAccessService::PLUGIN_ID, $table);
+            $this->tables->delete(SurveyAccessService::PLUGIN_ID, $table);
+            $this->history->markDeleted($survey);
+            $survey->markDeleted($tableId);
+            $this->em->flush();
+        });
+    }
+
+    /**
+     * Brings a deleted survey back with the answer table that was deleted with it.
+     *
+     * @throws \App\Exception\ServiceException 409 when a live data table took that table's name
+     */
+    public function restore(Survey $survey): void
+    {
+        $this->em->wrapInTransaction(function () use ($survey): void {
+            $tableId = $survey->getDeletedDataTableId();
+            if ($tableId !== null) {
+                $this->tables->restore(SurveyAccessService::PLUGIN_ID, $tableId);
+            }
+            $this->history->restore($survey);
+            $survey->restore();
             $this->em->flush();
         });
     }
@@ -274,7 +290,7 @@ final class SurveyService
     {
         do {
             $surveyId = 'SV_' . strtoupper(bin2hex(random_bytes(8)));
-        } while ($this->surveys->findOneBySurveyId($surveyId) !== null);
+        } while ($this->surveys->findOneBy(['surveyId' => $surveyId]) !== null);
 
         return $surveyId;
     }

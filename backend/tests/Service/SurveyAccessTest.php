@@ -112,17 +112,15 @@ final class SurveyAccessTest extends TestCase
         self::assertFalse($this->access()->canOpenAdmin());
     }
 
-    public function testCreatingChangingAndDeletingASurveyIsToldToTheHost(): void
+    public function testCreatingAndChangingASurveyIsToldToTheHost(): void
     {
         $access = $this->access();
         $access->grantCreator($this->survey(4));
         $access->changed($this->survey(4), true);
-        $access->deleted(4);
 
         self::assertSame([
             ['grantCreator', ['surveyjs.survey.create', 'surveyjs_survey', 4]],
             ['changed', ['surveyjs_survey', 4, true]],
-            ['deleted', ['surveyjs_survey', 4]],
         ], $this->told);
     }
 
