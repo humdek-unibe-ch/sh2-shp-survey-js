@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-12-01.
+Last verified: 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -64,7 +64,7 @@ import; the plugin has no placing check of its own.
 
 ## Data access
 
-- Owned tables: `surveys`, `survey_versions` (Doctrine entities `Survey`, `SurveyVersion`); older names stay listed so the purger drops them on hosts that still have them. Uploads are core form files. Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
+- Owned tables: `surveys` (Doctrine entity `Survey`). Survey versions are in the core revision journal. Uploads are core form files. Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
 - Owned data-table prefix: `sh2_surveyjs_`.
 - Reads host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`, `lookups`, `languages`.
 - Writes host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`.
@@ -126,6 +126,8 @@ The list reply is `{items, canCreate}`; every survey in it and the single-survey
 No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tagged `selfhelp.plugin.health_check`, and the host's report (`GET /admin/plugins/sh2-shp-survey-js/health`, the plugin's Health tab) runs it in process.
 
 ## Configuration
+
+The secrets `file_url_secret` (signs download links of uploads) and `visitor_secret` (signs the visitor cookie) and the number `file_url_ttl_seconds` (default 3600) are plugin settings; `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_VISITOR_SECRET` and `SURVEYJS_FILE_URL_TTL_SECONDS` override them. The secrets have no default and no fallback to the host's `APP_SECRET`: without the first, uploads have no links; without the second, no visitor cookie is used. The health check warns while one is missing.
 
 The licence key is the plugin setting `license_key` (manifest `settings`, a secret the host stores and never sends back in full, C14). The environment variable `SURVEYJS_LICENSE_KEY` overrides it (`envOverride`). It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 

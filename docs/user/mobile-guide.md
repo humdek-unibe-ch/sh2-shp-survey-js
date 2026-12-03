@@ -45,7 +45,7 @@ CMS mobile preview persists answers exactly like the live app.
 ## How a survey reaches a mobile screen
 
 ```text
-Admin (web)  →  create + publish a survey  →  surveys / survey_versions
+Admin (web)  →  create + publish a survey  →  surveys / core revision journal
                                                 │
 Frontend page hosts a `surveyjs` section  ──────┤
                                                 │

@@ -38,10 +38,24 @@ Automated coverage:
 
 1. Sign out (or open in an incognito window).
 2. Open the same survey.
-3. Observe a `_sh_sjs_vid` cookie is issued by the server.
-4. Submit the survey.
-5. Verify the new data row has `id_users = NULL` and the
-   `visitor_id` matches the cookie payload.
+3. Submit the survey.
+4. Verify the new data row has `id_users = NULL` and `guest_key` holds a
+   hash, not the key in the browser's `localStorage`.
+
+### 1.2b Link code and claim token (2026-12-03)
+
+1. Switch on `auto_session_key`, open the page signed out and answer the
+   first page. The address now has `sid=...`.
+2. Reload: the answers are still there.
+3. Open the same address in another browser: no answers, the text "already
+   started on another device or by someone else". The same when signed in there.
+4. Back in the first browser, sign in and continue: the row gets your user.
+
+### 1.2c Delete and restore a survey (2026-12-03)
+
+1. Delete a survey that has answers and a role with rights on it.
+2. Its page shows no survey; the list shows it under the state Deleted.
+3. Restore it: versions, answers, the role's rights and the page are back.
 
 ### 1.3 Once-per-user (authenticated)
 

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
+Last verified: 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
@@ -37,8 +37,8 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 
 | Component                                | Purpose                                                              |
 | ---------------------------------------- | -------------------------------------------------------------------- |
-| `Entity\Survey`                          | Aggregate root (key slug, theme, current version pointer).           |
-| `Entity\SurveyVersion`                   | Immutable JSON definition snapshots.                                 |
+| `Entity\Survey`                          | Aggregate root (key slug, theme, live copy, deleted mark).           |
+| `Service\SurveyHistory`                 | Survey versions in the core revision journal (C8).                   |
 | `Service\SurveyService`                  | CRUD + publish flow with `EM::wrapInTransaction()`.                  |
 | `Service\SurveyAccessService`            | Asks the host for the grants on a survey (resource type `surveyjs_survey`, C3) and on its data table (C31), and for the caller's permissions (C33); tells the host when a survey is created, changed or deleted. Keeps no grant logic of its own. |
 | `Service\SurveySectionResolver`          | Public calls: the core checks page and section (H4), the settings are read from the published section; the section names its survey by id in `survey_id`. |
@@ -60,7 +60,7 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 | `EventSubscriber\SurveyJsRealtimeGrantSubscriber`| Grants a user's event stream the survey topics they may follow. |
 | `EventSubscriber\SurveyJsDataAccessResourcesSubscriber`| Lists the surveys on the core role screen (H6).          |
 
-The plugin owns two tables: `surveys` and `survey_versions`. The install migration `Version20260522063620.php` creates them (and four older ones that `Version20261117132938.php` drops again: responses and their uploads now live only in the core data store). `surveys.survey_id` and the `response_id` cell of each response are generated stable external keys; shared CMS rows and generated core `data_tables` are tagged with `id_plugins` so the host purger can delete them by plugin ownership. `down()` is safe (drops only plugin-owned objects).
+The plugin owns one table: `surveys`. The install migration `Version20260522063620.php` creates it and five older ones; `Version20261203135233.php` drops `survey_versions` (versions live in the core revision journal) and `Version20261117132938.php` the other four (responses and their uploads now live only in the core data store). `surveys.survey_id` and the `response_id` cell of each response are generated stable external keys; shared CMS rows and generated core `data_tables` are tagged with `id_plugins` so the host purger can delete them by plugin ownership. `down()` is safe (drops only plugin-owned objects).
 
 ### Decoupling from the host
 
@@ -121,32 +121,55 @@ copies of that JSON per survey row:
   Designer `Save draft` call. Hashed with SHA-256 into
   `draft_definition_sha256` so saves can detect concurrent edits
   (`expectedDraftHash` request body field) without a row lock.
-- **Published versions** — immutable rows in `survey_versions`. The
-  `surveys.id_current_survey_versions` pointer is the public truth
-  source; the `surveyjs` style on every page renders that version.
+- **Published definition** -- a live copy on the survey
+  (`surveys.published_definition`, `surveys.published_version`); the
+  `surveyjs` style on every page renders it, so a live read never reads
+  the journal (rule 6b).
+
+Every published version is in the core revision journal
+(`PluginRevisionJournalInterface`, C8), written and read only by
+`SurveyHistory`. Its number is the `<n>` of `res:surveyjs_survey:<id>@v<n>`.
+A participant who started on an older version gets it from there.
 
 ### Publish
 
-`SurveyService::publishVersion()` is transactional:
+`SurveyService::publishDraft()` is transactional:
 
-1. Compute `revision = max(survey_versions.revision) + 1`.
-2. Insert a new `SurveyVersion` (SHA-256 captured at construction).
-3. Update `surveys.id_current_survey_versions`.
-4. Clear the draft + draft hash (the next edit starts fresh from the
-   freshly-published JSON).
-5. Publish a `version_published` event on
+1. Record the definition in the journal; the host gives the next number.
+   A definition equal to the newest version keeps that number.
+2. Copy definition and number onto the survey.
+3. Publish a `version_published` event on
    `surveys/{surveyId}/editing` so other editors refresh.
 
-### Restore
+### Restore a version
 
-`SurveyService::restoreVersion()` points `id_current_survey_versions`
-back at the chosen version and resets the draft to its definition; it
-creates no new revision and deletes nothing, so the version list keeps
-its order and the next publish gets `max + 1`. Responses keep the
-revision they were given with. The admin Versions tab marks the version
-`id_current_survey_versions` points at as current (not the newest), and
-offers Restore on every other version. (Corrected 2026-11-19: an older
-version of this page said restore copied into a new revision.)
+`SurveyService::restoreVersion()` copies the chosen version onto the
+survey and resets the draft to it. It records no new version, as for a
+page, so responses keep the number they were given with. The Versions tab
+marks `published_version` as current (not the newest) and offers Restore
+on every other version.
+
+### Versions from before 0.4.0
+
+A migration may not write the journal, so `Version20261203135233` moves
+the rows of `survey_versions` into `surveys.legacy_versions`.
+`SurveyHistory` reads them from there until the survey's next publish or
+delete, then records them in the journal in order, under the same numbers.
+After that the column holds only their date and author, because the
+journal dates them by the import.
+
+### Delete and restore a survey
+
+Deleting marks the survey (`surveys.deleted_at`), its answer table and its
+journal entry deleted in one transaction; nothing is removed (rule 5.6c).
+The access rights stay: the plugin tells the host `changed()`, not
+`deleted()`, which would remove them. `POST /admin/.../surveys/{id}/restore`
+brings all three back; it needs `surveyjs.survey.delete` and the delete
+grant. `surveys.deleted_data_table_id` names the table deleted with the
+survey, so exactly that one returns. If a live table took its name
+meanwhile, the restore is refused (`409 answers_name_taken`). The delete and
+the restore each take a number in the journal, so the next version number
+may skip.
 
 ### Change detection (Designer "N unpublished changes" badge)
 
@@ -170,9 +193,7 @@ Comparison rules:
 - Top-level survey settings (everything outside `pages`) are compared
   with a stable JSON hash and reported once with old/new snapshots.
 
-The diff engines run entirely client-side; the backend keeps the
-SHA-256 as the durable "did anything change" signal (it stays in the API
-data but the Versions tab does not show it).
+The diff engines run entirely client-side.
 
 ### API endpoints
 
@@ -183,6 +204,9 @@ data but the Versions tab does not show it).
 | `POST` | `/admin/.../surveys/{id}/versions`                     | Publish a new version.           |
 | `POST` | `/admin/.../surveys/{id}/versions/{versionId}/restore` | Make that version current again. |
 | `PUT`  | `/admin/.../surveys/{id}/draft`                        | Save a draft (with optimistic lock). |
+| `POST` | `/admin/.../surveys/{id}/restore`                      | Bring a deleted survey back.     |
+
+`{versionId}` is the version number. The survey list (`GET /admin/.../surveys`) also returns `deletedItems`, the deleted surveys the caller may restore.
 
 The single-version GET endpoint is used by the Versions comparison
 modal to load two definitions on demand without inflating the list
@@ -232,11 +256,13 @@ Local development: if the hub listens on IPv4 only and the frontend reaches Symf
 | Edit of a submitted response (`editMode`) | same row, stays `finished` |
 | Discard, or delete in the core Data screen | core soft delete, trigger `deleted` (history kept) |
 
-Besides the answers each row carries reserved columns: `response_id`, `survey_revision`, `guest_key`, `language`, `page_no`. A question may not use these names, nor the core's row columns; publishing refuses them (HTTP `422`).
+Besides the answers each row carries reserved columns: `response_id`, `survey_revision`, `guest_key`, `claim_token`, `language`, `page_no`. A question may not use these names, nor the core's row columns; publishing refuses them (HTTP `422`).
 
-A signed-in participant owns their row (`id_users`, written with `saveFor`). A guest's row has no owner (written with `saveWithoutOwner`, which the core refuses while a user is signed in); it carries the **guest key**, a random 128-bit id the browser keeps and sends as the `X-SurveyJs-Guest-Key` header (the app keeps it in the plugin's device storage, C29, and sends it as the `guest_key` query parameter) (the host BFF drops cookies the backend sets, so the older `_sh_sjs_vid` cookie only works for clients that call the backend directly). A row keeps the guest key only when a guest wrote it, so the next person on a shared browser cannot match a signed-in participant's response. A guest who signs in keeps their unfinished response, and it becomes theirs when they save it (the record writer lets a signed-in user take over a row without an owner). Every write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<revision>`, C19), so a signed-in participant keeps the version they started on.
+A signed-in participant owns their row (`id_users`, written with `saveFor`). A guest's row has no owner (written with `saveWithoutOwner`, which the core refuses while a user is signed in); it carries the **guest key**, a random 128-bit id the browser keeps and sends as the `X-SurveyJs-Guest-Key` header (the app keeps it in the plugin's device storage, C29, and sends it as the `guest_key` query parameter) (the host BFF drops cookies the backend sets, so the older `_sh_sjs_vid` cookie only works for clients that call the backend directly). The row stores only the key's SHA-256 hash. An app without a secure random source sends no key at first; the server makes one and hands it back in `state.guestKey`. A row keeps the guest key only when a guest wrote it, so the next person on a shared browser cannot match a signed-in participant's response. A guest who signs in keeps their unfinished response, and it becomes theirs when they save it (the record writer lets a signed-in user take over a row without an owner). Every write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<revision>`, C19), so a signed-in participant keeps the version they started on.
 
-Uploaded files are core form files of the response's row, stored through the files door (C32) under the row owner's folder or the visitors' in the form files directory (a kept volume) with the core's type, content and size checks. The answer names each file by its key, the reserved column `uploaded_files` names every upload, and the plugin marks these columns as file columns (C31), so the core delivers, zips and erases them. An answer may only name keys of its own response (`belongsToRecord`). The server takes files only for a response saved at least once, so the web and the app save the answers so far before each upload. In the app the WebView reads the file and the native shell sends it with `host.upload` (C27). Participants open a file through a signed link (`SignedFileUrlService`, one hour), handed out only with an answer they may read.
+**Link codes and the claim token.** With `auto_session_key` or `update_based_on` the code in the link only names the unfinished row (`SurveyClaim`). On a guest's first save the server makes a 256-bit claim token, stores its hash in `claim_token` and returns `claim: {key, token}`. The browser keeps the token in `localStorage`, the app in the plugin's device storage, under `key` (a hash that does not show the code), and sends it as `X-SurveyJs-Claim-Token` or `claim_token`. Reading, continuing, submitting, discarding and a signed-in takeover need the code and the token; everybody else gets `409 response_started_elsewhere` and the text `label_started_elsewhere`. A row a user owns opens only for that user. A row without owner, guest key and token (an imported one) opens for nobody by its code: a take-over names only a record found through a secret the visitor holds (plugins.md). A signed-in participant gets the version the row was started on; a new row starts on the current version. Until a token has been used once, the same guest key may get a new one, so a lost reply to the first save locks nobody out.
+
+Uploaded files are core form files of the response's row, stored through the files door (C32) under the row owner's folder or the visitors' in the form files directory (a kept volume) with the core's type, content and size checks. The answer names each file by its key, the reserved column `uploaded_files` names every upload, and the plugin marks these columns as file columns (C31), so the core delivers, zips and erases them. An answer may only name keys of its own response (`belongsToRecord`). The server takes files only for a response saved at least once, so the web and the app save the answers so far before each upload. In the app the WebView reads the file and the native shell sends it with `host.upload` (C27). Participants open a file through a signed link (`SignedFileUrlService`), handed out only with an answer they may read. The settings `file_url_secret` and `file_url_ttl_seconds` sign and time it; without the secret there are no links and none is accepted.
 
 ## Replies and requests
 
@@ -278,8 +304,8 @@ sh2-shp-survey-js/
 ├── docs/developer/architecture.md  (this file)
 ├── backend/
 │   ├── src/HumdekSurveyJsBundle.php
-│   ├── src/Entity/{Survey, SurveyVersion}.php
-│   ├── src/Repository/{Survey…, SurveyVersion…}Repository.php
+│   ├── src/Entity/Survey.php
+│   ├── src/Repository/SurveyRepository.php
 │   ├── src/Service/{SurveyService, SurveyAccessService, SurveySectionResolver,
 │   │                SurveyResponseStore, SurveyResponseRecord, SurveyResponseService,
 │   │                SurveyResponseDraftService, SurveyDashboardService, SurveyPdfService,

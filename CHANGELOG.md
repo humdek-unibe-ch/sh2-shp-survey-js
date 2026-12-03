@@ -11,6 +11,37 @@ Version **0.4.0** (minor: new section fields, a DB change).
 
 SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
 
+- **Guest responses need more than the link.** With `auto_session_key` or
+  `update_based_on` the code in the link only names the response. The server
+  makes a claim token on a guest's first save and stores its hash; the browser
+  or app keeps the token. Reading, continuing, submitting, discarding and
+  taking the response over after signing in need both. Anyone else with the
+  link gets `409 response_started_elsewhere` and the new translatable text
+  `label_started_elsewhere`. **A guest can no longer continue on another
+  device.** `claim_token` is a new reserved question name.
+- **A response opened by a link code keeps its own version.** Before, a
+  signed-in participant with another unfinished response got that one's version.
+- **Guest keys are stored as a hash,** and no key comes from `Math.random`
+  any more: an app without a secure random source gets its key from the server.
+- **Versions live in the core revision journal** (C8); `survey_versions` is
+  dropped. The published definition is a live copy on the survey. Versions
+  from before keep their numbers, dates and authors, so
+  `res:surveyjs_survey:<id>@v<n>` keeps its meaning. The versions endpoints
+  name a version by its number and no longer return `definitionSha256`;
+  publishing an unchanged definition makes no new version.
+- **A deleted survey can be restored** with its versions, answers and access
+  rights: `POST /admin/plugins/sh2-shp-survey-js/surveys/{id}/restore`, and the
+  state **Deleted** in the survey list (`deletedItems` in the list response).
+  Needs a core with `PluginDataTableInterface::restore()`.
+- **Secrets are plugin settings:** `file_url_secret`, `visitor_secret` and
+  `file_url_ttl_seconds`, overridden by the environment variables as before.
+  **They no longer fall back to the host's `APP_SECRET`: set them after the
+  update,** or uploaded files have no download links. The health check warns.
+- **Callers and names come from the host:** the controllers use
+  `PluginCallerInterface`; the name other editors see comes from
+  `PluginUserDirectoryInterface` and is never the email. A test refuses
+  `_jwt_payload` in the code.
+- **The install migration's `down()`** drops only the plugin's own tables.
 - **Compare versions in plain language.** The Versions tab's comparison
   starts with a few sentences generated from the changes ("Version 4 added
   German, French and Italian translations (22 texts each)"), lists
@@ -45,8 +76,7 @@ mobile app with renderer `0.4.0` (older apps degrade).
   `createdByUserId`, resolved with one call to the host user directory
   (C34, `SurveyVersionAuthors`). Needs a core with C34.
 - **Versions tab: no hash.** The list no longer shows each version's
-  definition SHA-256; it meant nothing to editors and nothing used it. It stays
-  in the data.
+  definition SHA-256; it meant nothing to editors and nothing used it.
 - **Answers tab: photo, GPX and voice answers.** They no longer say "not
   visualized yet": photos and files are listed with a preview for images and
   an icon for other files, voice notes with a player and their length, GPX

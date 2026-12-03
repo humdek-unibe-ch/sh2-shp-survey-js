@@ -3,7 +3,7 @@
 - **Audience:** everyone who designs, builds or reviews the SurveyJS plugin.
 - **Status:** the design the SurveyJS 3 upgrade builds to; waves 1 and 5 to 9 are built on the branch (web and mobile) and unreleased, so the released 0.3.4 differs in several places. The differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
 - **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on (web and mobile).
-- **Last verified:** 2026-12-01.
+- **Last verified:** 2026-12-03.
 - **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `sh2-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
 
 ## 1. In short
@@ -30,7 +30,7 @@ If the plugin needs something the core has, it uses the core. If the core lacks 
 | --- | --- | --- |
 | Create | An editor creates a survey; their roles that hold `surveyjs.survey.create` get all four rights on it | `surveys`, core data access |
 | Write | An editor builds the survey in the Creator; each save updates the draft | `surveys` |
-| Publish | The draft becomes a new version that never changes | `survey_versions` |
+| Publish | The draft becomes a new version that never changes | Core revision journal; live copy on `surveys` |
 | Place | An editor adds a `surveyjs` section to a page and picks the survey. Needs the update right on the page and a view grant on the survey | The section's fields |
 | Show | The web part asks the plugin backend for the survey, naming the page and the section. The backend checks access, reads the section's settings, fills in variables | Nothing is stored |
 | Answer | The participant fills it in; progress is saved as they go | One data row, marked `started`, then `updated` |
@@ -44,11 +44,13 @@ Publishing refuses to rename or remove a question that already has answers, so a
 
 | Data | Home | Why |
 | --- | --- | --- |
-| Survey, draft, versions | Plugin tables `surveys`, `survey_versions` | Structure, no user data |
+| Survey, draft, live copy | Plugin table `surveys` | Structure, no user data |
+| Survey versions | Core revision journal (C8), kind `res:surveyjs_survey` | History, compare, and the version a participant started on |
 | Answers, finished or not | Data store, table `sh2_surveyjs_<survey id>`, one row per response | What a user enters never gets its own SQL table. Export, data access, actions and user cleanup then need no plugin code |
 | Which version a response used, the guest key, the language | Reserved columns in the response row | To redraw old answers with the right version. No plugin table holds user data |
 | When a response started, changed and finished | Core data history and the row's trigger (`started`, `updated`, `finished`) | The core keeps the history of every data row |
 | Uploaded files | Core form files of the response's row (`var/form-files`), named by key in the answer | The core keeps, delivers, exports and erases them like a form's files; the folder is kept on update and backed up |
+| File link secret and lifetime, visitor cookie secret | Plugin settings `file_url_secret`, `file_url_ttl_seconds`, `visitor_secret`; `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_FILE_URL_TTL_SECONDS`, `SURVEYJS_VISITOR_SECRET` override them | No default and no fallback to the host's secret; the health check warns while one is missing |
 | Licence key | Plugin setting `license_key` (secret, host settings C14); the environment variable `SURVEYJS_LICENSE_KEY` overrides it | Never in the package. Sent only to the screens that need it: the Creator, the dashboard and the PDF export |
 
 - A question's `name` is the column key and never changes. Its `title` is the column label and may change.
@@ -75,7 +77,7 @@ Style `surveyjs`, fields added by the plugin:
 | `restart_on_refresh` | Start over on every reload |
 | `auto_save_interval` | Save progress every N seconds |
 | `update_based_on` | Name of the column that identifies a response row; its value comes from the URL. Several surveys can then fill one row |
-| `auto_session_key` | Gives each guest a private key in the link, so guests sharing one invite link do not see each other's answers and can continue on another device |
+| `auto_session_key` | Gives each guest a private key in the link, so guests sharing one invite link do not see each other's answers. A guest continues only in the browser or app where they started |
 | `label_survey_done`, `label_survey_not_active`, `label_survey_timeout`, `label_login_required`, `label_loading`, `label_submitting`, `btn_new_response_label`, and the core form's `alert_success_title`, `alert_success`, `alert_error_title`, `alert_error` | Every text the participant sees (translatable). Empty shows nothing; only the error texts have a default |
 | `redirect_at_end` | Where to go after submitting |
 | `close_modal_on_save` | Close the popup the page was opened in, like the core form |
@@ -91,7 +93,7 @@ Style `gpx-map` draws a route on a map from `sample_points`: a list of points, a
 The server decides, the client draws.
 
 - Every public call names the page and the section. The backend checks that the caller may see the page and that the section is a `surveyjs` section on it, and reads every setting from the published section. Nothing that limits a participant comes from the request.
-- The participant is the logged-in user. A guest is recognised by a random guest key the browser keeps and sends with each call, or by the key in the link when `auto_session_key` is on. That link works as a password.
+- The participant is the logged-in user. A guest is recognised by a random guest key the browser keeps and sends with each call, or, with `auto_session_key` or `update_based_on`, by the code in the link together with a claim token their browser or app keeps. The link alone opens nothing.
 - The daily window is meant in the participant's timezone, then the CMS default.
 - The call that shows a survey is never cached: its answer depends on the clock and the participant.
 - A survey is a resource in core data access, like a page or an asset. `surveyjs.survey.read` opens the SurveyJS admin screens, like `admin.page.read` for pages. Every admin action needs a permission (`.read`, `.create`, `.update`, `.publish`, `.delete`) and the grant on that survey. Publishing needs the publish permission and the update grant.

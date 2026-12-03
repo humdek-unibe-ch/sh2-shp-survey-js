@@ -18,7 +18,7 @@ SurveyJS v3 plugin for the SelfHelp CMS. Provides:
 > - [Manifest reference](./docs/reference/manifest.md) — the exact `plugin.json` contract.
 > - [Docs index](./docs/README.md) — the full audience-based documentation map.
 
-Each response is one row of the core data table `sh2_surveyjs_<survey id>`, unfinished or submitted, normalized by `SurveyAnswerNormalizer` (one cell per question). HTML answers go through `SurveyJsHtmlSanitizer` before storage. The plugin owns two tables — `surveys`, `survey_versions` — for surveys and version snapshots; uploads are core form files of the response. Surveys and responses get generated stable keys (`survey_id` / `response_id`) for external references.
+Each response is one row of the core data table `sh2_surveyjs_<survey id>`, unfinished or submitted, normalized by `SurveyAnswerNormalizer` (one cell per question). HTML answers go through `SurveyJsHtmlSanitizer` before storage. The plugin owns one table — `surveys` — and keeps survey versions in the core revision journal; uploads are core form files of the response. Surveys and responses get generated stable keys (`survey_id` / `response_id`) for external references.
 
 ## Develop locally in 60 seconds
 
@@ -63,7 +63,7 @@ sh2-shp-survey-js/
 ├── docs/                            Plugin-specific docs
 ├── backend/                         Symfony bundle source tree
 │   ├── src/HumdekSurveyJsBundle.php
-│   ├── src/Entity/                  Doctrine entities (Survey, SurveyVersion, ...)
+│   ├── src/Entity/                  Doctrine entities (Survey)
 │   ├── src/Controller/              Admin + public controllers
 │   ├── src/Service/                 SurveyService, dashboard, normalizer, sanitizer, ...
 │   ├── src/EventSubscriber/         style registry, lookup, realtime topic/grant and data-access subscribers
@@ -251,6 +251,8 @@ bundle is installed separately by Composer from this repo's root
 `plugin.json#backend.composer.repository`).
 
 ## Configuration
+
+Set the plugin settings `file_url_secret` and `visitor_secret` (long random texts; no default, no fallback to `APP_SECRET`), or uploads have no download links and no visitor cookie is used. The health check warns while one is missing.
 
 The SurveyJS licence key is a plugin setting (`license_key`, a secret) set in the host's Plugins admin. The environment variable `SURVEYJS_LICENSE_KEY` overrides it. It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 

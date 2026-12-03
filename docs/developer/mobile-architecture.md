@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers and technical operators.
 Status: active.
 Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions and device storage, older apps degrade; bridge protocol 3).
-Last verified: 2026-12-01.
+Last verified: 2026-12-03 (guest key and claim token); the rest 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -124,7 +124,8 @@ limit, the redirect and "once per user" come from the server's
 All of it travels as query parameters, deliberately not as custom headers: a
 custom header is not in the host CORS allow-list (`content-type,
 authorization, x-client-type`), so a cross-origin shell (Expo web export, CMS
-mobile-preview iframe, RN debugger) would fail the preflight. The guest key is
+mobile-preview iframe, RN debugger) would fail the preflight. A response opened
+by a link code also sends `claim_token` (kept in device storage). The guest key is
 a random 128-bit id kept in the plugin's device storage (`getPluginStorage`,
 C29, per server and user, emptied on sign-out), like the web keeps it in the
 browser, so a guest finds an unfinished survey again after the app was closed;
