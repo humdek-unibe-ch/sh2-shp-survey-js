@@ -21,11 +21,14 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   device.** `claim_token` is a new reserved question name.
 - **A response opened by a link code keeps its own version.** Before, a
   signed-in participant with another unfinished response got that one's version.
-- **The app sends the guest key and the claim token as headers**
-  (`X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), not in the URL, so they
-  stay out of the core's URL logs. Only the browser shell (Expo web, the CMS
-  mobile preview) keeps the query parameters, because a custom header fails
-  the CORS preflight there; the core masks them in its request log.
+- **The guest key and the claim token travel only as headers**
+  (`X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), never in the URL, which
+  ends up in logs; the server no longer reads `guest_key` or `claim_token` from
+  the query. The manifest declares both headers in `security.requestHeaders`,
+  so the host lets them through CORS for the app in a browser (Expo web, the
+  CMS mobile preview). **`pluginApiVersion` is `0.4.0`: it needs a core with
+  plugin API 0.4.0 and a web frontend on `@selfhelp/shared` 1.36.0 or newer**
+  (an older frontend skips the plugin).
 - **Guest keys are stored as a hash,** and no key comes from `Math.random`
   any more: an app without a secure random source gets its key from the server.
 - **Versions live in the core revision journal** (C8); `survey_versions` is
@@ -42,11 +45,19 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   `file_url_ttl_seconds`, overridden by the environment variables as before.
   **They no longer fall back to the host's `APP_SECRET`: set them after the
   update,** or uploaded files have no download links. The health check warns.
+- **`file_url_secret` and `visitor_secret` are required** (`"required": true`
+  in the manifest): the plugin page flags them until set.
+- **`composer.lock` is tracked and includes `justinrainbow/json-schema`**
+  (and its dependency `marc-mabe/php-enum`), which `composer.json` already
+  required: CI's `composer install` and PHPStan/PHPUnit find
+  `JsonSchema\Validator`.
 - **Callers and names come from the host:** the controllers use
   `PluginCallerInterface`; the name other editors see comes from
   `PluginUserDirectoryInterface` and is never the email. A test refuses
   `_jwt_payload` in the code.
 - **The install migration's `down()`** drops only the plugin's own tables.
+  `Version20260522063620::down()` no longer removes catalogue rows (the host
+  does that, F112); before 1.0 migrations are edited in place.
 - **Compare versions in plain language.** The Versions tab's comparison
   starts with a few sentences generated from the changes ("Version 4 added
   German, French and Italian translations (22 texts each)"), lists
@@ -204,8 +215,9 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 - **Mobile on SurveyJS 3 and the new contract (wave 9).** The WebView runs
   `survey-core` / `survey-react-ui` 3.2.5 with a look close to HeroUI (its
   blue, medium radius, system font) through the SurveyJS 3 tokens. Every call
-  names `page_id` and `section_id` and carries a `guest_key` (query
-  parameters, CORS-safe); the config echo and client limits are gone, the
+  names `page_id` and `section_id` (query parameters) and sends the guest key
+  as a header (see "The guest key and the claim token travel only as headers"
+  above); the config echo and client limits are gone, the
   server decides. Reads `survey_js` (falling back to `survey-js`) and
   `close_modal_on_save`, and the refusal reason from the envelope. Without
   this the mobile part fails against a backend with wave 6 (400, no page or
