@@ -14,6 +14,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import type { ComponentCollection as ComponentCollectionType } from 'survey-core';
 import type { IRichTextEditorAdapter } from '@selfhelp/shared/plugin-sdk';
+import { CUSTOM_QUESTION_TITLES } from './titles';
 
 interface IRegisterArgs {
     componentCollection: typeof ComponentCollectionType;
@@ -26,7 +27,7 @@ export function registerRichTextQuestion({
 }: IRegisterArgs): void {
     componentCollection.Instance.add({
         name: 'rich-text',
-        title: 'Rich text',
+        title: CUSTOM_QUESTION_TITLES['rich-text'],
         iconName: 'icon-richtext',
         questionJSON: {
             type: 'comment',

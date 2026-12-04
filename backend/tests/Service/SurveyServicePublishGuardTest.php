@@ -8,12 +8,13 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
+use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyRunRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
+use Humdek\SurveyJsBundle\Service\SurveyHistory;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -34,6 +35,13 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 final class SurveyServicePublishGuardTest extends TestCase
 {
+    private SurveyHistory $history;
+
+    protected function setUp(): void
+    {
+        $this->history = new SurveyHistory(new FakeJournal());
+    }
+
     public function testPublishBlocksRenamingAnsweredQuestion(): void
     {
         $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
@@ -118,8 +126,7 @@ final class SurveyServicePublishGuardTest extends TestCase
                 ],
             ]],
         ], null);
-        $this->setEntityId($published, 91);
-        $survey->setCurrentVersion($published);
+        $this->publishedIn($survey, $published);
         $survey->setDraftDefinition($this->singleQuestionDefinition('mood_score', 'Mood score'), null);
 
         $version = $this->buildService(completedRuns: 4)->publishDraft($survey, null);
@@ -127,13 +134,123 @@ final class SurveyServicePublishGuardTest extends TestCase
         self::assertSame(2, $version->getRevision(), 'removing a display-only html block must not be blocked');
     }
 
+    public function testPublishRefusesAQuestionNamedLikeASystemColumn(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+        $survey->setDraftDefinition([
+            'pages' => [[
+                'name' => 'page1',
+                'elements' => [
+                    ['type' => 'text', 'name' => 'mood_score', 'title' => 'Mood score'],
+                    ['type' => 'text', 'name' => 'response_id', 'title' => 'Your id'],
+                    ['type' => 'text', 'name' => 'id_users', 'title' => 'User'],
+                ],
+            ]],
+        ], null);
+
+        try {
+            $this->buildService(completedRuns: 0)->publishDraft($survey, null);
+            self::fail('Expected a question named like a data column to be refused.');
+        } catch (\DomainException $e) {
+            self::assertSame(422, $e->getCode());
+            self::assertStringContainsString('"id_users", "response_id"', $e->getMessage(), 'every clashing name is listed');
+        }
+    }
+
+    public function testPublishRefusesNamesTheDataTableCannotStore(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+        $survey->setDraftDefinition([
+            'pages' => [[
+                'name' => 'page1',
+                'elements' => [
+                    ['type' => 'text', 'name' => 'mood_score', 'title' => 'Mood score'],
+                    ['type' => 'text', 'name' => 'Q 1', 'title' => 'With a space'],
+                    ['type' => 'text', 'name' => 'q-2', 'title' => 'With a hyphen'],
+                    ['type' => 'text', 'name' => 'deleted', 'title' => 'A core column'],
+                    // A panel name is not a column: any name is fine.
+                    ['type' => 'panel', 'name' => 'About you', 'elements' => [
+                        ['type' => 'text', 'name' => 'age', 'title' => 'Age'],
+                    ]],
+                ],
+            ]],
+        ], null);
+
+        try {
+            $this->buildService(completedRuns: 0)->publishDraft($survey, null);
+            self::fail('Expected names the core data table refuses to be refused at publish.');
+        } catch (\DomainException $e) {
+            self::assertSame(422, $e->getCode());
+            self::assertStringContainsString('"deleted" are used by the system', $e->getMessage());
+            self::assertStringContainsString('"Q 1", "q-2" may only use letters', $e->getMessage());
+            self::assertStringNotContainsString('About you', $e->getMessage(), 'a panel name is not a column');
+        }
+    }
+
+    public function testAQuestionNobodyAnsweredMayBeRemovedEvenWhenTheSurveyHasAnswers(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+        // v2 added `notes`; nobody answered it yet.
+        $withNotes = new SurveyVersion($survey, 2, [
+            'pages' => [['name' => 'page1', 'elements' => [
+                ['type' => 'rating', 'name' => 'mood_score', 'title' => 'Mood score'],
+                ['type' => 'text', 'name' => 'notes', 'title' => 'Notes'],
+            ]]],
+        ], null);
+        $this->publishedIn($survey, $withNotes);
+        $survey->setDraftDefinition($this->singleQuestionDefinition('mood_score', 'Mood score'), null);
+
+        $version = $this->buildService(completedRuns: 3)->publishDraft($survey, null);
+
+        self::assertSame(3, $version->getRevision(), 'removing the unanswered `notes` is allowed');
+    }
+
+    public function testRestoringAnOlderVersionWithoutAnUnansweredNewQuestionWorks(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+        $v2 = new SurveyVersion($survey, 2, [
+            'pages' => [['name' => 'page1', 'elements' => [
+                ['type' => 'rating', 'name' => 'mood_score', 'title' => 'Mood score'],
+                ['type' => 'text', 'name' => 'my_answer', 'title' => 'New, unanswered'],
+            ]]],
+        ], null);
+        $this->publishedIn($survey, $v2);
+
+        $this->buildService(completedRuns: 3)->restoreVersion($survey, 1, null);
+
+        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'v1 is current again');
+    }
+
+    public function testRestoringAVersionRunsThePublishGuards(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+        // A version from before the name guard existed.
+        $this->history->record($survey, $this->singleQuestionDefinition('page_no', 'Page'));
+
+        try {
+            $this->buildService(completedRuns: 0)->restoreVersion($survey, 2, null);
+            self::fail('Expected restoring a version with a reserved name to be refused.');
+        } catch (\DomainException $e) {
+            self::assertSame(422, $e->getCode());
+        }
+        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'the version participants get is unchanged');
+    }
+
+    public function testRestoringAVersionTheSurveyDoesNotHaveIsNotFound(): void
+    {
+        $survey = $this->surveyWithPublishedQuestion('mood_score', 'Mood score');
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionCode(404);
+        $this->buildService(completedRuns: 0)->restoreVersion($survey, 9, null);
+    }
+
     private function surveyWithPublishedQuestion(string $name, string $title): Survey
     {
         $survey = new Survey('Test', 'SV_' . strtoupper($name));
         $this->setEntityId($survey, 1);
         $published = new SurveyVersion($survey, 1, $this->singleQuestionDefinition($name, $title), null);
-        $this->setEntityId($published, 11);
-        $survey->setCurrentVersion($published);
+        $this->publishedIn($survey, $published);
         return $survey;
     }
 
@@ -155,37 +272,41 @@ final class SurveyServicePublishGuardTest extends TestCase
     private function buildService(int $completedRuns): SurveyService
     {
         $em = $this->createMock(EntityManagerInterface::class);
-        // The immutable-key guard runs BEFORE the transaction. The allowed
-        // cases don't need to exercise the persistence internals (the final
-        // SurveyVersionRepository cannot be doubled), so the transaction just
-        // returns a sentinel published version; a blocked case throws the 409
-        // before this is ever reached.
-        $em->method('wrapInTransaction')->willReturn($this->publishedSentinel());
-
-        $runs = $this->createMock(SurveyRunRepository::class);
-        $runs->method('countCompletedForSurvey')->willReturn($completedRuns);
+        $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
 
         $surveys = (new \ReflectionClass(SurveyRepository::class))->newInstanceWithoutConstructor();
         \assert($surveys instanceof SurveyRepository);
-        $versions = (new \ReflectionClass(SurveyVersionRepository::class))->newInstanceWithoutConstructor();
-        \assert($versions instanceof SurveyVersionRepository);
-
         return new SurveyService(
             $em,
             $surveys,
-            $versions,
+            $this->history,
             $this->createMock(SurveyJsRealtimePublisher::class),
-            $runs,
+            $this->tablesWithAnswersTo($completedRuns > 0 ? ['mood_score'] : null),
+            $this->createMock(SurveyAccessService::class),
         );
     }
 
-    private function publishedSentinel(): SurveyVersion
+    /**
+     * The survey's data table with a column per answered question, or none
+     * before the first answer.
+     *
+     * @param list<string>|null $answered
+     */
+    /** The host's table door (C31): the answer columns of the survey's table, none before the first answer. */
+    private function tablesWithAnswersTo(?array $answered): PluginDataTableInterface
     {
-        $survey = new Survey('Sentinel', 'SV_SENTINEL');
-        $this->setEntityId($survey, 999);
-        $version = new SurveyVersion($survey, 2, ['pages' => []], null);
-        $this->setEntityId($version, 9999);
-        return $version;
+        $tables = $this->createMock(PluginDataTableInterface::class);
+        $tables->method('columnNames')->willReturn($answered ?? []);
+        $tables->method('isReservedColumnKey')->willReturnCallback(static fn (string $key): bool => in_array($key, ['id', 'deleted', 'record_id', 'id_users'], true));
+
+        return $tables;
+    }
+
+    /** The version as the journal and the live copy hold it after a publish. */
+    private function publishedIn(Survey $survey, SurveyVersion $version): void
+    {
+        self::assertSame($version->getRevision(), $this->history->record($survey, $version->getDefinition()));
+        $survey->setCurrentVersion($version);
     }
 
     private function setEntityId(object $entity, int $id): void

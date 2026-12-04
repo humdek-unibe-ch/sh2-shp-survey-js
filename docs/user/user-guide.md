@@ -3,315 +3,345 @@
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-26.
+Last verified: 2026-12-01.
 Source of truth: Observable product behavior of the current build.
 
-This guide walks an admin through everything they can do with the
-SurveyJS plugin once it's installed in their SelfHelp CMS:
+This guide walks an editor through everything they can do with the
+SurveyJS plugin once it is installed in their SelfHelp CMS:
 
-1. [Create a survey](#1-create-a-survey)
-2. [Edit a survey with SurveyJS Creator](#2-edit-a-survey-with-surveyjs-creator)
-3. [Publish a version](#3-publish-a-version)
-4. [Monitor & compare versions](#4-monitor--compare-versions)
-5. [Restore a previous version](#5-restore-a-previous-version)
-6. [Embed a survey in a CMS page](#6-embed-a-survey-in-a-cms-page)
+1. [Find your surveys](#1-find-your-surveys)
+2. [Create a survey](#2-create-a-survey)
+3. [Edit a survey](#3-edit-a-survey)
+4. [Publish a version](#4-publish-a-version)
+5. [Compare and restore versions](#5-compare-and-restore-versions)
+6. [Put a survey on a page](#6-put-a-survey-on-a-page)
 7. [Configure survey-style parameters](#7-configure-survey-style-parameters)
-8. [Collect responses](#8-collect-responses)
-9. [Display responses on a page](#9-display-responses-on-a-page)
-10. [Permissions reference](#10-permissions-reference)
-11. [Mobile experience](#11-mobile-experience)
-12. [Troubleshooting](#12-troubleshooting)
+8. [See the answers](#8-see-the-answers)
+9. [Permissions reference](#9-permissions-reference)
+10. [Mobile experience](#10-mobile-experience)
+11. [Troubleshooting](#11-troubleshooting)
 
-> All admin routes live under **Admin → SurveyJS Surveys**. The
-> Plugin Management page at **Admin → System Tools → Plugin
-> Management** is only for installing / updating / removing the
+> The surveys live under **Admin → SurveyJS**. The plugin page at
+> **Admin → Plugins** is only for installing, updating and removing the
 > plugin itself.
 
----
-
-## 1. Create a survey
-
-1. Open **Admin → SurveyJS Surveys**.
-2. Click **New survey** (top-right).
-3. Enter a **name** (free text, shown to the admin) and a **key slug**
-   (URL-safe, used by the `surveyjs` style to reference the survey).
-4. Optionally pick a **theme** (Default / Modern / High contrast).
-5. Click **Create**.
-
-The survey is created as a draft with no versions yet. SurveyJS
-Creator opens immediately.
-The plugin also generates a stable `survey_id` (`SV_...`) for external
-references. The generated `survey_id` is the public identifier.
-
-> **Tip**: the key slug is what you'll paste into the `surveyjs`
-> style's "Survey" dropdown, so pick something meaningful
-> (`patient-intake-v2`, not `survey-1`).
+You only see the buttons for what your roles allow. If a button you
+expect is missing (for example **New survey** or **Delete**), ask an
+administrator; see [Permissions reference](#9-permissions-reference).
 
 ---
 
-## 2. Edit a survey with SurveyJS Creator
+## 1. Find your surveys
 
-The SurveyJS Creator hosts the full Creator v2 UI:
+Open **Admin → SurveyJS**. The list shows the surveys shared with your
+roles.
 
-| Tab          | Purpose                                                 |
-|--------------|---------------------------------------------------------|
-| **Designer**  | Drag-and-drop question editor.                          |
-| **Test**      | Live preview of the survey from the respondent's POV.   |
-| **Logic**     | Conditional show/hide, calculated fields, triggers.     |
-| **JSON**      | Raw JSON view; useful for copy-pasting between surveys. |
-| **Translations** | Multi-locale strings; ships with the host's locales. |
+- **Search** by part of the name or the survey ID.
+- **State** shows the active surveys by default; choose **Archived**
+  or **All** to see the others.
+  An archived survey has an **Archived** badge next to its name.
+- Click **Apply Filters** to show the result. **Reset** goes back to
+  all active surveys; **Refresh** reloads the list.
+- **Answers** is the number of responses. Click it to open them in the
+  Data screen. A dash means you may not see this survey's answers.
+- The icons on each row are, in order: **Answers** (eye), **Edit**
+  (pencil), **Duplicate**, **Archive** and **Delete**. An icon shows only
+  when you may use it: no eye where the count is a dash.
+
+Click a survey's name to open it. A survey has five tabs: **Design**,
+**Answers**, **Versions**, **Usage** and **Settings**. **All surveys** at the top
+takes you back to the list; the browser's back button works too.
+
+---
+
+## 2. Create a survey
+
+1. Click **New survey** (top right).
+2. Enter a name. Only editors see it; you can change it later in
+   **Settings**.
+3. Click **Create and edit**.
+
+The survey opens on the **Design** tab, empty and not published. It gets
+a survey ID (`SV_...`) that never changes; the page section stores this
+ID.
+
+To start from an existing survey, click **Duplicate** on its row. The
+copy is a new draft with the same questions and no answers; publish it
+when it is ready.
+
+---
+
+## 3. Edit a survey
+
+The **Design** tab holds the SurveyJS editor:
+
+| Tab | Purpose |
+|---|---|
+| **Designer** | Add, arrange and set up questions. |
+| **Preview** | The survey as a participant sees it. |
+| **Logic** | Show or hide questions, calculated values, triggers. |
+| **JSON Editor** | The survey as text; useful to copy between surveys. |
+| **Translation** | Every text of the survey per language, side by side. Participants see the page's language; a missing translation shows the default text. |
+
+The survey always has the site's look and follows light and dark mode,
+so there is no theme to choose.
+
+- **Save draft** (or the editor's own save button) keeps your work.
+  Participants do not see a draft.
+- "Unsaved changes" means you have edits that are not saved yet. The
+  browser warns you if you close or reload the page then. Moving to
+  another tab of the survey keeps your edits.
+- When the survey is saved in another window or by someone else, an
+  open editor shows that draft right away if you have no unsaved
+  changes. If you do, it keeps them and warns you; **Load the saved
+  version** switches to the other draft.
+- If someone else saved the survey while you were editing, saving
+  stops and asks you to either **load the saved version** (your edits
+  are dropped) or **overwrite with your version**.
+- When someone else has the survey open, a note names them.
+- Without the right to edit, the editor is read-only.
 
 ### Rich-text editing
 
-For text fields that accept HTML (`description`, `title`, `html`,
-`correctAnswerText`), the plugin can opt the host's Tiptap-based
-rich-text editor into the Creator's property grid. To enable it
-**per-survey**:
+For text that accepts formatting (descriptions, titles, HTML), the
+plugin can switch the editor's text boxes to a rich-text editor. Per
+survey:
 
-1. Open the **JSON** tab of the Creator.
-2. Add `"richTextEditor": true` at the top level of the survey
-   definition.
-3. Save. The relevant property editors switch from a plain `<input>`
-   to the Tiptap toolbar.
+1. In the **Designer**, select the survey itself and open
+   **General**.
+2. Turn on **Rich-text editor (Tiptap)**.
+3. Save and reopen the survey.
 
-> **Why per-survey?** Some surveys ship to mobile devices that don't
-> bundle Tiptap; keeping it opt-in lets you decide which surveys
-> need it.
+### Texts of the plugin questions
 
-### Mantine theming
+The plugin's own question types (video, GPX track, voice recording)
+show a few texts of their own: button labels and short hints. Select
+the question in the **Designer**; the texts are in its property panel:
 
-The Creator is mounted inside a Mantine `Paper` shell so the
-toolbar, modals, and panel chrome inherit the host's color scheme
-and spacing. The respondent-facing renderer (`survey-react-ui`)
-defaults to its own theme — switch it to the **Default** theme in
-the survey's *Themes* tab to get the Mantine-bridged colors.
+| Question | Texts | Panel group |
+|---|---|---|
+| Voice recording | Record, Record again, Stop, the "ready" hint | General |
+| GPX track | Choose a GPX file, Choose another file, No file chosen | General |
+| Video | The message shown when the participant skips a required video | Validation |
 
----
+Like a question title, each text has one value per survey language:
+switch the language at the top of the editor, or fill them all in the
+**Translation** tab. A text you leave empty shows its English default.
 
-## 3. Publish a version
+Status messages (recording time, "saving", an upload error, a refused
+microphone) are in English.
 
-A survey is *always* served from a **version**, never directly from
-the draft. The Designer header shows the publish state at a glance:
-
-- **Draft only** badge — never been published. The runtime style
-  cannot serve the survey yet.
-- **Published vN** badge — at least one revision exists; the public
-  renderer serves the latest one.
-- **N unpublished changes** orange badge — the draft differs from the
-  latest published revision. Counts pages, questions, and settings
-  that were added / removed / modified / moved.
-
-The **Publish** button (orange) is **only enabled when there are
-unpublished changes**. This prevents redundant revisions that contain
-no real difference. When the draft is identical to the published
-version, the button is disabled and the helper text reads "Publish
-is disabled until you make changes".
-
-To publish:
-
-1. Edit the survey in the Creator. The orange badge updates as you
-   work.
-2. Click **Publish (N)** in the Designer header. `N` is the live
-   change count.
-3. The plugin creates a new immutable `survey_versions` row, computes
-   a SHA-256 over the definition, and sets it as the current version
-   (`surveys.id_current_survey_versions`).
-4. The change badge resets to zero and the **Published vN+1** badge
-   updates immediately.
-
-Every published version is durable; you cannot delete a version that
-has even one response attached to it.
-
-> **You cannot rename or remove a question that already has responses.**
-> A question's **name** is its permanent storage key — it is how every saved
-> answer is linked across versions. If your draft renames or deletes a question
-> that already has stored responses, **Publish is rejected** with a clear
-> message. To change the *wording* a respondent sees, edit the question's
-> **title** instead (the title is only a display label and is always safe to
-> change). To ask something genuinely new, add a **new** question with a new
-> name. This is what keeps your collected data from splitting into two columns
-> when you edit a live survey.
-
-> **Renaming**: hover the survey name in the Designer header and
-> click the pencil icon (or double-click the title) to rename inline
-> without leaving the Designer. The same shortcut is available in the
-> survey list (pencil icon next to each row, or **right-click → Rename**).
+The survey's language is the page's language: when a participant switches
+the site or the app to German, the survey shows its German texts (where you
+translated them) and the survey's own buttons in German (Weiter,
+Abschliessen). SurveyJS's own words are included for English, German, French
+and Italian.
 
 ---
 
-## 4. Monitor & compare versions
+## 4. Publish a version
 
-The **Versions** tab on the survey detail page shows:
+Participants always get a published **version**, never the draft. The
+bar above the editor shows where you are:
 
-| Column        | What it tells you                                  |
-|---------------|----------------------------------------------------|
-| Compare       | Two checkboxes per row to select base + target.    |
-| Revision      | Auto-incremented integer with `current` badge.     |
-| Published at  | Local timestamp (server stores UTC).               |
-| By            | User id that published this revision.              |
-| SHA-256       | Content hash; identical hashes = identical JSON.   |
-| Restore       | Promote that version back to the live one.        |
+- **Not published yet**: participants cannot answer the survey.
+- **Published vN**: participants get version N.
+- **N unpublished changes**: the draft differs from the published
+  version (pages, questions and settings added, removed, changed or
+  moved).
 
-### Comparing two revisions
+**Publish** is only active when there is something to publish. Click it
+to make the current editor content the new version. A published version
+never changes.
 
-1. Tick the **Compare** checkbox on a base revision (turns blue).
-2. Tick a second checkbox to set the target (turns orange).
-3. Click **Compare selected** in the toolbar.
+> **You cannot rename or remove a question that already has answers.**
+> A question's **name** is where its answers are stored. If your changes
+> rename or delete a question that already has answers, publishing is
+> refused with a message. To change the wording, edit the question's
+> **title** (always safe). To ask something new, add a new question.
+>
+> A question nobody has answered yet may still be renamed or removed.
 
-The diff modal renders a structural per-entry table:
-
-| Type      | Meaning                                                      |
-|-----------|--------------------------------------------------------------|
-| added     | Page or question present in target, missing in base.         |
-| removed   | Page or question removed in target.                          |
-| modified  | Same question name, but title / type / required / choices / other fields differ. |
-| moved     | Same question name, different position.                      |
-| setting   | Top-level survey setting changed (title, theme, locale, …). Old / new value shown inline. |
-
-Each row carries a stable path like `pages[0].elements[2]` for easy
-cross-referencing with the JSON editor in the Designer.
-
-### Change-count semantics
-
-The Designer's "N unpublished changes" badge and the comparison modal
-use the **same diff engine** (`frontend/src/admin/definitionDiff.ts`).
-A question reorder counts once as a `moved` entry — not once per
-position — so renumbering ten questions does not inflate the count
-to ten.
+> **A question's name may use letters, digits, `_` and `.`, and must
+> start with a letter** (for example `mood_score`, not `mood score` or
+> `1st`). A few names are used by the system (such as `id` or
+> `language`). Publishing such a name is refused with a message naming
+> the question. The title can be anything.
 
 ---
 
-## 5. Restore a previous version
+## 5. Compare and restore versions
 
-1. Open the **Versions** tab.
-2. Click **Restore** on any non-current row.
-3. The confirmation modal explains that restore is **non-destructive**:
-   - The current published revision stays in the history.
-   - A new revision is created whose definition matches the one you
-     are restoring.
-   - Existing responses keep pointing to the revision they were
-     collected against, so already-collected answers are not lost.
-4. Click **Restore as new revision** (orange button) to confirm.
+The **Versions** tab lists every published version, newest first.
 
-The plugin creates a new `survey_versions` row, flips
-`surveys.id_current_survey_versions` to point at it, and emits a
-Mercure invalidation so any live `surveyjs` style picks up the change
-on the next request.
+To see what changed between two versions:
+
+1. Tick two versions.
+2. Click **Compare selected**.
+
+The comparison names the older version (**Older**) and the newer one
+(**Newer**) with their dates and who published them; the older one always
+comes first, whichever you ticked first. It starts with a few plain
+sentences, for example "Version 4 added German, French and Italian
+translations (22 texts each)", and says how many more changes there are if
+they do not all fit.
+
+Below that:
+
+- **Translations** lists each language once, for example "German added —
+  22 texts" or "German: 3 texts changed". Click a language to see the texts.
+  Translations are not repeated under every question.
+- **Survey settings** shows changes to the survey itself.
+- Each page lists its changed questions with a badge: **Added**,
+  **Removed**, **Changed** or **Moved**. A page gets a badge only when the
+  page itself changed (for example its title); a page that only holds
+  changed questions just groups them. Questions appear with the name the
+  Creator gives their type (for example "Rating Scale"), and a change shows
+  the value before and after.
+
+Questions are matched by their name, so reordering them is only noted ("The
+order of the questions changed"), not listed as changes. **Technical
+details (JSON)** at the bottom opens the raw definitions of both versions.
+
+To go back to another version, click **Restore** on its row and
+confirm. Participants get that version again from now on, and the
+editor is reset to it (unsaved or unpublished edits are replaced). No
+version is deleted or added; the list marks the one participants get
+as **current**. Answers already given keep the version they were given
+with. **Restore** shows only if you may publish.
 
 ---
 
-## 6. Embed a survey in a CMS page
+## 6. Put a survey on a page
 
-The plugin contributes a **`surveyjs`** style. To embed a survey:
+1. Open the page in **Admin → Pages** and add a section with the style
+   **SurveyJS**.
+2. In the section's **Survey** field, pick the survey. You can only
+   pick surveys shared with your roles.
+3. Set how it behaves on this page (see section 7) and save.
 
-1. Open **Admin → Pages → \<your-page\> → Sections**.
-2. Add a new section of style **`surveyjs`**.
-3. Set the section's fields:
-   - **Survey** — pick the survey by key slug (dropdown is populated
-     from `surveys.survey_id`).
-   - **Mode** — `interactive` (default) or `readonly`.
-   - **Submit redirect** — optional path to redirect to on submit.
-   - **Save partial answers** — if true, the runtime POSTs partial
-     state on every page change (Mercure-broadcast for resume).
-4. Save the section.
+The section shows the latest published version. Archived surveys are
+not shown to participants.
 
-The frontend renderer downloads the version pointed to by
-`surveys.id_current_survey_versions`, mounts `survey-react-ui`, and
-posts every answer through the host's `dataTables` write API. No
-host-frontend code changes are required.
+To see where a survey is placed, open its **Usage** tab. It lists each page
+that shows the survey (the name opens the page editor) and whether it is in the
+draft, the published page or both, and the actions that use it. Places you may
+not open are only counted. An archived survey is marked there: no page shows
+it. The delete dialog shows the same list and warns while the survey is still
+in use.
+
+A section made before 2026-11-30 keeps its survey, but the field is now
+stored by the survey's number instead of its key: open such a section and pick
+the survey again before you change it.
 
 ---
 
 ## 7. Configure survey-style parameters
 
-The `surveyjs` style exposes the following fields. All are stored on
-the section, so different pages can pin different parameters.
+The `surveyjs` style's fields are stored on the section, so different pages
+can show the same survey with different settings. The server reads every
+limit from the published section; the browser cannot change them.
 
-| Field                 | Default     | Effect                                                          |
-|-----------------------|-------------|-----------------------------------------------------------------|
-| `surveyKeySlug`       | _required_  | Which survey to render.                                          |
-| `mode`                | `interactive` | `readonly` mounts the renderer in display-only mode.            |
-| `themeCode`           | `default`   | Overrides `surveys.theme_code` for this section only.            |
-| `savePartialAnswers`  | `false`     | POST progress after each page change.                            |
-| `redirectOnSubmit`    | _empty_     | Absolute / relative URL; empty means stay on the same page.      |
-| `showProgressBar`     | `auto`      | `off` / `auto` / `top` / `bottom`.                               |
-| `richTextEditor`      | `false`     | Forces rich-text editing for editable fields in the runtime UI.  |
-| `cssVariables`        | _empty_     | JSON map of CSS custom properties to inject (per-section themes).|
-| `analyticsTopicKey`   | _empty_     | Per-section Mercure topic suffix for "answered" events.           |
+| Field | Effect |
+|---|---|
+| Survey (`survey_id`) | Which survey the section shows. |
+| Once Per User / Once Per Schedule | The participant may answer once, or once per daily window. |
+| Start Time / End Time | The daily window when the survey is open, in the participant's timezone. |
+| Timeout (minutes) | The survey closes this long after the participant started it; 0 = off. |
+| Allow Anonymous | Visitors who are not signed in may answer. |
+| Restart on Refresh / Auto-Save Interval | Start over on every reload / save progress every N seconds. |
+| Redirect At End / Close Popup On Save | Where to go, or close the page's popup, after submitting. |
+| Save as PDF | The participant can download their answers as a PDF. |
+| URL Parameters / Update Based On / Auto Session Key | Pass link parameters into the survey / continue the row named by a link parameter / give each guest a private link key. |
 
-When a field is left empty, the plugin falls back to the survey-level
-default (theme, rich-text) or the global default (mode).
+### Texts the participant sees
 
----
+All texts are translatable and empty by default. **An empty text shows
+nothing**, except the two error texts, which fall back to a default so a
+participant always knows when their answers were not sent.
 
-## 8. Collect responses
-
-Responses live in two places:
-
-1. **`survey_runs`** — one row per respondent submission (generated
-   `response_id`, status, `id_users`, `id_data_rows`,
-   started/completed timestamps, `progress` JSON for partial answers).
-2. **`survey_answer_links`** — one row per (run, question), linked to
-   the host's `data_cells` so the same answer is visible in the host's
-   Data Browser.
-
-The plugin's **Responses** tab on the survey detail page paginates
-through both tables, joining them so admins see the friendly
-question label rather than the raw `data_cells` row id.
-
-Per-response actions:
-
-- **Export PDF** — requires `surveyjs.surveys.export-pdf`.
-- **Hard-delete** — only allowed when GDPR erasure is requested;
-  drops the `survey_runs` row, its links, and the underlying
-  `data_rows` / `data_cells` rows in one transaction.
+| Field | Shown when |
+|---|---|
+| Label - Loading | Next to the spinner while the survey loads (empty: spinner only). |
+| Label - Login Required | To a visitor who is not signed in, when anonymous answers are off. |
+| Label - Survey Not Active | Outside the start and end time. |
+| Label - Survey Done | When the participant comes back after answering and once per user / per schedule blocks another answer. |
+| Label - Survey Timeout | When the timeout ran out while answering. |
+| Label - Submitting | Next to the spinner while the answers are sent (empty: spinner only). |
+| Success Title / Success Message | After submitting (the same fields as a core form). |
+| Button - New Response | After submitting, a button to answer again. Never shown with once per user or once per schedule. |
+| Error Title / Error Message | When the answers could not be sent (empty: a default text). |
 
 ---
 
-## 9. Display responses on a page
+## 8. See the answers
 
-The plugin contributes a second style: **`surveyjsAnswers`**, which
-renders a respondent's own answers (or, with the
-`surveyjs.surveys.view-responses` permission, every response). Drop
-it on any page to give respondents a "Here's what you answered"
-view.
+Each survey has its own data table in the **Data** screen, like any
+form. Every response is one row, with one column per question:
 
-Common fields:
+- A participant who saved progress but has not submitted yet has a row
+  marked **started** or **updated**.
+- A submitted response is marked **finished**.
 
-| Field             | Effect                                              |
-|-------------------|-----------------------------------------------------|
-| `surveyKeySlug`   | Which survey to summarize.                          |
-| `scope`           | `self` (default) / `all` (admin only).               |
-| `groupByQuestion` | `true` shows per-question aggregates.                |
-| `chartTypes`      | JSON map of question name → `bar`/`pie`/`heatmap`.   |
+To list, filter, export (CSV, Excel, JSON) or delete answers, use the
+**Data** screen. **Answers in Data screen** on the survey, or the
+answer count in the survey list, opens the right table.
 
----
+The survey's **Answers** tab shows:
 
-## 10. Permissions reference
+- how many responses are finished and how many are started but not
+  finished;
+- a chart per question for the finished responses (updates by itself
+  when new responses come in);
+- **Look at one response**: enter a record ID from the Data screen (or
+  a response ID) and click **Show**. The response is drawn as the
+  survey, read-only, with the version it was given with. **PDF**
+  downloads it.
 
-The plugin seeds three permissions in its install migration:
-
-| Permission                          | Granted via roles                |
-|-------------------------------------|----------------------------------|
-| `surveyjs.surveys.manage`           | Survey authors / admins          |
-| `surveyjs.surveys.view-responses`   | Researchers / data analysts      |
-| `surveyjs.surveys.export-pdf`       | Researchers (optional)           |
-
-Bind them through the host's **Admin → User Management → Roles**
-page. The plugin's UI gates every action on these — for example, the
-**Versions → Make current** button only shows when the user has
-`surveyjs.surveys.manage`.
+You need the right to see the survey's data table for all of this; see
+the next section.
 
 ---
 
-## 11. Mobile experience
+## 9. Permissions reference
+
+Five permissions say what a role may do with surveys at all:
+
+| Permission                | Lets a role                                      |
+|---------------------------|--------------------------------------------------|
+| `surveyjs.survey.read`    | open the SurveyJS screens (needed for any of the others in the admin) |
+| `surveyjs.survey.create`  | create surveys                                   |
+| `surveyjs.survey.update`  | edit surveys                                     |
+| `surveyjs.survey.publish` | publish a new version or restore an old one      |
+| `surveyjs.survey.delete`  | delete surveys; their answers and files stay in Data as a deleted table, which an admin can restore or erase (once a survey has answers, the role also needs Delete on its data table) |
+
+Which surveys a role may use is set separately: open **Admin → Roles**,
+choose **Surveys permissions** in the role's menu and tick the rights
+per survey, like pages and data tables. Ticking Update or Delete also
+ticks **View**, because a survey you cannot see cannot be changed. When
+you create a survey, your
+roles that may create surveys get every right on it.
+
+Who may see a survey's answers is set on its data table in the same
+screen (**Data tables permissions**). The roles that could edit the
+survey get that right when the first answer arrives.
+
+To put a survey on a page you need to be allowed to edit the page and
+to see the survey.
+
+---
+
+## 10. Mobile experience
 
 The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`) hosts the
 **official SurveyJS runtime** inside a self-contained WebView, so the
-mobile app and CMS mobile preview have **full parity with web**:
+mobile app and CMS mobile preview work like web for almost everything:
 mobile users fill in every question type, get the same validation and
 conditional logic, **submit a real response**, see the completion
-screen, and follow the configured redirect. Submitting from the CMS
+screen, and follow the configured redirect. The differences: rich text
+is a plain text box in the app, a GPX answer shows its distance and
+points without the map, PDF export is web-only, and the app shows the
+plugin's question types regardless of their feature flags. Submitting from the CMS
 mobile preview stores a real response exactly like web preview.
 
 See the [Mobile guide](./mobile-guide.md) for the supported/unsupported
@@ -321,7 +351,7 @@ WebView + typed host-services bridge design.
 
 ---
 
-## 12. Troubleshooting
+## 11. Troubleshooting
 
 ### "The survey is empty / shows a spinner forever"
 

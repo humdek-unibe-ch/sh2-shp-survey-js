@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators and deployers.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-03.
+Last verified: 2026-12-01 (versioning, mobile compatibility and npm publish); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 This guide explains how to **publish** the plugin so it shows up in
@@ -206,9 +206,9 @@ validates but skips the publish step and emits a CI warning.
    `plugin.json` and the host verifies the published packages match:
    - `plugin.json` (`version`, `mobile.version`, `backend.composer.version`),
    - `composer.json` (`version` — must equal `plugin.json#version`),
-   - `frontend/package.json`,
-   - `mobile/package.json`,
-   - `mobile/src/index.ts` (`PLUGIN_VERSION`).
+   - `frontend/package.json` and `mobile/package.json` (and the plugin version in their `package-lock.json` files),
+   - `frontend/src/index.ts` and `mobile/src/index.ts` (`PLUGIN_VERSION`),
+   - the docs that pin the version (`AGENTS.md`, "Version bump synchronization", has the full list).
 2. Update `CHANGELOG.md`.
 3. Run the local checks (`vendor/bin/phpstan analyse -c backend/phpstan.neon.dist --memory-limit=1G`, and in `mobile/`: `npm run typecheck` + `npm test` + `npm run build`).
 4. Commit, tag (`git tag vX.Y.Z`), and push the tag.
@@ -219,7 +219,8 @@ validates but skips the publish step and emits a CI warning.
 The mobile renderer is gated by the mobile renderer contract
 (`@selfhelp/shared` `MOBILE_RENDERER_VERSION`). When the mobile renderer
 contract changes, raise `plugin.json#compatibility.mobile` to the first
-shared version that ships the feature (currently `^0.2.0`, the typed
+renderer version that ships the feature (currently `>=0.4.0`: uploads,
+permission requests and device storage; `0.2.0` was the typed
 host-services bridge) and bump the host preview snapshot accordingly (see
 "Bundling into the mobile preview" below).
 
@@ -255,12 +256,11 @@ package cannot autolink native code). The host
 (`sh-selfhelp_mobile`) and the `selfhelp-mobile-preview` image must have
 `react-native-webview` installed; the host already does (Expo-pinned).
 
-CI handles the mobile publish automatically: when the `NPM_TOKEN`
-secret is set, `publish-to-registry.yml` builds and runs
-`npm publish --access public` for `mobile/` on every `v*` tag (it is a
-no-op if that exact version is already on npm). Set `NPM_TOKEN` to an
-npm automation token with publish rights on the `@selfhelp` scope, at the
-org level so every plugin repo inherits it.
+CI handles the mobile publish automatically: `publish-mobile.yml` runs on
+every `v*` tag (the same tag as `publish-to-registry.yml`) and publishes
+`mobile/` through npm Trusted Publishing (OIDC, no stored token). The first
+version of a package name is published once by hand so a package owner can
+attach the Trusted Publisher (see the header of `publish-mobile.yml`).
 
 To publish manually instead (or to also push the optional frontend
 package), run from the plugin root after the registry push:
@@ -279,8 +279,8 @@ That gives consumers:
 > `@selfhelp/shared` (the host-services bridge). Publish in this order:
 >
 > 1. **Publish `@selfhelp/shared`** at the version the mobile package
->    builds against (currently `^1.16.0`, which adds
->    `MOBILE_RENDERER_VERSION` 0.2.0). It must be on npm first.
+>    builds against (`^1.31.0` in `mobile/package.json`; `MOBILE_RENDERER_VERSION`
+>    is 0.4.0). It must be on npm first.
 > 2. **Regenerate the mobile lock**: in `mobile/`, run `npm install` so
 >    `mobile/package-lock.json` resolves the new `@selfhelp/shared`
 >    (and `react-native-webview`) versions, then commit it. CI uses
@@ -300,16 +300,17 @@ the survey natively (instead of falling back to "Open on web"):
 
 1. In `sh-selfhelp_mobile/web-preview/preview-plugins.json`, set
    `mobileRendererVersion` to the shared `MOBILE_RENDERER_VERSION`
-   (`0.2.0`) and add/update the SurveyJS entry with the published
+   (`0.4.0`) and add/update the SurveyJS entry with the published
    `version` + `mobilePackageVersion`.
 2. Tag `sh-selfhelp_mobile` so the `selfhelp-mobile-preview` image
    rebuilds, bundling `@selfhelp/sh2-shp-survey-js-mobile` at that
    version (it must also carry `react-native-webview`).
 3. Verify in CMS mobile preview: fill → validate → submit → a real
-   `SurveyRun` is created → completion shown → redirect handled.
+   response row is created in the survey's data table → completion shown →
+   redirect handled.
 >
 > **Where to keep credentials?** Run `npm login` once on the developer
-> machine for manual publishes; for CI use the `NPM_TOKEN` secret above.
+> machine for manual publishes; CI needs no npm secret (Trusted Publishing).
 
 ## Publishing the backend Composer package (optional)
 

@@ -4,31 +4,76 @@ SPDX-License-Identifier: MPL-2.0
 */
 /**
  * Wires the plugin's file pipeline into a SurveyJS runtime model so
- * the four custom question types (`gpx`, `video`, `microphone`,
- * `rich-text`) and the built-in `file` type all upload through the
- * plugin's secure `/files` endpoint instead of base64-embedding the
- * payload into `data_cells`.
+ * the custom question types (`gpx`, `video`, `microphone`) and the
+ * built-in `file` type upload through the plugin's `/files` endpoint,
+ * which stores each file as a core form file of the response, instead
+ * of base64-embedding the payload into `data_cells`.
  *
- * The SurveyJS `onUploadFiles` / `onDownloadFile` / `onClearFiles`
- * events are the only hooks we need: SurveyJS itself stays in charge
- * of question rendering, validation, and answer materialization.
+ * The answer names each file by its key; the server drops the links on
+ * save and adds fresh ones on load. Clearing a file only changes the
+ * answer: the file stays in the response's history, like a core form edit.
+ *
+ * Shared by the web runtime and the app's WebView runtime (mobile), so it
+ * imports no host or map code: each runtime passes what it has.
  */
 
 import type { ISurveyModel } from 'survey-core';
 import type { IUploadedFile } from '../api/surveys';
-import { mountGpxQuestion, mountMicrophoneQuestion, mountVideoQuestion } from './register';
+import type { IGpxTrack } from './gpx';
+import { mountGpxQuestion } from './gpx';
+import { mountMicrophoneQuestion } from './microphone';
+import type { TRecordingRefusal } from './texts';
+import { mountVideoQuestion } from './video';
 
 export interface IRuntimeFileBridge {
     surveyKey: string;
     responseIdProvider: () => string;
     uploadFile: (questionName: string, file: File) => Promise<IUploadedFile>;
-    deleteFile: (fileId: number) => Promise<void>;
+    /** The map of a GPX answer (web: Leaflet); without it the answer shows its numbers only. */
+    renderGpxMap?: (mapEl: HTMLElement, track: IGpxTrack) => Promise<void>;
+    /** Runs before a recording starts (the app asks the system for the microphone); a reason refuses it. */
+    beforeRecording?: () => Promise<TRecordingRefusal | null>;
+    /** A stored file link as this runtime can open it (the app has no BFF); null when it cannot. */
+    fileUrl?: (url: string) => string | null;
+}
+
+/** The server's reason for a refused upload (wrong type, too large, not your response), shown to the participant. */
+export function uploadErrorMessage(error: unknown): string {
+    const body = (error as { body?: { error?: unknown } } | null)?.body;
+    return typeof body?.error === 'string' && body.error !== '' ? body.error : 'The file could not be uploaded.';
+}
+
+/**
+ * Where a custom question draws its own UI: a div of ours inside the question's
+ * content area, so SurveyJS keeps the title, description and padding, and the
+ * inner `file` / `expression` control it renders there is hidden by CSS.
+ */
+export function customQuestionMount(questionElement: HTMLElement): HTMLElement {
+    const content = questionElement.querySelector<HTMLElement>('.sd-question__content') ?? questionElement;
+    content.classList.add('sh2-cq-host');
+    let mount = content.querySelector<HTMLElement>(':scope > .sh2-cq-mount');
+    if (!mount) {
+        mount = document.createElement('div');
+        mount.className = 'sh2-cq-mount';
+        content.appendChild(mount);
+    }
+    return mount;
 }
 
 export function registerCustomQuestionRuntime(
     model: ISurveyModel,
     bridge: IRuntimeFileBridge,
 ): void {
+    // SurveyJS keeps a file inside the answer by default ("store as text");
+    // a file is an upload named by its key instead, whatever the survey says.
+    const questions = (model as unknown as { getAllQuestions?: () => Array<{ getType: () => string; storeDataAsText?: boolean }> }).getAllQuestions?.() ?? [];
+    for (const question of questions) {
+        if (question.getType() === 'file') question.storeDataAsText = false;
+    }
+    const upload = (questionName: string, file: File): Promise<IUploadedFile> =>
+        bridge.uploadFile(questionName, file).catch((error: unknown) => {
+            throw new Error(uploadErrorMessage(error));
+        });
     // Per-question host element mount for the renderers that need a
     // dedicated UI (video player, GPX map, microphone recorder).
     model.onAfterRenderQuestion.add((sender, options) => {
@@ -39,6 +84,7 @@ export function registerCustomQuestionRuntime(
             readOnly: boolean;
             isRequired: boolean;
             getPropertyValue: (name: string) => unknown;
+            getLocalizableStringText?: (name: string) => string;
             customWidget?: unknown;
         };
         const type = q.getType();
@@ -50,31 +96,26 @@ export function registerCustomQuestionRuntime(
                 target.data = { ...target.data, [q.name]: value };
             }
         };
+        if (type !== 'video' && type !== 'gpx' && type !== 'microphone') return;
+        const mount = customQuestionMount(options.htmlElement);
         switch (type) {
             case 'video':
-                mountVideoQuestion(sender, options.htmlElement, q);
+                mountVideoQuestion(sender, mount, q);
                 break;
             case 'gpx':
-                void mountGpxQuestion(options.htmlElement, q, {
+                void mountGpxQuestion(mount, q, {
                     setAnswer,
-                    uploadFile: (name, file) => bridge.uploadFile(name, file).then((u) => ({
-                        id: u.id,
-                        downloadUrl: u.downloadUrl,
-                        filename: u.filename,
-                    })),
+                    uploadFile: upload,
+                    renderMap: bridge.renderGpxMap,
                 });
                 break;
             case 'microphone':
-                void mountMicrophoneQuestion(options.htmlElement, q, {
+                void mountMicrophoneQuestion(mount, q, {
                     setAnswer,
-                    uploadFile: (name, file) => bridge.uploadFile(name, file).then((u) => ({
-                        id: u.id,
-                        downloadUrl: u.downloadUrl,
-                        filename: u.filename,
-                    })),
+                    uploadFile: upload,
+                    prepare: bridge.beforeRecording,
+                    fileUrl: bridge.fileUrl,
                 });
-                break;
-            default:
                 break;
         }
     });
@@ -85,36 +126,43 @@ export function registerCustomQuestionRuntime(
             options.callback('error');
             return;
         }
-        const responseId = bridge.responseIdProvider();
         const question = options.question as { name?: string } | undefined;
         const questionName = options.name ?? question?.name ?? 'file';
 
-        Promise.all(files.map((file) => bridge.uploadFile(questionName, file).then((entry) => ({ file, entry }))))
+        Promise.all(files.map((file) => upload(questionName, file).then((entry) => ({ file, entry }))))
             .then((uploaded) => {
                 options.callback(
                     'success',
                     uploaded.map(({ file, entry }) => ({
                         file,
                         content: JSON.stringify({
-                            id: entry.id,
+                            key: entry.key,
                             url: entry.downloadUrl,
                             filename: entry.filename,
                             mimeType: entry.mimeType,
-                            sizeBytes: entry.sizeBytes,
-                            sha256: entry.sha256,
-                            responseId,
                         }),
                     })),
                 );
             })
-            .catch(() => {
-                options.callback('error');
+            .catch((error: unknown) => {
+                options.callback('error', error instanceof Error ? error.message : uploadErrorMessage(error));
             });
     });
 
     model.onDownloadFile.add((_sender, options) => {
+        // `content` is the pointer `{key, url, ...}` as JSON (or, from older answers, a URL).
         const value = options.content as string | { url?: string; content?: string } | undefined;
-        const url = typeof value === 'string' ? value : value?.url ?? value?.content;
+        let url = typeof value === 'string' ? value : value?.url ?? value?.content;
+        if (typeof url === 'string' && url.startsWith('{')) {
+            try {
+                url = (JSON.parse(url) as { url?: string }).url;
+            } catch {
+                url = undefined;
+            }
+        }
+        if (typeof url === 'string' && url !== '' && bridge.fileUrl) {
+            url = bridge.fileUrl(url) ?? undefined;
+        }
         if (typeof url === 'string' && url !== '') {
             options.callback('success', url);
             return;
@@ -122,38 +170,8 @@ export function registerCustomQuestionRuntime(
         options.callback('error');
     });
 
+    // The file stays in the response's history; clearing only changes the answer.
     model.onClearFiles.add((_sender, options) => {
-        const value = options.value as
-            | { id?: number }
-            | Array<{ id?: number }>
-            | string
-            | undefined;
-        const ids: number[] = [];
-        const collect = (entry: unknown): void => {
-            if (entry && typeof entry === 'object' && 'id' in entry) {
-                const candidate = (entry as { id?: unknown }).id;
-                if (typeof candidate === 'number' && Number.isFinite(candidate)) {
-                    ids.push(candidate);
-                }
-            } else if (typeof entry === 'string') {
-                try {
-                    collect(JSON.parse(entry));
-                } catch {
-                    // ignore — not a pointer payload.
-                }
-            }
-        };
-        if (Array.isArray(value)) {
-            value.forEach((entry) => collect(entry));
-        } else {
-            collect(value);
-        }
-        if (ids.length === 0) {
-            options.callback('success');
-            return;
-        }
-        Promise.all(ids.map((id) => bridge.deleteFile(id).catch(() => undefined)))
-            .then(() => options.callback('success'))
-            .catch(() => options.callback('error'));
+        options.callback('success');
     });
 }

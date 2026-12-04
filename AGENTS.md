@@ -4,7 +4,28 @@ Before returning anything print in chat `❤️AGENTS.md` so that we know the ru
 
 ## Project Overview
 
-This is the SelfHelp plugin `sh2-shp-survey-js`. It provides SurveyJS v2 integration for the SelfHelp CMS: a Mantine-themed Survey Creator for admins, a public-runtime SurveyJS style, optional GPX / Video / rich-text custom question types, a response dashboard, and a readonly mobile renderer.
+This is the SelfHelp plugin `sh2-shp-survey-js`. It provides SurveyJS v3 integration for the SelfHelp CMS: a Mantine-themed Survey Creator for admins, a public-runtime SurveyJS style, optional GPX / Video / microphone / rich-text custom question types, a response dashboard, and an interactive mobile renderer (the official SurveyJS runtime in a WebView; `mobile.readonly` is `false` in `plugin.json`).
+
+Layout: `backend/` (Symfony bundle `Humdek\SurveyJsBundle`), `frontend/` (Vite ESM runtime bundle `dist/plugin.esm.js` + `dist/plugin.css`), `mobile/` (npm package `@selfhelp/sh2-shp-survey-js-mobile`), `plugin.json` (manifest), `scripts/` (build, install, publish), `docs/` (start at `docs/README.md`).
+
+### Plugin contracts an agent must know
+
+Details live in `docs/developer/architecture.md` and `docs/developer/mobile-architecture.md`; the code wins if they disagree.
+
+- **Host plugin API only (plugin API `0.3.0`, `pluginApiVersion` in `plugin.json`).** The backend reaches the core only through the host plugin API: the record writer (`saveFor`, `saveWithoutOwner`, `deleteRecord`, column labels), `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`, `PluginResourceServiceInterface` (grants) and the public-section helpers. Answers are rows of the core data table; uploads are core form files. Do not add direct core-table writes, grant code or `role_data_access` writes. `compatibility.selfhelp` is an open floor (`>=0.2.0`); `compatibility.mobile` is `>=0.4.0`.
+- **Version pinning.** Every answer write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<n>`); a signed-in participant keeps the version they started on after a new one is published.
+- **Placing a survey.** The section field is `survey_id` and holds the survey's id (the old `survey_js` key field is renamed through `renamedFrom`). The core checks that the editor may view the survey; the plugin has no placing check of its own.
+- **Page language and colour scheme come from the host.** Both hosts pass the typed `page` (`IPluginStylePage`: `locale`, `colorScheme`, id, preview, route); the survey takes its language from `page.locale` (in the app an older host's `values.language` is the fallback) and the app style forwards a switch to the WebView with `SET_LOCALE`. SurveyJS's own words ship for de/fr/it; English comes with `survey-core`. The app survey follows the app's light/dark mode (`INIT.theme`, `SET_THEME`; SurveyJS default light/dark themes without brand colours). Do not hardcode a survey language or colours.
+- **Texts are translated in the Creator, not in code.** The labels and hints of the custom questions (voice recording, GPX, video) are localizable question properties with English defaults, edited in the Creator's Translation tab (the designer loads every language SurveyJS ships). Do not add fixed or built-in per-language strings to the questions.
+- **Custom question look.** Custom questions mount inside the question's content area and use SurveyJS `sd-action` buttons, so SurveyJS keeps the title and padding.
+- **Mobile WebView bridge (protocol 3, `BRIDGE_PROTOCOL_VERSION` in `mobile/src/bridge/messages.ts`).** The WebView renders; the native host makes every authenticated call and never hands the token to the WebView. Protocol 3 adds uploads (`UPLOAD_FILE` / `UPLOAD_RESULT`), microphone permission (`REQUEST_PERMISSION` / `PERMISSION_RESULT`) and the guest key kept in the host's device storage. It needs mobile renderer `0.4.0` in the host app; older apps degrade. Keep `messages.ts`, `SurveyJsStyle.tsx` and `SurveyWebviewApp.tsx` in step, then regenerate the bundled HTML with `npm --prefix mobile run build:webview` (`mobile/src/webview/generated/runtimeHtml.ts` is generated, never hand-edited).
+- **Feature flags** `gpx`, `video`, `microphone`, `pdf-export` (default off) and `rich-text`, `dashboard`, `collab-editing` (default on) are read on web through `pluginApi.isFeatureEnabled`; the app ignores flags.
+- **Settings and secrets.** The licence key (`license_key`), the two signing secrets (`file_url_secret`, `visitor_secret`) and the link lifetime (`file_url_ttl_seconds`) are plugin settings read through `SurveyJsSettings`; environment variables override them. A secret never falls back to a host secret.
+- **Who is calling** comes from `PluginCallerInterface`, names from `PluginUserDirectoryInterface`. `HostBoundaryTest` fails when the code reads `_jwt_payload`, `kernel.secret` or `APP_SECRET`.
+- **Versions and delete.** Versions live in the core revision journal, only through `SurveyHistory`; `surveys` holds the live copy. Deleting marks and keeps the access rights; read surveys with `findLive()`.
+- **Link codes.** The code in a link names a response, the claim token opens it (`SurveyClaim`). Guest key and token are stored only as hashes.
+- **Usage tab.** A survey's Usage tab and delete dialog show the host's where-used list (`api.ui.ResourceUsageList`).
+- **Checks.** Frontend: `npm --prefix frontend run typecheck` and `npm --prefix frontend test`. Mobile: `npm --prefix mobile run typecheck` and `npm --prefix mobile test`. Backend, from the plugin root: `vendor/bin/phpunit --configuration backend/phpunit.xml.dist --bootstrap vendor/autoload.php` and `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist --memory-limit=1G`.
 
 ## Critical execution rule
 
@@ -251,13 +272,14 @@ the plugin version, update together:
   required host/renderer contract changes);
 - `composer.json` — `version`;
 - `frontend/package.json` and `mobile/package.json` — `version` (and any
-  `@selfhelp/shared` range you now require, plus its `package-lock.json`
-  entry);
+  `@selfhelp/shared` range you now require), plus the matching
+  `frontend/package-lock.json` and `mobile/package-lock.json` entries (each
+  lock file carries the plugin version twice);
 - `frontend/src/index.ts` and `mobile/src/index.ts` — the `PLUGIN_VERSION`
   constant;
 - `CHANGELOG.md`;
 - docs that pin the version (`docs/reference/manifest.md` example,
-  `docs/developer/*` "Applies to").
+  `docs/developer/*` "Applies to" / status lines, `docs/operations/install.md`).
 
 Follow plugin version semantics (patch = code only; minor = ships a DB
 migration; major = breaking + `pluginApiVersion`/`compatibility` update).
@@ -291,7 +313,8 @@ convention.
 Every plugin MUST also ship a `.env.example` documenting the
 `SELFHELP_SIGNING_KEY` / `SELFHELP_SIGNING_KEY_ID` /
 `SELFHELP_ADMIN_TOKEN` / `SELFHELP_API_BASE` / `SELFHELP_BACKEND_PATH`
-/ `SELFHELP_REGISTRY_PATH` env variables the scripts consume. The
+/ `SELFHELP_REGISTRY_PATH` env variables (plus the local-only
+`SELFHELP_PLUGIN_DEV_SIGNING_KEY`) the scripts consume. The
 scripts auto-load `<plugin-root>/.env` via Node 22's
 `process.loadEnvFile`. NEVER commit `.env`.
 

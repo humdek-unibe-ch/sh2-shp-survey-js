@@ -8,84 +8,118 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Controller\Api\V1;
 
+use App\Exception\ServiceException;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyRun;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
-use Humdek\SurveyJsBundle\Repository\SurveyAnswerLinkRepository;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyRunRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyDashboardService;
-use Humdek\SurveyJsBundle\Service\SurveyExportService;
+use Humdek\SurveyJsBundle\Service\SurveyEditorNames;
+use Humdek\SurveyJsBundle\Service\SurveyFileAnswers;
+use Humdek\SurveyJsBundle\Service\SurveyHistory;
 use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyPdfService;
+use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
+use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
 use Humdek\SurveyJsBundle\Service\SurveyService;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
+use Humdek\SurveyJsBundle\Service\SurveyVersionAuthors;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 
 /**
  * Admin Surveys API.
  *
  * Wired through manifest-declared routes (host's `ApiRouteLoader`
- * resolves them at runtime). Permission gating is enforced by the
- * host `ApiSecurityListener`; this controller does NOT re-check
- * permissions.
+ * resolves them at runtime). The host `ApiSecurityListener` checks the
+ * route permission (`surveyjs.survey.*`); each action then checks the
+ * caller's grant on that survey ({@see SurveyAccessService}), or for its
+ * answers the grant on the survey's data table.
  */
 #[AsController]
 final class SurveysAdminController
 {
+    /** Someone else saved the draft since the caller loaded it (`data.reason`). */
+    public const REASON_DRAFT_CONFLICT = 'draft_conflict';
+    /** Publishing would rename or remove a question that has answers. */
+    public const REASON_ANSWERED_QUESTION_RENAMED = 'answered_question_renamed';
+    /** A live data table took the name of the answers' table of the survey to restore. */
+    public const REASON_ANSWERS_NAME_TAKEN = 'answers_name_taken';
+    /** A question takes a column name the plugin or the core uses. */
+    public const REASON_RESERVED_QUESTION_NAME = 'reserved_question_name';
+
     public function __construct(
-        private readonly EntityManagerInterface $em,
+        private readonly SurveyJsApi $api,
         private readonly SurveyRepository $surveys,
-        private readonly SurveyRunRepository $runs,
-        private readonly SurveyVersionRepository $versions,
-        private readonly SurveyAnswerLinkRepository $answerLinks,
+        private readonly SurveyHistory $history,
+        private readonly SurveyResponseStore $responseStore,
         private readonly SurveyService $surveyService,
         private readonly SurveyDashboardService $dashboardService,
-        private readonly SurveyExportService $exportService,
         private readonly SurveyPdfService $pdfService,
+        private readonly SurveyAccessService $access,
         private readonly SurveyJsRealtimePublisher $realtime,
+        private readonly SurveyFileAnswers $fileAnswers,
+        private readonly SurveyVersionAuthors $versionAuthors,
+        private readonly SurveyEditorNames $editors,
     ) {
     }
 
     public function list(): JsonResponse
     {
-        $items = $this->surveys->findAllActive();
-        return new JsonResponse([
-            'data' => array_map(fn (Survey $survey) => $this->summarize($survey), $items),
+        $items = $this->access->readable($this->surveys->findAllNewestFirst());
+        $rights = $this->access->rightsFor($items);
+
+        return $this->api->success([
+            'items' => array_map(fn (Survey $survey) => $this->summarize($survey, $rights[(int) $survey->getId()]), $items),
+            'deletedItems' => $this->deletedSurveys(),
+            'canCreate' => $this->access->canCreate(),
         ]);
     }
 
     public function create(Request $request): JsonResponse
     {
+        $invalid = $this->api->invalid($request, 'requests/admin_survey_create');
+        if ($invalid !== null) {
+            return $invalid;
+        }
         $body = $this->decode($request);
         $name = (string) ($body['name'] ?? '');
         $definition = is_array($body['definition'] ?? null) ? $body['definition'] : [];
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         if (trim($name) === '') {
-            return new JsonResponse(['error' => 'name is required.'], 422);
+            return $this->api->failure('name is required.', 422);
         }
         $survey = $this->surveyService->createSurvey(trim($name), $definition, $userId);
-        return new JsonResponse(['data' => $this->summarize($survey)], 201);
+        $this->access->changed($survey, false);
+        return $this->api->success($this->summarize($survey), 201);
     }
 
     public function get(int $id): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
         }
-        return new JsonResponse(['data' => $this->detail($survey)]);
+        if (!$this->access->can($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
+        }
+        return $this->api->success($this->detail($survey));
     }
 
     public function update(int $id, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
+            return $this->forbidden();
+        }
+        $invalid = $this->api->invalid($request, 'requests/admin_survey_update');
+        if ($invalid !== null) {
+            return $invalid;
         }
         $body = $this->decode($request);
         if (isset($body['name'])) {
@@ -99,32 +133,71 @@ final class SurveysAdminController
             $survey->setArchived((bool) $body['archived']);
         }
         $this->surveyService->archive($survey, $survey->isArchived());
-        return new JsonResponse(['data' => $this->summarize($survey)]);
+        // The name, theme and archived flag reach the pages that show the survey.
+        $this->access->changed($survey, true);
+        return $this->api->success($this->summarize($survey));
     }
 
     public function delete(int $id): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::DELETE)) {
+            return $this->forbidden();
+        }
+        if ($this->responseStore->hasDataTable($survey) && !$this->access->canOnResponses($survey, SurveyAccessService::DELETE)) {
+            return $this->api->failure('Deleting the survey deletes its answers, which needs the delete grant on its data table.', 403);
         }
         $this->surveyService->delete($survey);
-        return new JsonResponse(['data' => ['deleted' => true]]);
+        // Not the host's `deleted()`: that removes the grants, and a restored survey needs them.
+        $this->access->changed($survey, true);
+        return $this->api->success(['deleted' => true]);
+    }
+
+    /** Brings a deleted survey back; whoever may delete it may restore it. */
+    public function restore(int $id): JsonResponse
+    {
+        $survey = $this->surveys->find($id);
+        if (!$survey instanceof Survey || !$survey->isDeleted()) {
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::DELETE)) {
+            return $this->forbidden();
+        }
+        try {
+            $this->surveyService->restore($survey);
+        } catch (ServiceException $e) {
+            if ($e->getCode() !== 409) {
+                throw $e;
+            }
+            return $this->api->failure('Another data table now has the name of the answers of this survey. Delete that table in Data first.', 409, self::REASON_ANSWERS_NAME_TAKEN);
+        }
+        $this->access->changed($survey, true);
+        return $this->api->success($this->summarize($survey));
     }
 
     public function publishVersion(int $id, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
+            return $this->forbidden();
+        }
+        $invalid = $this->api->invalid($request, 'requests/admin_survey_publish');
+        if ($invalid !== null) {
+            return $invalid;
         }
         $body = $this->decode($request);
-        $userId = $this->userId($request);
-        try {
-            if (array_key_exists('definition', $body)) {
-                if (!is_array($body['definition'])) {
-                    return new JsonResponse(['error' => 'definition must be an object.'], 422);
-                }
+        $userId = $this->access->userId();
+        if (array_key_exists('definition', $body)) {
+            if (!is_array($body['definition'])) {
+                return $this->api->failure('definition must be an object.', 422);
+            }
+            try {
                 $this->surveyService->saveDraft(
                     $survey,
                     $this->normaliseSurveyDefinition($body['definition']),
@@ -132,81 +205,116 @@ final class SurveysAdminController
                     $userId,
                     (bool) ($body['force'] ?? false),
                 );
+            } catch (\DomainException $e) {
+                if ($e->getCode() === 409) {
+                    return $this->api->failure($e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
+                }
+                throw $e;
             }
+        }
+        // The draft is saved by now, also when publishing is refused below:
+        // the editor reloads the survey to carry on from that draft.
+        try {
             $version = $this->surveyService->publishDraft($survey, $userId);
         } catch (\DomainException $e) {
-            // 409: draft conflict or an immutable-key violation (issue #56) -
-            // a renamed/removed answered question.name.
+            // 409: a question with answers renamed or removed (issue #56).
             if ($e->getCode() === 409) {
-                return new JsonResponse([
-                    'error' => $e->getMessage(),
-                    'data' => $this->detail($survey),
-                ], 409);
+                return $this->api->failure($e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED);
+            }
+            // 422: a question takes a name the system uses as a column.
+            if ($e->getCode() === 422) {
+                return $this->api->failure($e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME);
             }
             throw $e;
         }
-        return new JsonResponse(['data' => [
+        // Participants get the new version: the pages that show the survey reload it.
+        $this->access->changed($survey, true);
+        return $this->api->success([
             'id' => $survey->getId(),
             'surveyId' => $survey->getSurveyId(),
             'revision' => $version->getRevision(),
             'createdAt' => $version->getCreatedAt()->format(DATE_ATOM),
             'draftHash' => $survey->getDraftDefinitionSha256(),
-        ]]);
+        ]);
     }
 
     public function saveDraft(int $id, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
+            return $this->forbidden();
+        }
+        $invalid = $this->api->invalid($request, 'requests/admin_survey_draft');
+        if ($invalid !== null) {
+            return $invalid;
         }
         $body = $this->decode($request);
         $definition = is_array($body['definition'] ?? null) ? $body['definition'] : null;
         if (!is_array($definition)) {
-            return new JsonResponse(['error' => 'definition required.'], 422);
+            return $this->api->failure('definition required.', 422);
         }
         try {
             $this->surveyService->saveDraft(
                 $survey,
                 $this->normaliseSurveyDefinition($definition),
                 $this->stringOrNull($body['expectedDraftHash'] ?? null),
-                $this->userId($request),
+                $this->access->userId(),
                 (bool) ($body['force'] ?? false),
             );
         } catch (\DomainException $e) {
             if ($e->getCode() === 409) {
-                return new JsonResponse([
-                    'error' => $e->getMessage(),
-                    'data' => $this->detail($survey),
-                ], 409);
+                return $this->api->failure($e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
             }
             throw $e;
         }
+        // Only editors see a draft.
+        $this->access->changed($survey, false);
 
-        return new JsonResponse(['data' => $this->detail($survey)]);
+        return $this->api->success($this->detail($survey));
     }
 
     public function versions(int $id): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
         }
-        return new JsonResponse(['data' => array_map(
-            fn (SurveyVersion $version) => $this->versionSummary($version),
-            $this->versions->findForSurvey($survey),
-        )]);
+        if (!$this->access->can($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
+        }
+        $versions = $this->history->list($survey);
+        $authors = $this->versionAuthors->forVersions($versions);
+        return $this->api->success(array_map(
+            fn (SurveyVersion $version) => $this->versionSummary($version, $authors[$version->getRevision()]),
+            $versions,
+        ));
     }
 
     public function restoreVersion(int $id, int $versionId, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
-        $version = $this->versions->find($versionId);
-        if (!$survey instanceof Survey || !$version instanceof SurveyVersion) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+        $survey = $this->surveys->findLive($id);
+        if (!$survey instanceof Survey) {
+            return $this->api->failure('Not found.', 404);
         }
-        $this->surveyService->restoreVersion($survey, $version, $this->userId($request));
-        return new JsonResponse(['data' => $this->detail($survey)]);
+        if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
+            return $this->forbidden();
+        }
+        try {
+            $this->surveyService->restoreVersion($survey, $versionId, $this->access->userId());
+        } catch (\DomainException $e) {
+            return match ($e->getCode()) {
+                404 => $this->api->failure('Not found.', 404),
+                409 => $this->api->failure($e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED),
+                422 => $this->api->failure($e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME),
+                default => throw $e,
+            };
+        }
+        // The restored version is the one participants get now.
+        $this->access->changed($survey, true);
+        return $this->api->success($this->detail($survey));
     }
 
     /**
@@ -218,227 +326,182 @@ final class SurveysAdminController
      */
     public function getVersion(int $id, int $versionId): JsonResponse
     {
-        $survey = $this->surveys->find($id);
-        $version = $this->versions->find($versionId);
-        if (!$survey instanceof Survey || !$version instanceof SurveyVersion) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+        $survey = $this->surveys->findLive($id);
+        if (!$survey instanceof Survey) {
+            return $this->api->failure('Not found.', 404);
         }
-        if ($version->getSurvey()->getId() !== $survey->getId()) {
-            return new JsonResponse(['error' => 'Version does not belong to this survey.'], 400);
+        if (!$this->access->can($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
         }
-        return new JsonResponse(['data' => [
-            ...$this->versionSummary($version),
+        $version = $this->history->find($survey, $versionId);
+        if ($version === null) {
+            return $this->api->failure('Not found.', 404);
+        }
+        return $this->api->success([
+            ...$this->versionSummary($version, $this->versionAuthors->forVersions([$version])[$version->getRevision()]),
             'definition' => $version->getDefinition(),
-        ]]);
+        ]);
     }
 
     public function presence(int $id, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->access->can($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
+        }
+        $invalid = $this->api->invalid($request, 'requests/admin_survey_presence');
+        if ($invalid !== null) {
+            return $invalid;
         }
         $body = $this->decode($request);
         $state = (string) ($body['state'] ?? 'editing');
         if (!in_array($state, ['editing', 'idle', 'left'], true)) {
-            return new JsonResponse(['error' => 'Invalid state.'], 422);
+            return $this->api->failure('Invalid state.', 422);
         }
-        $userId = $this->userId($request);
+        $userId = $this->access->userId();
         if ($userId === null) {
-            return new JsonResponse(['error' => 'Authenticated user required.'], 401);
+            return $this->api->failure('Authenticated user required.', 401);
         }
-        $this->realtime->surveyEditingPresence($survey, $userId, $this->userName($request, $userId), $state);
-        return new JsonResponse(['data' => ['published' => true]]);
+        $this->realtime->surveyEditingPresence($survey, $userId, $this->editors->displayName($userId), $state);
+        // `userId` lets the editor drop its own presence events from the topic.
+        return $this->api->success(['published' => true, 'userId' => $userId]);
     }
 
     public function dashboard(int $id): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
         }
-        return new JsonResponse(['data' => $this->dashboardService->buildSummary($survey)]);
+        if (!$this->canReadAnswers($survey)) {
+            return $this->forbidden();
+        }
+        return $this->api->success($this->dashboardService->buildSummary($survey));
     }
 
     /**
-     * Flat row payload consumed by the SurveyAnalyticsTabulator-based
-     * admin table. The full SurveyJS definition is included so the
-     * client-side SurveyAnalytics package can render charts without a
-     * second round-trip.
+     * Finished responses as flat rows for the charts of the Answers tab,
+     * with the SurveyJS definition so `survey-analytics` needs no second
+     * request.
      */
     public function dashboardResults(int $id, Request $request): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
+        }
+        if (!$this->canReadAnswers($survey)) {
+            return $this->forbidden();
         }
         $limit = min(20000, max(1, (int) $request->query->get('limit', 5000)));
-        return new JsonResponse(['data' => $this->dashboardService->buildResults($survey, $limit)]);
+        $results = $this->dashboardService->buildResults($survey, $limit);
+        // The photo, GPX and voice lists of the Answers tab link each file like the response detail does.
+        $results['rows'] = array_map($this->fileAnswers->answersToClient(...), $results['rows']);
+
+        return $this->api->success($results);
     }
 
     /**
-     * List responses for a survey. Used by the admin Responses tab.
-     *
-     * Paginated; default page=1, limit=50. The full answer payload is
-     * NOT inlined here — clients should follow `/responses/{rid}` (when
-     * implemented) for the answer cells.
+     * Whether the caller may see the survey's answers (the Answers tab): the
+     * read grant on its data table, or, before the first answer created the
+     * table, the read grant on the survey (the list shows 0 answers then).
      */
-    public function responses(int $id, Request $request): JsonResponse
+    private function canReadAnswers(Survey $survey): bool
     {
-        $survey = $this->surveys->find($id);
-        if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
-        }
-
-        $page = max(1, (int) $request->query->get('page', 1));
-        $limit = min(200, max(1, (int) $request->query->get('limit', 50)));
-        $offset = ($page - 1) * $limit;
-
-        $items = $this->runs->findRecentForSurvey($survey, $limit, $offset);
-        $total = $this->runs->countForSurvey($survey);
-
-        return new JsonResponse([
-            'data' => [
-                'items' => array_map(static fn($run) => [
-                    'id' => $run->getId(),
-                    'responseId' => $run->getResponseId(),
-                    'surveyId' => $survey->getSurveyId(),
-                    'revision' => $run->getVersion()->getRevision(),
-                    'userId' => $run->getIdUser(),
-                    'startedAt' => $run->getStartedAt()->format(DATE_ATOM),
-                    'completedAt' => $run->getCompletedAt()?->format(DATE_ATOM),
-                    'status' => $run->getStatus(),
-                ], $items),
-                'page' => $page,
-                'limit' => $limit,
-                'total' => $total,
-            ],
-        ]);
+        return $this->responseStore->hasDataTable($survey)
+            ? $this->access->canOnResponses($survey, SurveyAccessService::READ)
+            : $this->access->can($survey, SurveyAccessService::READ);
     }
 
     /**
-     * PDF export of a single survey response. Gated by the
-     * `surveyjs.surveys.export-pdf` permission and the `pdf-export`
-     * feature flag (off by default). The actual rendering is delegated
-     * to `SurveyPdfService`, which currently returns a 501 stub —
-     * implementation follows the PDF question's roadmap.
+     * PDF of a single survey response (`SurveyPdfService`: a PDF when dompdf
+     * is installed, else a printable page).
      */
     public function responsePdf(int $id, string $rid): Response
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
         }
-        $run = $this->resolveRun($survey, $rid);
-        if ($run === null) {
-            return new JsonResponse(['error' => 'Response not found.'], 404);
+        if (!$this->access->canOnResponses($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
+        }
+        $record = $this->resolveResponse($survey, $rid);
+        if ($record === null) {
+            return $this->api->failure('Response not found.', 404);
         }
 
-        return $this->pdfService->renderResponse($survey, $run);
+        return $this->pdfService->renderResponse($survey, $record);
     }
 
     /**
-     * Delete a single response (the matching `survey_run` and its
-     * answer links). Requires `surveyjs.surveys.delete-responses`.
-     * The host data_tables row stays untouched so the CMS Data
-     * Management browser keeps its audit trail; an operator can
-     * delete it from there separately.
+     * One response with its answers, to draw it as the survey (admin Answers
+     * tab). The list of responses and their deletion are the core data screen's.
      */
-    public function deleteResponse(int $id, string $rid, Request $request): JsonResponse
-    {
-        $survey = $this->surveys->find($id);
-        if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
-        }
-        $run = $this->resolveRun($survey, $rid);
-        if ($run === null) {
-            return new JsonResponse(['error' => 'Response not found.'], 404);
-        }
-        $responseId = $run->getResponseId();
-        $this->em->wrapInTransaction(function () use ($run): void {
-            $this->em->remove($run);
-            $this->em->flush();
-        });
-        $userId = is_int($request->attributes->get('_auth_user_id')) ? (int) $request->attributes->get('_auth_user_id') : null;
-        $this->realtime->surveyResponseDeleted($survey, $responseId, $userId);
-        return new JsonResponse(['data' => ['deleted' => true]]);
-    }
-
-    /**
-     * Server-side CSV export. Gated by
-     * `surveyjs.surveys.export-csv` at the route layer.
-     */
-    public function exportResponsesCsv(int $id): Response
-    {
-        $survey = $this->surveys->find($id);
-        if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
-        }
-        return $this->exportService->streamCsv($survey);
-    }
-
-    /**
-     * Server-side XLSX export. Gated by
-     * `surveyjs.surveys.export-xlsx` at the route layer. Returns a
-     * 501 with an actionable error message when
-     * `phpoffice/phpspreadsheet` is not installed.
-     */
-    public function exportResponsesXlsx(int $id): Response
-    {
-        $survey = $this->surveys->find($id);
-        if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
-        }
-        return $this->exportService->streamXlsx($survey);
-    }
-
-    /**
-     * Server-side JSON export. Gated by
-     * `surveyjs.surveys.export-json` at the route layer.
-     */
-    public function exportResponsesJson(int $id): Response
-    {
-        $survey = $this->surveys->find($id);
-        if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
-        }
-        return $this->exportService->streamJson($survey);
-    }
-
     public function responseDetail(int $id, string $rid): JsonResponse
     {
-        $survey = $this->surveys->find($id);
+        $survey = $this->surveys->findLive($id);
         if (!$survey instanceof Survey) {
-            return new JsonResponse(['error' => 'Not found.'], 404);
+            return $this->api->failure('Not found.', 404);
         }
-        $run = $this->resolveRun($survey, $rid);
-        if ($run === null) {
-            return new JsonResponse(['error' => 'Response not found.'], 404);
+        if (!$this->access->canOnResponses($survey, SurveyAccessService::READ)) {
+            return $this->forbidden();
+        }
+        $record = $this->resolveResponse($survey, $rid);
+        if ($record === null) {
+            return $this->api->failure('Response not found.', 404);
         }
 
-        return new JsonResponse(['data' => [
-            'id' => $run->getId(),
-            'responseId' => $run->getResponseId(),
-            'surveyId' => $survey->getSurveyId(),
-            'revision' => $run->getVersion()->getRevision(),
-            'userId' => $run->getIdUser(),
-            'startedAt' => $run->getStartedAt()->format(DATE_ATOM),
-            'completedAt' => $run->getCompletedAt()?->format(DATE_ATOM),
-            'status' => $run->getStatus(),
-            'answers' => array_map(static fn ($link) => [
-                'questionName' => $link->getQuestionName(),
-                'questionType' => $link->getQuestionType(),
-                'value' => $link->getAnswerValue(),
-                'sanitizedHtml' => $link->isSanitizedHtml(),
-            ], $this->answerLinks->findForRun($run)),
-        ]]);
+        return $this->api->success([
+            ...$this->responseSummary($survey, $record),
+            'answers' => $this->fileAnswers->answersToClient($record->answers),
+        ]);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function summarize(Survey $survey): array
+    private function responseSummary(Survey $survey, SurveyResponseRecord $record): array
     {
+        return [
+            'id' => $record->recordId,
+            'responseId' => $record->responseId,
+            'surveyId' => $survey->getSurveyId(),
+            'revision' => $record->revision,
+            'userId' => $record->userId,
+            'userName' => $record->userName,
+            'lastSavedAt' => $record->lastChangedAt?->format(DATE_ATOM),
+            'finished' => $record->isFinished(),
+            'pageNo' => $record->pageNo,
+            'language' => $record->language,
+        ];
+    }
+
+    /**
+     * `rights` says which actions the caller may take on the survey, so the
+     * screen hides the others; `dataTableId` links its answers in the core
+     * data screen and is set only for a caller who may read them.
+     *
+     * Before the first response there is no data table and nothing to hide:
+     * the count is 0. Once it exists, the count needs the read grant on it,
+     * and deleting the survey also needs the delete grant on it, as
+     * {@see delete()} checks.
+     *
+     * @param array{update: bool, publish: bool, delete: bool}|null $rights null: computed here
+     * @return array<string, mixed>
+     */
+    private function summarize(Survey $survey, ?array $rights = null): array
+    {
+        $rights ??= $this->access->rightsFor([$survey])[(int) $survey->getId()];
+        $tableId = $this->responseStore->dataTableId($survey);
+        $readsAnswers = $tableId === null || $this->access->canOnResponses($survey, SurveyAccessService::READ);
+        if ($tableId !== null && $rights['delete']) {
+            $rights['delete'] = $this->access->canOnResponses($survey, SurveyAccessService::DELETE);
+        }
+
         return [
             'id' => $survey->getId(),
             'surveyId' => $survey->getSurveyId(),
@@ -450,7 +513,10 @@ final class SurveysAdminController
             'draftHash' => $survey->getDraftDefinitionSha256(),
             'draftUpdatedAt' => $survey->getDraftUpdatedAt()?->format(DATE_ATOM),
             'draftUpdatedByUserId' => $survey->getDraftUpdatedByUserId(),
-            'responseCount' => $this->runs->countForSurvey($survey),
+            // A count of answers is answers' data: only with the data-table grant.
+            'responseCount' => !$readsAnswers ? null : ($tableId === null ? 0 : $this->responseStore->list($survey, 0, 1)['total']),
+            'dataTableId' => $readsAnswers ? $tableId : null,
+            'rights' => $rights,
         ];
     }
 
@@ -467,16 +533,17 @@ final class SurveysAdminController
     }
 
     /**
+     * @param array{id: int, name: string, email: ?string}|null $createdBy null: published by the system, or by a user the host no longer knows
      * @return array<string, mixed>
      */
-    private function versionSummary(SurveyVersion $version): array
+    private function versionSummary(SurveyVersion $version, ?array $createdBy): array
     {
         return [
-            'id' => $version->getId(),
+            // The routes name a version by its number.
+            'id' => $version->getRevision(),
             'revision' => $version->getRevision(),
             'createdAt' => $version->getCreatedAt()->format(DATE_ATOM),
-            'createdByUserId' => $version->getCreatedByUserId(),
-            'definitionSha256' => $version->getDefinitionSha256(),
+            'createdBy' => $createdBy,
         ];
     }
 
@@ -493,42 +560,46 @@ final class SurveysAdminController
         return is_array($decoded) ? $decoded : [];
     }
 
-    private function userId(Request $request): ?int
-    {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload) && isset($payload['id_users'])) {
-            return (int) $payload['id_users'];
-        }
-        return null;
-    }
-
-    private function userName(Request $request, int $fallbackId): string
-    {
-        $payload = $request->attributes->get('_jwt_payload');
-        if (is_array($payload)) {
-            foreach (['user_name', 'username', 'email'] as $key) {
-                if (isset($payload[$key]) && is_string($payload[$key]) && $payload[$key] !== '') {
-                    return $payload[$key];
-                }
-            }
-        }
-        return 'User #' . $fallbackId;
-    }
-
     private function stringOrNull(mixed $value): ?string
     {
         return is_string($value) && $value !== '' ? $value : null;
     }
 
-    private function resolveRun(Survey $survey, string $rid): ?SurveyRun
+    /**
+     * The deleted surveys the caller may restore.
+     *
+     * @return list<array{id: int|null, surveyId: string, name: string, deletedAt: string|null}>
+     */
+    private function deletedSurveys(): array
     {
-        $run = ctype_digit($rid)
-            ? $this->runs->find((int) $rid)
-            : $this->runs->findOneByResponseId($rid);
+        $surveys = $this->access->readable($this->surveys->findAllNewestFirst(true));
+        $rights = $this->access->rightsFor($surveys);
+        $items = [];
+        foreach ($surveys as $survey) {
+            if ($rights[(int) $survey->getId()]['delete']) {
+                $items[] = [
+                    'id' => $survey->getId(),
+                    'surveyId' => $survey->getSurveyId(),
+                    'name' => $survey->getName(),
+                    'deletedAt' => $survey->getDeletedAt()?->format(DATE_ATOM),
+                ];
+            }
+        }
 
-        return $run !== null && $run->getSurvey()->getId() === $survey->getId()
-            ? $run
-            : null;
+        return $items;
+    }
+
+    private function forbidden(): JsonResponse
+    {
+        return $this->api->failure('You have no grant on this survey.', 403);
+    }
+
+    /** A response of this survey by record id (digits) or response id. */
+    private function resolveResponse(Survey $survey, string $rid): ?SurveyResponseRecord
+    {
+        return ctype_digit($rid)
+            ? $this->responseStore->findByRecordId($survey, (int) $rid)
+            : $this->responseStore->findByResponseId($survey, $rid);
     }
 
     /**

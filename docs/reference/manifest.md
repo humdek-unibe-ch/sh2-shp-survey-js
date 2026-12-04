@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-06-29.
+Last verified: 2026-12-04 (required `file_url_secret` / `visitor_secret`; plugin API 0.4.0, request headers); 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -14,10 +14,10 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 | --- | --- |
 | `id` | `sh2-shp-survey-js` |
 | `name` | SurveyJS |
-| `version` | 0.3.4 |
-| `pluginApiVersion` | 0.1.0 |
-| `compatibility.selfhelp` | `>=0.1.0` (open-ended minimum: the plugin-API axis, not the core axis, is the breakage contract). Survey storage works on any host; the question-title → column `display_name` enrichment is a progressive enhancement that needs core `>=0.1.23` (the `saveData()` field-labels parameter) and is silently skipped below it. |
-| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55` |
+| `version` | 0.4.0 |
+| `pluginApiVersion` | 0.4.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers; 0.4.0 for `security.requestHeaders`). The web host loads it only with `@selfhelp/shared` 1.36.0 or newer (plugin API 0.4.0) |
+| `compatibility.selfhelp` | `>=0.2.0` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
+| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
 
 It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by this v2 plugin).
@@ -26,13 +26,14 @@ It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by th
 
 - Backend bundle: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle`; migrations namespace `Humdek\SurveyJsBundle\Migrations`; Composer package `humdek/sh2-shp-survey-js`.
 - Frontend runtime: `dist/plugin.esm.js` + `dist/plugin.css` (format `esm`); dev entrypoint `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`.
-- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `^0.2.0` and the host-provided `react-native-webview` peer.
+- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage; an older app degrades) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
 
 ## Security
 
 - `trustLevel`: `official`. `signing.required`: `false`.
-- Capabilities: `backendBundle`, `databaseMigrations`, `readDataTables`, `writeDataTables`, `lookupOwnGroup`, `frontendStyles`, `mobileStyles`, `adminPages`, `realtimePublish`, `secretAccess`.
+- Capabilities: `backendBundle`, `databaseMigrations`, `readDataTables`, `writeDataTables`, `lookupOwnGroup`, `lookupExtend`, `frontendStyles`, `mobileStyles`, `adminPages`, `realtimePublish`, `secretAccess`.
 - CSP / external hosts: `img-src` allows `https://*.tile.openstreetmap.org` and `https://*.basemaps.cartocdn.com` for the GPX question's Leaflet preview. No `script-src 'unsafe-eval'` is required.
+- Request headers (`requestHeaders`, plugin API 0.4.0): `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`. The host adds them to its CORS allow-list while the plugin is enabled, so the mobile app in a browser can send the guest secrets as headers; they never travel in the URL.
 
 ## Permissions
 
@@ -40,18 +41,31 @@ All default to the `admin` role:
 
 | Key | Allows |
 | --- | --- |
-| `surveyjs.surveys.manage` | Create, edit, publish, delete surveys. |
-| `surveyjs.surveys.view-responses` | View responses + dashboard. |
-| `surveyjs.surveys.export-pdf` | Export responses as PDF. |
-| `surveyjs.surveys.delete-responses` | Delete individual responses. |
-| `surveyjs.surveys.export-csv` | Export responses as CSV. |
-| `surveyjs.surveys.export-xlsx` | Export responses as Excel. |
-| `surveyjs.surveys.export-json` | Export responses as JSON. |
-| `surveyjs.surveys.upload-files` | Upload files attached to public submissions. |
+| `surveyjs.survey.read` | Open the SurveyJS admin screens (page and menu entry), like `admin.page.read` for pages. |
+| `surveyjs.survey.create` | Create surveys. The creator's roles that hold it get all four rights on the new survey. |
+| `surveyjs.survey.update` | Edit the surveys the role has the update grant on. |
+| `surveyjs.survey.publish` | Publish or restore a version of a survey the role may update. |
+| `surveyjs.survey.delete` | Delete the surveys the role has the delete grant on. |
+
+A permission says what a role may do at all; the grant says on which surveys.
+Surveys are the data-access resource type `surveyjs_survey` (declared under
+`lookups`), granted per role on the "Permissions for role" screen like pages,
+data tables and assets. The admin role may do everything and gets no grants.
+
+Who may see, export or delete a survey's answers is the grant on its data
+table (`sh2_surveyjs_<survey id>`), through the core data screens; the plugin's
+dashboard, responses and PDF need one of the four permissions plus that grant.
+When the data table is created, the roles that may edit the survey get a grant
+on it; after that the two grants are independent.
+
+Placing a survey on a page needs the update right on the page and a view grant
+on the survey. The core checks the grant (C8) from the style's `resourceFields`
+(`survey_id` maps to the resource type `surveyjs_survey`) on section save and
+import; the plugin has no placing check of its own.
 
 ## Data access
 
-- Owned tables: `surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`, `survey_files`, `survey_response_drafts` (Doctrine entities `Survey`, `SurveyVersion`, `SurveyRun`, `SurveyAnswerLink`, `SurveyFile`, `SurveyResponseDraft`).
+- Owned tables: `surveys` (Doctrine entity `Survey`). Survey versions are in the core revision journal. Uploads are core form files. Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
 - Owned data-table prefix: `sh2_surveyjs_`.
 - Reads host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`, `lookups`, `languages`.
 - Writes host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`.
@@ -62,8 +76,8 @@ Submissions land in the host `data_tables` / `data_rows` / `data_cols` / `data_c
 
 | Topic | Required permission |
 | --- | --- |
-| `surveys/{surveyId}/responses` | `surveyjs.surveys.view-responses` |
-| `surveys/{surveyId}/editing` | `surveyjs.surveys.manage` |
+| `surveys/{surveyId}/responses` | `surveyjs.survey.read` |
+| `surveys/{surveyId}/editing` | `surveyjs.survey.update` |
 
 ## Feature flags
 
@@ -77,38 +91,46 @@ Submissions land in the host `data_tables` / `data_rows` / `data_cols` / `data_c
 | `dashboard` | on |
 | `collab-editing` | on |
 
+The web frontend reads the flags through the host (`isFeatureEnabled`; the admin's global switch in the Plugins screen decides). The mobile app ignores flags.
+
 ## Lookups
 
 Plugin-owned lookup group `surveyJsTheme`: `default`, `modern`, `high-contrast`.
+Entry `surveyjs_survey` in the core lookup `resourceTypes` (data access, H6).
 
 ## Styles and admin pages
 
-- Styles: `surveyjs` (embeds a published survey) and `gpxMap` (standalone GPX map renderer). Both are `frontendStyles` and cannot have children; grouped under the plugin's `Plugin: SurveyJS` style group.
-- Admin page: slug `surveys`, label `SurveyJS`, permission `surveyjs.surveys.manage`, icon `tabler-clipboard-list`.
+- Section field `survey_id` (field type `select-survey-js`) holds the survey's id; `renamedFrom` (`survey_js`, `survey-js`) keeps older sections working.
+- Styles: `surveyjs` (embeds a published survey) and `gpx-map` (draws a route from `sample_points`); declared in the manifest with their fields (`styleGroups`, `fieldTypes`, `fields`, `styles[].fields`), which the host installer writes (rule 7.8). Both are `frontendStyles` and cannot have children; grouped under the plugin's `Plugin: SurveyJS` style group.
+- Admin page: slug `surveys`, label `SurveyJS`, permission `surveyjs.survey.read`, icon `tabler-clipboard-list`. The host opens the page only for users holding it.
 
 ## API routes
 
-Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` and public routes under `/cms-api/v1/plugins/sh2-shp-survey-js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions).
+Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` and public routes under `/cms-api/v1/plugins/sh2-shp-survey-js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions). The participant routes (`published`, `progress`, `submit`, `edit`, `files`) say `"public": true` and name no permission: the host refuses a route that does neither (rule 4.9), and the plugin's controller decides who may use the section (page ACL, the section's settings).
 
 | Group | Base path | Permission |
 | --- | --- | --- |
-| Surveys CRUD + drafts | `/admin/.../surveys[/{id}]` | `surveyjs.surveys.manage` |
-| Versions (create/list/get/restore) | `/admin/.../surveys/{id}/versions` | `surveyjs.surveys.manage` |
-| Presence | `/admin/.../surveys/{id}/presence` | `surveyjs.surveys.manage` |
-| Dashboard + responses | `/admin/.../surveys/{id}/dashboard`, `/responses` | `surveyjs.surveys.view-responses` |
-| Response PDF | `/admin/.../responses/{rid}/pdf` | `surveyjs.surveys.export-pdf` |
-| Response delete | `/admin/.../responses/{rid}` (DELETE) | `surveyjs.surveys.delete-responses` |
-| Bulk export (csv/xlsx/json) | `/admin/.../responses/export/{format}` | `surveyjs.surveys.export-{format}` |
-| License key + health | `/admin/.../license-key`, `/health` | `surveyjs.surveys.manage` |
-| Public survey (published/submit/progress/edit/files/choices) | `/plugins/.../published/{key}/...` | public (no route permission) |
+| List, read, versions | `/admin/.../surveys[/{id}]`, `/versions` (GET) | any `surveyjs.survey.*` + read grant |
+| Presence | `/admin/.../surveys/{id}/presence` (POST) | `create`, `update`, `publish` or `delete` |
+| Create | `/admin/.../surveys` (POST) | `surveyjs.survey.create` |
+| Edit, draft | `/admin/.../surveys/{id}` (PUT), `/draft` | `surveyjs.survey.update` + update grant |
+| Publish, restore | `/admin/.../surveys/{id}/versions` (POST), `/restore` | `surveyjs.survey.publish` + update grant |
+| Delete | `/admin/.../surveys/{id}` (DELETE) | `surveyjs.survey.delete` + delete grant |
+| Answers: counts, chart rows, one response, its PDF | `/admin/.../surveys/{id}/dashboard[/results]`, `/responses/{rid}[/pdf]` (GET) | any `surveyjs.survey.*` + read grant on the data table |
+| License key | `/admin/.../license-key` | any `surveyjs.survey.*` |
+| Public survey (published/submit/progress/edit/files) | `/plugins/.../published/{key}/...` | public; the core section check decides (page, section) |
 
-The health endpoint (`/admin/plugins/sh2-shp-survey-js/health`, service `humdek.surveyjs.health_check`) backs the manifest `health` declaration.
+The plugin has no route that lists, exports or deletes responses (removed in wave 8): that is the core Data screen, under the grant on the survey's data table.
+
+The list reply is `{items, canCreate}`; every survey in it and the single-survey reply carry `rights: {update, publish, delete}` (route permission plus grant) and `dataTableId` (null before the first response or without the read grant on the table), so the admin screen shows only the actions that will succeed. A refused save or publish says why in `data.reason`: `draft_conflict` (409, someone else saved the draft), `answered_question_renamed` (409, a question with answers renamed or removed; the draft is saved), `reserved_question_name` (422; the draft is saved).
+
+No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tagged `selfhelp.plugin.health_check`, and the host's report (`GET /admin/plugins/sh2-shp-survey-js/health`, the plugin's Health tab) runs it in process.
 
 ## Configuration
 
-| Env var | Description |
-| --- | --- |
-| `SURVEYJS_LICENSE_KEY` | Optional SurveyJS license key. Read only by the admin license-key endpoint; never logged or echoed to non-admins. |
+The secrets `file_url_secret` (signs download links of uploads) and `visitor_secret` (signs the visitor cookie) are required plugin settings (`"required": true`); the number `file_url_ttl_seconds` (default 3600) is optional. `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_VISITOR_SECRET` and `SURVEYJS_FILE_URL_TTL_SECONDS` override them. The secrets have no default and no fallback to the host's `APP_SECRET`: without the first, uploads have no links; without the second, no visitor cookie is used. The plugin page flags them until set; the health check also warns while one is missing.
+
+The licence key is the plugin setting `license_key` (manifest `settings`, a secret the host stores and never sends back in full, C14). The environment variable `SURVEYJS_LICENSE_KEY` overrides it (`envOverride`). It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 
 ## Versioning
 

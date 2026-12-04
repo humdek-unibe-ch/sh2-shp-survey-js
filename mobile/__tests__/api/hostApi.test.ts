@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import {
     SurveyHostError,
+    discardProgress,
     fetchDraft,
     loadPublishedSurvey,
     saveProgress,
@@ -45,26 +46,36 @@ function recordingHost(
 }
 
 const ok = (data: unknown): IMobileHostResponse => ({ ok: true, status: 200, data: { data } });
+const ref = { pageId: 494, sectionId: 4141 };
+
+/** Every call names page and section in the query and carries the run's guest key in a header, never in the URL. */
+function expectSectionQuery(req: IMobileHostRequest, extra: Record<string, unknown> = {}): void {
+    expect(req.query).toMatchObject({ page_id: 494, section_id: 4141, ...extra });
+    expect(req.query).not.toHaveProperty('guest_key');
+    expect(String(req.headers?.['X-SurveyJs-Guest-Key'])).toMatch(/^[0-9a-f]{32}$/);
+}
 
 describe('loadPublishedSurvey', () => {
-    it('GETs the published route, echoes runtime config in the query, and unwraps the envelope', async () => {
-        const { host, calls } = recordingHost(() =>
-            ok({ surveyId: 'k', definition: { pages: [] }, tokens: {}, extraParams: {} }),
-        );
-        const published = await loadPublishedSurvey(host, 'my key', { oncePerUser: true }, { foo: 'bar' });
+    it('GETs the published route for its page and section, sends no config of its own, and unwraps the envelope', async () => {
+        const { host, calls } = recordingHost(() => ok({ surveyId: 'k', definition: { pages: [] }, extraParams: {} }));
+        const published = await loadPublishedSurvey(host, 'my key', ref);
 
         expect(published.surveyId).toBe('k');
         const req = calls[0];
         expect(req.method).toBe('GET');
         expect(req.path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/my%20key');
-        // Config travels as the `config` query param (CORS-safe), and NO custom
-        // request header is sent (a custom header trips the backend CORS
-        // allow-list and fails cross-origin with "Network Error").
-        expect(req.query).toEqual({
-            'extraParams[foo]': 'bar',
-            config: JSON.stringify({ oncePerUser: true }),
-        });
-        expect(req.headers).toBeUndefined();
+        expectSectionQuery(req);
+        expect(req.query).not.toHaveProperty('config');
+        // Only the declared guest header: anything else would trip the backend CORS allow-list cross-origin.
+        expect(Object.keys(req.headers ?? {})).toEqual(['X-SurveyJs-Guest-Key']);
+    });
+
+    it('keeps one guest key for the whole app run', async () => {
+        const { host, calls } = recordingHost(() => ok({ surveyId: 'k', definition: {}, extraParams: {} }));
+        await loadPublishedSurvey(host, 'k', ref);
+        await loadPublishedSurvey(host, 'k', ref);
+
+        expect(calls[0].headers?.['X-SurveyJs-Guest-Key']).toBe(calls[1].headers?.['X-SurveyJs-Guest-Key']);
     });
 });
 
@@ -72,31 +83,53 @@ describe('saveProgress / fetchDraft', () => {
     it('PUTs progress and GETs the draft on the progress route', async () => {
         const { host, calls } = recordingHost((req) =>
             req.method === 'PUT'
-                ? ok({ responseId: 'R_1', pageNo: 1, payload: {}, lastSavedAt: 't', expiresAt: 't' })
-                : ok({ responseId: 'R_1', pageNo: 1, payload: { data: { q: 1 } }, lastSavedAt: 't', expiresAt: 't' }),
+                ? ok({ responseId: 'R_1', pageNo: 1, payload: {}, lastSavedAt: 't' })
+                : ok({ responseId: 'R_1', pageNo: 1, payload: { data: { q: 1 } }, lastSavedAt: 't' }),
         );
 
-        const saved = await saveProgress(host, 'k', { responseId: 'R_1', pageNo: 1, payload: { q: 1 } });
+        const saved = await saveProgress(host, 'k', ref, { responseId: 'R_1', pageNo: 1, payload: { q: 1 } });
         expect(saved.responseId).toBe('R_1');
         expect(calls[0].method).toBe('PUT');
         expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
+        expectSectionQuery(calls[0]);
 
-        const draft = await fetchDraft(host, 'k', 'R_1');
+        const draft = await fetchDraft(host, 'k', ref, 'R_1');
         expect(draft?.responseId).toBe('R_1');
         expect(calls[1].method).toBe('GET');
-        expect(calls[1].query).toEqual({ responseId: 'R_1' });
+        expectSectionQuery(calls[1], { responseId: 'R_1' });
+    });
+});
+
+describe('discardProgress', () => {
+    it('DELETEs the progress of the response on the progress route', async () => {
+        const { host, calls } = recordingHost(() => ok(null));
+        await discardProgress(host, 'k', ref, 'R_7');
+
+        expect(calls[0].method).toBe('DELETE');
+        expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
+        expectSectionQuery(calls[0], { responseId: 'R_7' });
     });
 });
 
 describe('submitSurvey', () => {
-    it('POSTs answers + enforce and returns the inner result', async () => {
-        const { host, calls } = recordingHost(() => ok({ runId: 7, responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
-        const result = await submitSurvey(host, 'k', { q1: 'a' }, { oncePerUser: true });
+    it('POSTs the answers and which response this is, never a limit', async () => {
+        const { host, calls } = recordingHost(() => ok({ recordId: 7, responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
+        const result = await submitSurvey(host, 'k', ref, { q1: 'a' }, { responseId: 'R_9', progress: { pageNo: 2 } });
 
         expect(result.responseId).toBe('R_9');
         expect(calls[0].method).toBe('POST');
         expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/submit');
-        expect(calls[0].body).toEqual({ answers: { q1: 'a' }, enforce: { oncePerUser: true } });
+        expectSectionQuery(calls[0]);
+        expect(calls[0].body).toEqual({ answers: { q1: 'a' }, enforce: { responseId: 'R_9', editMode: false, progress: { pageNo: 2 } } });
+    });
+
+    it('reads a refusal reason from the SelfHelp envelope', async () => {
+        const { host } = recordingHost(() => ({
+            ok: false,
+            status: 409,
+            data: { status: 409, error: 'Not open', data: { reason: 'not_active' } },
+        }));
+        await expect(submitSurvey(host, 'k', ref, {})).rejects.toMatchObject({ status: 409, reason: 'not_active' });
     });
 
     it('maps a backend lifecycle error to SurveyHostError with its reason', async () => {
@@ -107,7 +140,7 @@ describe('submitSurvey', () => {
             reason: 'already_submitted_once',
             error: 'Already submitted',
         }));
-        await expect(submitSurvey(host, 'k', {})).rejects.toMatchObject({
+        await expect(submitSurvey(host, 'k', ref, {})).rejects.toMatchObject({
             name: 'SurveyHostError',
             status: 409,
             reason: 'already_submitted_once',
@@ -117,7 +150,7 @@ describe('submitSurvey', () => {
 
     it('flags session expiry on an unrecoverable 401', async () => {
         const { host } = recordingHost(() => ({ ok: false, status: 401, data: null, sessionExpired: true }));
-        const err = await submitSurvey(host, 'k', {}).catch((e) => e);
+        const err = await submitSurvey(host, 'k', ref, {}).catch((e) => e);
         expect(err).toBeInstanceOf(SurveyHostError);
         expect((err as SurveyHostError).sessionExpired).toBe(true);
     });

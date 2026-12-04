@@ -8,12 +8,10 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
+use App\Plugin\Data\PluginDataTableInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyRunRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyVersionRepository;
 
 /**
  * Survey CRUD + version publishing.
@@ -33,9 +31,10 @@ final class SurveyService
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly SurveyRepository $surveys,
-        private readonly SurveyVersionRepository $versions,
+        private readonly SurveyHistory $history,
         private readonly SurveyJsRealtimePublisher $realtime,
-        private readonly SurveyRunRepository $runs,
+        private readonly PluginDataTableInterface $tables,
+        private readonly SurveyAccessService $access,
     ) {
     }
 
@@ -52,6 +51,8 @@ final class SurveyService
             $survey->setDraftDefinition($definition, $userId);
             $this->em->persist($survey);
             $this->em->flush();
+            // In the same transaction: a survey nobody may manage is never left behind.
+            $this->access->grantCreator($survey);
             return $survey;
         });
     }
@@ -91,11 +92,10 @@ final class SurveyService
         // question would orphan or fragment its host data column, so block
         // the publish (title-only edits and new questions stay allowed).
         $this->assertNoRenamedAnsweredQuestions($survey, $definition);
+        $this->assertStorableQuestionNames($definition);
 
         return $this->em->wrapInTransaction(function () use ($survey, $definition, $userId): SurveyVersion {
-            $revision = $this->versions->nextRevision($survey);
-            $version = new SurveyVersion($survey, $revision, $definition, $userId);
-            $this->em->persist($version);
+            $version = new SurveyVersion($survey, $this->history->record($survey, $definition), $definition, $userId);
             $survey->setCurrentVersion($version);
             $this->em->flush();
 
@@ -104,11 +104,15 @@ final class SurveyService
         });
     }
 
-    public function restoreVersion(Survey $survey, SurveyVersion $version, ?int $userId): Survey
+    /** Makes an earlier version live again; like a page's, it keeps its number and adds none. */
+    public function restoreVersion(Survey $survey, int $revision, ?int $userId): Survey
     {
-        if ($version->getSurvey()->getId() !== $survey->getId()) {
-            throw new \DomainException('Version does not belong to this survey.');
-        }
+        $version = $this->history->find($survey, $revision) ?? throw new \DomainException('No such version.', 404);
+        // A restored version goes live like a published one: the same guards
+        // (a version from before a guard existed may break it).
+        $definition = $this->normaliseDefinition($version->getDefinition());
+        $this->assertNoRenamedAnsweredQuestions($survey, $definition);
+        $this->assertStorableQuestionNames($definition);
 
         $survey->setCurrentVersion($version);
         $survey->setDraftDefinition($version->getDefinition(), $userId);
@@ -124,10 +128,37 @@ final class SurveyService
         return $survey;
     }
 
+    /**
+     * Marks the survey and its answer table deleted; nothing is removed (rule
+     * 5.6c). Its versions, answers, files and access rights stay for
+     * {@see restore()}; an admin can erase the answers in Data.
+     */
     public function delete(Survey $survey): void
     {
         $this->em->wrapInTransaction(function () use ($survey): void {
-            $this->em->remove($survey);
+            $table = SurveyResponseStore::tableNameFor($survey);
+            $tableId = $this->tables->findId(SurveyAccessService::PLUGIN_ID, $table);
+            $this->tables->delete(SurveyAccessService::PLUGIN_ID, $table);
+            $this->history->markDeleted($survey);
+            $survey->markDeleted($tableId);
+            $this->em->flush();
+        });
+    }
+
+    /**
+     * Brings a deleted survey back with the answer table that was deleted with it.
+     *
+     * @throws \App\Exception\ServiceException 409 when a live data table took that table's name
+     */
+    public function restore(Survey $survey): void
+    {
+        $this->em->wrapInTransaction(function () use ($survey): void {
+            $tableId = $survey->getDeletedDataTableId();
+            if ($tableId !== null) {
+                $this->tables->restore(SurveyAccessService::PLUGIN_ID, $tableId);
+            }
+            $this->history->restore($survey);
+            $survey->restore();
             $this->em->flush();
         });
     }
@@ -148,13 +179,20 @@ final class SurveyService
         if ($current === null) {
             return;
         }
-        if ($this->runs->countCompletedForSurvey($survey) === 0) {
+        // A question has stored answers when the survey's data table has its
+        // column (SurveyJS sends only answered questions, and every answer key
+        // is a column). A question nobody answered may still go.
+        $columns = $this->tables->columnNames(SurveyAccessService::PLUGIN_ID, SurveyResponseStore::tableNameFor($survey));
+        if ($columns === []) {
             return;
         }
 
         $oldNames = $this->collectQuestionNames($current->getDefinition());
         $newNames = $this->collectQuestionNames($newDefinition);
-        $removed = array_values(array_diff(array_keys($oldNames), array_keys($newNames)));
+        $removed = array_values(array_intersect(
+            array_diff(array_map('strval', array_keys($oldNames)), array_map('strval', array_keys($newNames))),
+            $columns,
+        ));
 
         if ($removed !== []) {
             sort($removed);
@@ -170,6 +208,47 @@ final class SurveyService
     }
 
     /**
+     * A question's name is its column in the survey's data table, so it must
+     * be a key the core stores (letters, digits, `_` and `.`, starting with a
+     * letter) and may not take a column the plugin or the core writes itself.
+     * Panel names are not columns and are not checked.
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @throws \DomainException (code 422) naming the questions
+     */
+    private function assertStorableQuestionNames(array $definition): void
+    {
+        $reserved = [...SurveyResponseStore::RESERVED_COLUMNS, ...SurveyResponseStore::SYSTEM_COLUMNS];
+        $taken = [];
+        $invalid = [];
+        foreach (array_keys($this->collectQuestionNames($definition, false)) as $name) {
+            $name = (string) $name;
+            if (in_array($name, $reserved, true) || $this->tables->isReservedColumnKey($name)) {
+                $taken[] = $name;
+            } elseif (!SurveyResponseStore::isStorableKey($name)) {
+                $invalid[] = $name;
+            }
+        }
+        if ($taken === [] && $invalid === []) {
+            return;
+        }
+        sort($taken);
+        sort($invalid);
+        $problems = [];
+        if ($taken !== []) {
+            $problems[] = sprintf('the name(s) "%s" are used by the system', implode('", "', $taken));
+        }
+        if ($invalid !== []) {
+            $problems[] = sprintf('the name(s) "%s" may only use letters, digits, "_" and "." and must start with a letter', implode('", "', $invalid));
+        }
+        throw new \DomainException(
+            'Cannot publish: ' . implode('; ', $problems) . '. Give these questions another name.',
+            422
+        );
+    }
+
+    /**
      * Collect the set of answer-bearing element names (questions + panels) from
      * a survey definition. Page names are skipped (they never prefix answer
      * data); pure-display elements ({@see self::NON_DATA_ELEMENT_TYPES}) are
@@ -178,13 +257,13 @@ final class SurveyService
      * @param array<string, mixed> $node
      * @return array<string, true>
      */
-    private function collectQuestionNames(array $node): array
+    private function collectQuestionNames(array $node, bool $withPanels = true): array
     {
         $out = [];
         if (isset($node['pages']) && is_array($node['pages'])) {
             foreach ($node['pages'] as $page) {
                 if (is_array($page)) {
-                    $out += $this->collectQuestionNames($page);
+                    $out += $this->collectQuestionNames($page, $withPanels);
                 }
             }
         }
@@ -196,11 +275,12 @@ final class SurveyService
                 $type = isset($element['type']) && is_string($element['type']) ? $element['type'] : '';
                 if (
                     !in_array($type, self::NON_DATA_ELEMENT_TYPES, true)
+                    && ($withPanels || $type !== 'panel')
                     && isset($element['name']) && is_string($element['name']) && $element['name'] !== ''
                 ) {
                     $out[$element['name']] = true;
                 }
-                $out += $this->collectQuestionNames($element);
+                $out += $this->collectQuestionNames($element, $withPanels);
             }
         }
         return $out;
@@ -210,7 +290,7 @@ final class SurveyService
     {
         do {
             $surveyId = 'SV_' . strtoupper(bin2hex(random_bytes(8)));
-        } while ($this->surveys->findOneBySurveyId($surveyId) !== null);
+        } while ($this->surveys->findOneBy(['surveyId' => $surveyId]) !== null);
 
         return $surveyId;
     }

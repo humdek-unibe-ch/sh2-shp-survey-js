@@ -5,6 +5,582 @@ All notable changes to `sh2-shp-survey-js` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to the [SelfHelp plugin SemVer rules](../../sh-selfhelp_backend/docs/plugins/developer-guide.md#7-versioning-and-compatibility).
 
 
+## [Unreleased]
+
+Version **0.4.0** (minor: new section fields, a DB change).
+
+SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
+
+- **Guest responses need more than the link.** With `auto_session_key` or
+  `update_based_on` the code in the link only names the response. The server
+  makes a claim token on a guest's first save and stores its hash; the browser
+  or app keeps the token. Reading, continuing, submitting, discarding and
+  taking the response over after signing in need both. Anyone else with the
+  link gets `409 response_started_elsewhere` and the new translatable text
+  `label_started_elsewhere`. **A guest can no longer continue on another
+  device.** `claim_token` is a new reserved question name.
+- **A response opened by a link code keeps its own version.** Before, a
+  signed-in participant with another unfinished response got that one's version.
+- **The guest key and the claim token travel only as headers**
+  (`X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), never in the URL, which
+  ends up in logs; the server no longer reads `guest_key` or `claim_token` from
+  the query. The manifest declares both headers in `security.requestHeaders`,
+  so the host lets them through CORS for the app in a browser (Expo web, the
+  CMS mobile preview). **`pluginApiVersion` is `0.4.0`: it needs a core with
+  plugin API 0.4.0 and a web frontend on `@selfhelp/shared` 1.36.0 or newer**
+  (an older frontend skips the plugin).
+- **Guest keys are stored as a hash,** and no key comes from `Math.random`
+  any more: an app without a secure random source gets its key from the server.
+- **Versions live in the core revision journal** (C8); `survey_versions` is
+  dropped without copying its rows (before 1.0 no data is migrated: reset the
+  database, or publish each survey again). The published definition is a live
+  copy on the survey. The versions endpoints
+  name a version by its number and no longer return `definitionSha256`;
+  publishing an unchanged definition makes no new version.
+- **A deleted survey can be restored** with its versions, answers and access
+  rights: `POST /admin/plugins/sh2-shp-survey-js/surveys/{id}/restore`, and the
+  state **Deleted** in the survey list (`deletedItems` in the list response).
+  Needs a core with `PluginDataTableInterface::restore()`.
+- **Secrets are plugin settings:** `file_url_secret`, `visitor_secret` and
+  `file_url_ttl_seconds`, overridden by the environment variables as before.
+  **They no longer fall back to the host's `APP_SECRET`: set them after the
+  update,** or uploaded files have no download links. The health check warns.
+- **`file_url_secret` and `visitor_secret` are required** (`"required": true`
+  in the manifest): the plugin page flags them until set.
+- **`composer.lock` is tracked and includes `justinrainbow/json-schema`**
+  (and its dependency `marc-mabe/php-enum`), which `composer.json` already
+  required: CI's `composer install` and PHPStan/PHPUnit find
+  `JsonSchema\Validator`.
+- **Callers and names come from the host:** the controllers use
+  `PluginCallerInterface`; the name other editors see comes from
+  `PluginUserDirectoryInterface` and is never the email. A test refuses
+  `_jwt_payload` in the code.
+- **The install migration's `down()`** drops only the plugin's own tables.
+  `Version20260522063620::down()` no longer removes catalogue rows (the host
+  does that, F112); before 1.0 migrations are edited in place.
+- **Compare versions in plain language.** The Versions tab's comparison
+  starts with a few sentences generated from the changes ("Version 4 added
+  German, French and Italian translations (22 texts each)"), lists
+  translations once per language (expandable), names the older and newer
+  version with date and publisher, shows the Creator's names for question
+  types and properties, and gives a page a badge only when the page itself
+  changed. Questions are matched by name, choices by value; reordering is
+  only a note. The older version is always first, the dialog is wider and
+  only the list of changes scrolls; the raw JSON is under **Technical
+  details (JSON)**.
+- **Usage tab.** A survey's Usage tab (`?view=usage`) and its delete dialog
+  show the host's where-used list (C7, `api.ui.ResourceUsageList`): the pages
+  (draft or published) and actions that use the survey; places the caller may
+  not open are counted, never named.
+- **Each answer names the page version it was given on.** Saving progress and
+  submitting pass the checked page and section to the record writer
+  (`section:`, contract C15), so the core stores the page version served
+  (`page_ref`: `page:<id>@v<n>`, or `@draft` in an editor's preview) on the
+  record and its history, as for a core form.
+
+**Needs** plugin API `0.3.0` (core `0.2.0`: the record, table, file and
+caller doors), `compatibility.selfhelp` `>=0.2.0` (an open floor), a frontend that
+passes `page` to plugin styles and lends plugins its HTML sanitizer and
+where-used list, and for the app's uploads, microphone and kept guest key a
+mobile app with renderer `0.4.0` (older apps degrade).
+
+### Changed (admin screens)
+- **Versions tab: who published.** "By" shows the publisher's name with the
+  email under it (the email only for admins who may read users,
+  `admin.user.read`). The versions endpoints return `createdBy`
+  (`{ id, name, email|null }`, null for the system) instead of
+  `createdByUserId`, resolved with one call to the host user directory
+  (C34, `SurveyVersionAuthors`). Needs a core with C34.
+- **Versions tab: no hash.** The list no longer shows each version's
+  definition SHA-256; it meant nothing to editors and nothing used it.
+- **Answers tab: photo, GPX and voice answers.** They no longer say "not
+  visualized yet": photos and files are listed with a preview for images and
+  an icon for other files, voice notes with a player and their length, GPX
+  tracks with their distance and a small OpenStreetMap map (maps load when
+  they scroll into view, the first 10). The dashboard rows carry signed file
+  links like the response view.
+- **Answers tab: no broken number charts.** A question survey-analytics would
+  draw as a number chart (gauge, bullet) but that has no numeric answer, such
+  as the video question, gets no chart instead of a "NaN / -2e308" axis.
+- **Answers tab: dropdowns like the host's.** The chart type and order
+  dropdowns look like a Mantine Select: the chevron sits in the field with no
+  box, and the list opens docked under the field at its width, like the admin
+  search, with a check mark on the chosen option instead of a filled pill
+  (`admin/dashboard/dashboard.css`, scoped to the dashboard).
+- **Feature flags** are read through one helper in the designer, the response
+  view, the Answers tab and the web runtime.
+
+### Changed (app look)
+- **The frame around the survey is HeroUI.** The load-error box with its Retry
+  button and the notices are drawn with the app's own UI components when the
+  app hands them over (`host.ui`, C35), so they follow the app's theme and
+  light/dark mode; an older app keeps the plain look. The loading line is shown
+  inside the survey's WebView.
+- **Its texts are CMS fields.** New translatable section fields
+  `label_load_error`, `btn_retry_label`, `label_session_expired` and
+  `label_app_update_required` (with English defaults when empty); the loading
+  line in the app now uses the existing `label_loading`. The web uses
+  `label_load_error` as the title of its load error. "The section is missing a
+  selected survey" stays English (an editor's setup error).
+- **Status texts inside the survey follow dark mode** (loading, success and
+  error lines of the WebView).
+- **The survey follows the app's light or dark mode.** The app passes the
+  typed `page` with `colorScheme` (and `locale`); the WebView applies SurveyJS's
+  own default light or dark theme without its brand colours, so the app's blue
+  stays. A switch while the survey is open is sent as `SET_THEME`. An older app
+  passes only `values`, which still works.
+
+### Changed (survey language)
+- **The survey follows the page's language.** On web the survey takes the
+  language from the host's `page.locale` (plugin API 0.3.0), in the app from
+  `values.language`, and switches when the participant changes the language
+  (the app sends `SET_LOCALE`). A survey shows its translations for that
+  language, else its default texts. SurveyJS's own words (Next, Complete, the
+  required-field message) come in German, French and Italian; English ships
+  with survey-core. Before, the survey always showed its default language.
+- **Translation tab.** The Creator shows its Translation tab (it was hidden,
+  `showTranslationTab` off by default), where an author adds languages and
+  fills in every text of the survey per language. The designer loads every
+  language SurveyJS ships (`survey-core/i18n`), so "Add Language" offers them
+  all (it was disabled: only English was loaded).
+
+### Changed (custom question look and texts)
+- **Translated texts.** The voice recording, GPX and video questions no longer
+  show fixed English. Their button labels and hints (`recordText`,
+  `recordAgainText`, `stopText`, `readyText`, `chooseFileText`,
+  `chooseAnotherFileText`, `noFileText`, and the video's
+  `requiredWatchMessage`, now localizable) are edited per language in the
+  Creator like a title (Translation tab); empty means the English default.
+  Status and error lines are English. The video's message lost its built-in
+  de/fr/it texts: it is translated in the Creator like the others. The app's
+  microphone refusal is sent as a reason (`denied`, `blocked`, `appTooOld`,
+  `appNotReady`) and the question shows the matching text.
+- **The survey's look.** The questions mount inside the question's content
+  area, so SurveyJS keeps their title and padding (they used to replace the
+  whole question). The record, stop and "choose a GPX file" buttons are the
+  survey's own `sd-action` buttons instead of browser defaults; the recorder
+  shows the recording time and the player only once there is a recording;
+  the video fits its card. In the app the survey no longer has an 8 px white
+  band above and below.
+
+### Changed (plugin API 0.3.0)
+- **Only the plugin API.** The backend uses only the host's plugin API
+  (plugins.md section 2a): grants through `PluginResourceServiceInterface`
+  (C3; the plugin's own grant code and the `role_data_access` writes are
+  gone), answers through the record writer (C20: `saveFor` for a signed-in
+  participant, `saveWithoutOwner` for a guest, `deleteRecord`, column labels),
+  the answer tables through `PluginDataTableInterface` (C31), files through
+  `PluginRecordFilesInterface` (C32), the caller's id, timezone and
+  permissions through `PluginCallerInterface` (C33), and for the public routes
+  the public-section helpers, section interpolation and the response envelope
+  (part of the plugin API since 2026-11-30).
+- **Version pinning.** Every write names the survey version it was answered
+  on (`res:surveyjs_survey:<id>@v<n>`, C19); a signed-in participant keeps the
+  version they started on after a new one is published.
+- **Placing a survey.** The section field is now `survey_id` and holds the
+  survey's id (was `survey_js` with its key; `renamedFrom` keeps old
+  sections). The core checks the editor may view the survey (C8,
+  `resourceFields`); the plugin's own placing check
+  (`SurveyJsSectionBindingSubscriber`) is gone. The survey picker converts an
+  old key to the id when a section is opened.
+- **Licence key setting.** The licence key is the plugin setting
+  `license_key` (a secret the host stores, C14); `SURVEYJS_LICENSE_KEY` still
+  overrides it.
+- **Manifest.** `pluginApiVersion` `0.3.0`, `compatibility.selfhelp`
+  `>=0.2.0` (open floor, as the compatibility policy asks), `compatibility.mobile` `>=0.4.0`; `ownedTables` lists only
+  `surveys` and `survey_versions`. Shared `^1.31.0`.
+- **Mobile uploads, voice recording and HTML texts (wave 9).** File answers
+  upload in the app through the host (`host.upload`, after a progress save, at
+  most 25 MB); the plugin's own question types (video, GPX without the map,
+  voice recording, rich text as a plain box) run in the WebView with the web's
+  code. A recording starts after the app asked for the microphone; a blocked
+  permission opens the app settings. The section's messages show their
+  formatting (DOMPurify with the host's inline rules, bundled in the WebView)
+  and their links go through the host. A guest's key is kept on the device,
+  so an unfinished survey is found again after the app was closed. Bridge
+  protocol 3.
+- **Microphone format.** A recording uses a format the browser supports
+  (Safari and iOS record mp4); before, Safari refused to start.
+- **Files are never stored in the answer.** A file question left on SurveyJS's
+  "store as text" kept the file as base64 in the data cell; every file question
+  now uploads, and the server drops a file entry sent as content.
+- **Plugin question settings kept.** The video address, the GPX sampling and the
+  recording length were dropped (registered before their component existed), so
+  a video always said "No video URL configured". A failed GPX upload now says
+  why instead of "Failed to parse GPX".
+
+Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer rule).
+
+### Changed
+- **Mobile on SurveyJS 3 and the new contract (wave 9).** The WebView runs
+  `survey-core` / `survey-react-ui` 3.2.5 with a look close to HeroUI (its
+  blue, medium radius, system font) through the SurveyJS 3 tokens. Every call
+  names `page_id` and `section_id` (query parameters) and sends the guest key
+  as a header (see "The guest key and the claim token travel only as headers"
+  above); the config echo and client limits are gone, the
+  server decides. Reads `survey_js` (falling back to `survey-js`) and
+  `close_modal_on_save`, and the refusal reason from the envelope. Without
+  this the mobile part fails against a backend with wave 6 (400, no page or
+  section).
+- **Mobile matches the web runtime (wave 9).** Every setting comes from the
+  server's `runtimeConfig` and "not active" from the server (the client window
+  check and the limits sent with a submit are gone). The "Other" comment is
+  stored as `<question>_Comment`. All the section's participant texts show as
+  on web (as plain text; an empty one shows nothing, the error texts have a
+  default). The autosave interval and the time limit work in the app and stop
+  after a submit; after a submit the success texts show, also with once per
+  user, and **new response** starts a fresh survey. A file question says
+  uploads are not available in the app yet instead of keeping the file in the
+  answer (uploads came later, see above). Bridge protocol 2; shared `^1.30.0`.
+- **Guests can answer again.** The participant routes (`published`,
+  `progress`, `submit`, `edit`, `files`, the file download) now say
+  `"public": true`. Since the host's rule 4.9 (F09) a route that names no
+  permission and is not public is refused, so every guest call got 401 and
+  the host refused to install or update the plugin. An installed plugin
+  needs an update for the host to write the flag.
+- **Mobile: sign-in text and frame height.** A participant who never signed
+  in sees the section's sign-in text instead of "Your session has expired"
+  (the host marks every 401 it cannot refresh as expired). The survey frame
+  follows its content, so a short step after a long survey no longer leaves
+  a tall empty block.
+- **Admin screens redone (wave 8).** The survey list is its own screen with
+  search, a state filter and the host's table look; opening a survey shows its
+  tabs **Design**, **Answers**, **Versions**, **Settings**, and the browser's
+  back and forward buttons work. Buttons follow the caller's rights: the list
+  reply now is `{items, canCreate}` and each survey carries `rights`
+  (`update`, `publish`, `delete`) and `dataTableId`, so a read-only role no
+  longer sees **New survey**, edit, publish, restore or delete. The editor is
+  built once per survey (saving or publishing no longer reloads it and loses
+  undo), is read-only without the update right, offers "load the saved
+  version" or "overwrite" on a draft conflict, and warns before leaving with
+  unsaved changes. Duplicate makes an unpublished draft. Modals and tables
+  copy the host's `ModalWrapper` and admin table.
+- **More room for the editor.** On the Design tab the Creator fills the
+  screen's height instead of its 480px minimum; Save draft, Publish and the
+  draft state sit at the right of the tab row, with a **Full screen** button
+  that gives the editor the whole window. The survey header is one compact
+  line like the host's app screens (**All surveys**, name, state, survey ID
+  with a copy button).
+- **Archived surveys stay visible (wave 8 fix).** The admin list left them
+  out, so an archived survey vanished from every filter. The list now returns
+  them; archiving shows a note with **Undo** and **Show archived**. The
+  section's survey picker hides archived surveys, except one the section
+  already uses (marked "archived").
+- **Restore is described as it works.** It makes the chosen version current
+  again and resets the draft to it; it creates no new version. The Versions tab
+  marks the version participants get as current (it marked the newest) and
+  offers Restore on every other one.
+- **A refused publish is no longer shown as a conflict.** Save and publish
+  refusals carry `data.reason` (`draft_conflict`, `answered_question_renamed`,
+  `reserved_question_name`). Only a real conflict offers "load the saved
+  version" or "overwrite"; a renamed answered question shows the message, and
+  the editor carries on from the draft the server saved, so the next save is
+  not reported as a conflict with itself.
+- Smaller fixes from the full test: old links (`view=dashboard`) are rewritten
+  in the address bar; an unknown or unshared survey says so in words; a blank
+  name says "Enter a name."; the response lookup is hidden while a survey has
+  no responses; unarchiving offers "Show active"; the archive note clears on
+  the next action.
+- Fixes from the code review: Delete shows only with the delete grant on the
+  survey's data table too (once it has answers), as deleting checks; a survey
+  without responses shows 0 answers instead of "no access"; the editor no
+  longer warns about the user's own presence (the presence reply now carries
+  `userId`) and only users who may edit announce themselves; after a restore
+  the editor is rebuilt from the restored draft; a publish whose follow-up
+  reload fails is not reported as failed; the delete dialog stays open and
+  shows the error when deleting fails; the list looks up each data table once.
+- **The list's filter card works like the host's.** Full-width search with a
+  clear button, a **State** select, and **Apply Filters**, **Reset**,
+  **Refresh** (as on Users or Data); the filters take effect on Apply. The
+  State column, which read "Active" on every row, is gone; an archived survey
+  has an **Archived** badge next to its name.
+- **The editor follows saves made elsewhere.** A draft saved in another window
+  or by another editor now reaches an open editor: without unsaved edits it
+  loads the new draft and says so; with unsaved edits it keeps them, warns, and
+  offers **Load the saved version** (saving still asks before overwriting). A
+  new published version updates the header and the change count.
+- **Survey realtime reaches the screens.** No survey event ever arrived: the
+  plugin never granted its topics (the host subscribes only to granted topics),
+  and it sent events under names `usePluginRealtime` does not listen for. A new
+  `SurveyJsRealtimeGrantSubscriber` grants the answers topic for every survey a
+  user sees and the editing topic for every survey they may edit; events are
+  named `plugin/sh2-shp-survey-js/surveys/<id>/<topic>`. This also makes "someone
+  else is editing" and the Answers tab's live counts work.
+- **The editor's frame is clean.** The editor is clipped to its rounded frame
+  (its square corners covered the frame's border), and the line under the
+  side panel button joins the toolbar line instead of showing as a short
+  loose dash.
+- **Saving from the JSON Editor tab.** That tab takes its edits into the survey
+  only when it is left (surveyjs/survey-creator#7212), so Save draft and
+  Publish there sent the survey without them. Like the SelfHelp 1 plugin, they
+  now show a note to check the changes in the Designer tab first; an edit in
+  the JSON tab enables both buttons so the click reaches the note.
+- **The Preview tab has room around the survey.** The theme removes the
+  survey's own padding so it fills its page section; the Creator's preview now
+  adds the spacing a section would give (smaller on a phone or tablet screen).
+  Phones and tablets preview upright instead of SurveyJS's default landscape.
+- **No Answers eye without access to the answers.** A row whose count is a
+  dash has no eye, and its name opens Versions instead of an Answers tab that
+  only says "no access".
+- **SurveyJS shows up in the host's plugin health report.** `SurveyJsHealthCheck`
+  now implements the host's `PluginHealthCheckInterface` and carries the
+  `selfhelp.plugin.health_check` tag, so the plugin's Health tab and the doctor
+  list its subchecks (`database`, `license-key`; an unreadable table is a
+  failed subcheck, not an exception). Before, it had its own format and no tag,
+  and the host never ran it. The plugin's own route
+  `/admin/plugins/sh2-shp-survey-js/health` (`SurveysHealthController`) and the
+  manifest `health` block are removed: the route had the same address as the
+  host's report for this plugin and answered in its place.
+- **The Creator no longer paints over the host's banners.** Its z-indexes
+  (the side panel uses 1000) stay inside the editor frame, so the
+  impersonation banner shows in full.
+- **Fixes from the pre-PR review.**
+  - A guest key no longer opens a response a signed-in user owns: a signed-in
+    write clears the row's guest key, and guest lookups skip user rows. Before,
+    the next anonymous person on the same browser got that user's answers.
+  - Unsent answers the browser keeps (localStorage) carry their owner
+    (`state.viewer` of the published survey: `user:<id>` or `guest`) and go back
+    only to them, so after logging out the next person no longer sees a user's
+    unfinished answers.
+  - Once per user is all time even with a daily window: submit checks it the
+    way the lockout does (`SurveySectionSettings::limitWindow()`).
+  - Answer keys the core data table refuses no longer break every save. The
+    "Other" comment is stored as `<question>_Comment` (the runtime sets
+    SurveyJS's `commentSuffix`; a leftover `-Comment` is mapped). Publish and
+    restore refuse question names the core cannot store (letters, digits, `_`
+    and `.`, starting with a letter) or that the core reserves (`id`,
+    `deleted`, ...); panel names are not checked.
+  - A file question on the first page works without autosave: the runtime saves
+    progress before the first upload.
+  - After a submit the time limit and the autosave stop; **new response**
+    really starts a new answer; an edit link whose response cannot be opened
+    submits as a new answer instead of a refused edit.
+  - Restore runs the publish guards (409 or 422 with a reason, 404 for another
+    survey's version; the refusal shows in the restore dialog). The answered
+    question guard now counts only questions with stored answers, so an older
+    version without a newer, unanswered question can be restored.
+  - The Answers tab of a survey without answers opens for every survey reader
+    (empty charts) instead of being refused.
+- **The response list, its delete and the dashboard's results table are gone
+  (wave 8).** Listing, exporting and deleting answers is the core Data screen,
+  linked from the list and the survey. The Answers tab keeps the counts, the
+  charts (`survey-analytics`, Chart.js) and one response drawn as the survey
+  with its PDF. Routes `surveyjs_admin_responses` and
+  `surveyjs_admin_response_delete` and the `response_deleted` realtime event
+  are removed; the dashboard summary no longer has `recent`. Tabulator and its
+  stylesheets left the bundle.
+- **New permission `surveyjs.survey.read`** opens the SurveyJS admin screens,
+  like `admin.page.read` for pages. The admin page, its menu entry, the
+  read-only routes and the response stream use it; changing a survey still
+  needs `create`, `update`, `publish` or `delete`. Existing survey roles need
+  `read` added, or they no longer open the screens.
+- **Fields and styles come from the manifest (wave 7, rule 7.8).** `plugin.json`
+  declares the style group, the `select-survey-js` field type, the plugin's
+  fields and each style's field list; the host installer writes them.
+- **Renamed in place:** field `survey-js` is now `survey_js`, style `gpxMap` is
+  now `gpx-map` (`renamedFrom`, same rows, section values kept). Pages published
+  before the update still name the old ones in their stored version until they
+  are published again, so the backend and the runtime read `survey-js` when
+  `survey_js` is empty, and `gpxMap` still draws the map. **Mobile apps built
+  with the old plugin read `survey-js`: release mobile (wave 9) with or before
+  this.**
+- **`close_modal_on_save`** (the core form's field) replaces
+  `close_modal_at_end`, which did nothing: after a submit the popup the page is
+  shown in closes.
+- **`gpx-map` draws `sample_points`:** a list of points (`{lat, lon}`,
+  `{lat, lng}` or `[lat, lon]`) or a whole GPX answer, possibly through a
+  variable. It read a `gpx_url` field that never existed.
+- **New `update_based_on` and `auto_session_key`, as in SelfHelp 1.** With
+  `update_based_on` naming a column (usually `extra_param_<name>` from the
+  link), the survey continues the unfinished row holding the link's value;
+  without the value it starts empty. `auto_session_key` gives each guest on a
+  shared invite link a private `?sid=`, so guests never resume each other and
+  the link continues the response on another device. The key is stored in the
+  row; a finished row is never reopened; the browser's local draft is not used
+  in these modes.
+- **Standard envelope and request schemas (wave 6c).** Every reply of the
+  plugin's API is the SelfHelp envelope (`status`, `message`, `error`,
+  `logged_in`, `meta`, `data`); a refusal's reason is `data.reason`. Every
+  write request (submit, progress, survey create, update, draft, publish,
+  presence) is checked against a JSON Schema the plugin ships under
+  `backend/src/Resources/schemas/requests/`; a body that breaks it gets 400
+  with the field errors. Needs `justinrainbow/json-schema` (the host has it).
+- **Survey permissions and grants (wave 6b).** Four permissions,
+  `surveyjs.survey.create`, `.update`, `.publish`, `.delete`, replace
+  `surveyjs.surveys.manage`. A survey is the data-access resource type
+  `surveyjs_survey` (H6): every admin action checks the permission and the
+  grant on that survey; the list shows only readable surveys. The creator's
+  roles that hold `create` get all four rights on a new survey. Publishing
+  needs `publish` plus the update grant.
+- **Answers' access is the data table's (wave 6b).** The dashboard, responses,
+  PDF and response delete need the grant on the survey's data table; the roles
+  that may edit the survey get it when the table is created. A file
+  upload/download by staff checks the same grant.
+- **Placing a survey needs a view grant on it (wave 6b),** checked on section
+  save and import through the core event of H7.
+- **The server decides, the client draws (wave 6a).** Every public call names
+  the page and the section (`page_id`, `section_id`, `language_id`, `preview`,
+  `route[...]`). The core checks the caller may use that section (page access,
+  section on the page, condition, style) and every setting (once per user, once
+  per window, open hours, login needed, labels, autosave, PDF) is read from the
+  published section. The client sends no limits any more; a forged limit in the
+  request is ignored. A guest on a section that needs a login gets 401 and a
+  "Please sign in" notice.
+- **The daily window is in the participant's timezone** (their profile, else
+  the CMS default), computed on the server. Submitting outside it is refused
+  (409, `not_active`).
+- **Variables in the survey come from the section (H1).** `{{variables}}` in
+  the survey's texts get the values valid at the section: user and system
+  values, globals, route parameters, the section's `data_config` data. Replaced
+  on text values only, never on the JSON as one string.
+- The licence key is sent with the survey only when the section offers the PDF
+  download. The survey reply is never cached (`Cache-Control: no-store`).
+- **Answers in one home (wave 5).** A response is now only a row of the core
+  data table `sh2_surveyjs_<survey id>`, written through
+  `DataService::saveData()` and read through the data query engine. Progress of
+  an unsubmitted survey is the same row with trigger `started` / `updated`;
+  submitting makes it `finished`. So actions, audit, history, cache and user
+  cleanup work for survey answers as for any form, and an admin sees
+  unfinished responses in the Data screen.
+- **One cell per question.** A matrix, multiple-text or dynamic-panel answer
+  stays whole in one cell (JSON) instead of one `question.row` column per row.
+- **Guests have no owner.** A guest's response is stored with no user (it was
+  stored as user 1) and found again by its guest key: a random id the browser
+  keeps and sends as the `X-SurveyJs-Guest-Key` header. The host BFF drops
+  cookies the backend sets, so the `_sh_sjs_vid` cookie never reached a browser
+  and guest resume and guest limits did not work on web. A row keeps the guest
+  key only when a guest wrote it.
+- **Uploads are core form files.** An upload is stored by the core as a form
+  file of the response's row (`var/form-files/user_<id>/…` or `guest/…`, a kept
+  volume) and the answer names it by its key. The column is a file column, so
+  the Data screen shows, downloads and zips the files, and deleting the table,
+  a column or the user erases them, with no plugin code. The reserved column
+  `uploaded_files` names every upload as soon as it is made. An answer may only
+  name files of its own response. The core accepts audio, video and GPX up to
+  25 MB, with the content checked against the extension. Participants open
+  their files through short signed links (one hour). **Upgrade step:** files
+  uploaded before are not carried over (their rows are dropped).
+- The admin Responses list and detail read the data table and show unfinished
+  responses; deleting a response is the core soft delete (history kept).
+- Publishing refuses a question named like a column the system writes
+  (`response_id`, `survey_revision`, `guest_key`, `language`, `page_no`,
+  `id_users`, ...), with HTTP `422`.
+- **SurveyJS 3.** `survey-core`, `survey-react-ui`, `survey-creator-core`,
+  `survey-creator-react`, `survey-analytics` and `survey-pdf` move from 2.5.25
+  to 3.2.5.
+- **Surveys take the site's Mantine look.** The new stylesheet
+  `frontend/src/theme/mantine-adapter.css` points the SurveyJS 3 design tokens
+  (`--sjs2-*`) at Mantine's CSS variables. The survey, the Creator and the
+  dashboard follow the site's primary colour, radius, font and light or dark
+  mode with no plugin code. It replaces `theme/mantineBridge.ts`, which copied
+  colour values in JavaScript.
+- A question's error is shown under its field by default, as in a Mantine form.
+  An author can still choose another place in the Creator.
+- Each rendered survey sets `elementIdPrefix`, so two surveys on one page do
+  not produce duplicate HTML ids.
+
+### Fixed
+- **One copy of SurveyJS in the app's WebView.** The WebView build took
+  `survey-core` for the web runtime files it borrows (languages, custom
+  questions) from `frontend/node_modules`, so the bundle carried two copies
+  (4.8 MB, now 2.9 MB) and the build failed where only the mobile part is
+  installed (CI). `survey-core` is now deduped in `vite.webview.config.ts`.
+- **Deleting a survey deletes its answers.** The survey's data table stayed
+  as a live table. Deleting a survey now marks it deleted through the core,
+  like a delete in the Data screen: the answers, history and files are kept
+  until an admin erases them there, and the dialog says so. Once the survey
+  has answers, deleting it also needs the delete grant on its data table.
+- **Section texts are sanitized by the host.** A text the editor wrote as
+  HTML went into the page unsanitized; it now goes through the host's
+  `sanitizeHtml` (the core pages' rules). On a host without it the HTML is
+  shown as plain text.
+- **A refused upload says why** (wrong type, too large, too many files)
+  under the question, instead of nothing.
+- **The manifest declares `lookupExtend`.** It adds the resource type
+  `surveyjs_survey` to a core lookup group; without the capability the
+  installer refused the plugin.
+- **`update_based_on` with a reserved column name.** A name the core keeps
+  for itself (`record`, `user`, `scope`, …) was dropped on save, so every
+  visit made a new row. Such a name is now ignored.
+- **`gpx-map` broke the page layout.** Leaflet's stylesheet was never loaded,
+  so the map tiles spilled out of the section; it is now part of the plugin
+  stylesheet.
+- **Every text the participant sees is a section field (translatable).**
+  New: `label_survey_timeout` (the timeout reused the "not active" text),
+  `label_login_required`, `label_loading`, `label_submitting` and
+  `btn_new_response_label`; the success and error messages use the core form
+  fields `alert_success_title`, `alert_success`, `alert_error_title` and
+  `alert_error`. An empty text shows nothing: no message, the spinner alone,
+  no "new response" button (never shown with once per user or per schedule
+  either). Only the error texts fall back to a default. After a submit the
+  success message shows, also with once per user; "survey done" is for
+  coming back.
+- **Licence badge.** The admin page no longer says "License not configured"
+  when the licence could not be read (for example without permission).
+- The browser could switch off a survey's limits: the backend believed the
+  limits the client sent and checked no page or section (problem 1, F109).
+- The plugin's backend tests failed when run without the host (the plugin CI):
+  the host stubs are now loaded in plugin-only runs (`autoload-dev`).
+- Submitting a survey with a matrix question failed (HTTP 400) when a row
+  value contained a space: the split columns were keys the core refuses.
+- The PDF of a response printed answers that look like HTML unsanitized; on
+  the HTML fallback (no dompdf) a guest could place markup an admin's browser
+  ran. Such answers now go through the HTML sanitizer.
+- Deleting a user now deletes the files they uploaded to surveys; as core form
+  files they go with the user's data.
+- The Designer no longer shows "N unpublished changes" on a survey nobody
+  edited. SurveyJS 3 renames some properties and drops default values when it
+  loads a definition, so the published version is now normalized the same way
+  (in design mode) before it is compared with the Creator's JSON.
+
+### Removed
+- **The plugin's own file storage:** the table `survey_files` (dropped by
+  migration `Version20261117132938`), `SurveyFileStorage`, the user-cleanup
+  listener, the file delete route (clearing a file only changes the answer;
+  the file stays in the response's history) and the settings
+  `SURVEYJS_UPLOAD_DIR` and `SURVEYJS_UPLOAD_MAX_BYTES`. The download route is
+  now `GET /plugins/sh2-shp-survey-js/files?k=…&e=…&s=…`.
+- **Fields `survey-js-theme`, `dynamic_replacement`, `close_modal_at_end`
+  (wave 7)** are no longer linked to the style. The installer leaves the field
+  rows until the plugin is purged.
+- **Old permissions (wave 6b):** `surveyjs.surveys.manage`, `view-responses`,
+  `export-pdf`, `delete-responses`, `export-csv`, `export-xlsx`, `export-json`
+  and `upload-files` (unused). The installer removes them on update; roles
+  that held them need the new permissions and survey grants.
+- **Client-sent configuration (wave 6a):** the `X-SurveyJs-Runtime-Config`
+  header, the `enforce` limits and the `config` parameter are no longer read;
+  `dynamic_replacement` and the `data_config` token map are replaced by core
+  variables; the `choices/{token}` endpoint (it echoed client data back).
+- **Plugin copies of the answers (wave 5).** The tables `survey_runs`,
+  `survey_answer_links` and `survey_response_drafts` and the `survey_files`
+  columns `id_survey_runs` / `id_survey_response_drafts` are dropped by
+  migration `Version20261117132938`. Submitted answers stay in the data tables.
+  Lost on purpose: the plugin's metadata about them (revision, visitor id) and
+  unfinished drafts. Responses saved by a guest before the upgrade no longer
+  count for guest limits.
+- **Plugin CSV / Excel / JSON exports** (the routes
+  `/surveys/{id}/responses/export/{csv,xlsx,json}` and their buttons): the
+  core Data screen exports every data table, Excel included (core wave 4).
+  Their permissions stay until wave 6 reworks the permissions.
+- Drafts no longer expire after 30 days; an abandoned response stays as an
+  unfinished row.
+- `SurveyJsGdprService` (never called: the host has no such hook).
+- The per-survey theme choice (Default, Modern, High contrast) in the survey
+  settings, the section field `survey-js-theme` as a runtime input, and the
+  Creator's Theme tab: on web a survey always looks like the site. The
+  `surveys.theme_code` column, the `themeCode` API field and the
+  `surveyJsTheme` lookup are still there and no longer read by the web part;
+  a later wave removes them.
+
+### Added
+- **Theme test page.** `npm --prefix frontend run dev:theme` opens a page with
+  every SurveyJS question type next to real Mantine controls, in light and
+  dark and with any primary colour. It runs without a SelfHelp host.
+- Tests that fail when a SurveyJS or Mantine update renames a variable the
+  adapter uses, and when SurveyJS adds a question type the test page does not
+  show.
+
+
 ## [0.3.4] - 2026-06-26
 
 ### Changed

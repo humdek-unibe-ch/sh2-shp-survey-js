@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Anonymous survey submissions need a stable id so the once-per-user
  * guard can dedupe repeat attempts from the same browser/profile.
  * The cookie carries `<visitorId>.<hmac>` where `hmac` is a SHA-256
- * HMAC of the id keyed by the plugin secret (env `SURVEYJS_VISITOR_SECRET`).
+ * HMAC of the id keyed by the plugin setting `visitor_secret`. Without that
+ * secret no cookie is issued or accepted; the guest key still works.
  *
  * This is intentionally weaker than authenticated session identity —
  * the cookie can be cleared / forged by a sufficiently determined
@@ -29,10 +30,12 @@ use Symfony\Component\HttpFoundation\Response;
 final class VisitorIdResolver
 {
     public const COOKIE_NAME = '_sh_sjs_vid';
+    /** Only a header (declared in `security.requestHeaders`): a URL ends up in logs. */
+    public const HEADER_NAME = 'X-SurveyJs-Guest-Key';
     private const COOKIE_LIFETIME_SECONDS = 365 * 24 * 3600;
 
     public function __construct(
-        private readonly string $secret,
+        private readonly SurveyJsSettings $settings,
     ) {
     }
 
@@ -44,6 +47,18 @@ final class VisitorIdResolver
      */
     public function resolveFromRequest(Request $request): ?string
     {
+        // The web runtime sends its guest key as a header: the BFF drops
+        // every cookie the backend sets, so the cookie never reaches a
+        // browser behind it. The key is a random 128-bit id the browser
+        // keeps; knowing it is what makes a guest the owner of a response.
+        // The mobile app sends the header too, also from a browser (Expo web,
+        // the CMS mobile preview): the host lets it through CORS because the
+        // manifest declares it. A key in the URL is never read.
+        $key = $request->headers->get(self::HEADER_NAME);
+        if (is_string($key) && preg_match('/^[A-Fa-f0-9]{32}$/', $key) === 1) {
+            return strtoupper($key);
+        }
+
         $cookie = $request->cookies->get(self::COOKIE_NAME);
         if (!is_string($cookie) || $cookie === '') {
             return null;
@@ -53,8 +68,8 @@ final class VisitorIdResolver
             return null;
         }
         [$id, $hmac] = $parts;
-        $expected = $this->sign($id);
-        if (!hash_equals($expected, $hmac)) {
+        $secret = $this->secret();
+        if ($secret === null || !hash_equals(self::sign($id, $secret), $hmac)) {
             return null;
         }
         return $id;
@@ -65,9 +80,14 @@ final class VisitorIdResolver
         return strtoupper(bin2hex(random_bytes(16)));
     }
 
-    public function issueCookie(string $visitorId): Cookie
+    /** The signed cookie, or null while the secret is not set. */
+    public function issueCookie(string $visitorId): ?Cookie
     {
-        $value = $visitorId . '.' . $this->sign($visitorId);
+        $secret = $this->secret();
+        if ($secret === null) {
+            return null;
+        }
+        $value = $visitorId . '.' . self::sign($visitorId, $secret);
         return Cookie::create(self::COOKIE_NAME)
             ->withValue($value)
             ->withExpires(time() + self::COOKIE_LIFETIME_SECONDS)
@@ -79,7 +99,10 @@ final class VisitorIdResolver
 
     public function attachCookie(Response $response, string $visitorId): Response
     {
-        $response->headers->setCookie($this->issueCookie($visitorId));
+        $cookie = $this->issueCookie($visitorId);
+        if ($cookie !== null) {
+            $response->headers->setCookie($cookie);
+        }
         return $response;
     }
 
@@ -101,8 +124,28 @@ final class VisitorIdResolver
         return $fresh;
     }
 
-    private function sign(string $id): string
+    /**
+     * The guest key as the responses know it: only its hash is stored and
+     * compared, so nobody who reads the answers can act as the guest. The key
+     * is a random 128-bit value, so a plain hash is enough.
+     */
+    public function guestKeyHash(Request $request, Response $response): string
     {
-        return substr(hash_hmac('sha256', $id, $this->secret), 0, 32);
+        return self::hashOf($this->ensureVisitorId($request, $response));
+    }
+
+    public static function hashOf(string $visitorId): string
+    {
+        return hash('sha256', $visitorId);
+    }
+
+    private function secret(): ?string
+    {
+        return $this->settings->text(SurveyJsSettings::VISITOR_SECRET);
+    }
+
+    private static function sign(string $id, string $secret): string
+    {
+        return substr(hash_hmac('sha256', $id, $secret), 0, 32);
     }
 }

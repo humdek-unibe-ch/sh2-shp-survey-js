@@ -7,8 +7,11 @@ SPDX-License-Identifier: MPL-2.0
  * `sh-shp-survey_js` plugin.
  *
  * Responsibilities:
- *   - fetch `/published/{key}` (definition + interpolated tokens +
- *     `runtimeConfig` + lockout state),
+ *   - fetch `/published/{key}` for the page and section it is drawn on
+ *     (definition with the section's variables filled in, the section's
+ *     settings as `runtimeConfig`, lockout and window state). Every call
+ *     names page and section; the server reads the settings and enforces
+ *     the limits, the client sends none (rule 7.7),
  *   - render one of the "lifecycle" UI states (loading, locked,
  *     edit-blocked, ready, submitting, done, timed-out, error),
  *   - hydrate from server-side draft / localStorage on mount when
@@ -19,9 +22,7 @@ SPDX-License-Identifier: MPL-2.0
  *   - copy URL params to `survey.setVariable('extra_param_<key>', v)`,
  *   - register a Save-as-PDF nav button when the feature flag +
  *     SurveyJS commercial license are configured,
- *   - send the `enforce` payload (oncePerUser / windowStart-End /
- *     responseId / progress) so the server re-validates the
- *     submission,
+ *   - send which response a submit is (responseId, edit mode, progress),
  *   - wire the file question pipeline (upload / download / clear)
  *     through the plugin's secure file endpoints,
  *   - render "already submitted" / "not yet active" Markdown labels
@@ -42,10 +43,10 @@ import {
 import {
     type IDraftPayload,
     type IPublishedSurvey,
-    type ISubmissionEnforcePayload,
+    type ISurveySectionRef,
+    REASON_STARTED_ELSEWHERE,
     RUNTIME_LICENSE_HEADER,
     deleteDraft,
-    deleteSurveyFile,
     fetchDraft,
     fetchEditableResponse,
     fetchPublishedSurvey,
@@ -57,15 +58,17 @@ import {
     captureSurveyMeta,
     type ISurveyMeta,
 } from './surveyMeta';
-import { extractUrlParams } from './urlParams';
 import { LocalDraftStore } from './localDraftStore';
 import { CountdownTimer, type ITimerHandle } from './countdownTimer';
-import { renderMarkdown } from './markdown';
+import { stateMessageHtml } from './stateMessage';
+import { renderGpxMap } from '../custom-questions/gpxMap';
 import { registerCustomQuestionRuntime } from '../custom-questions/runtimeBridge';
 import { registerCustomQuestions } from '../custom-questions/register';
 import { getPluginApi } from './pluginApi';
 
-import { buildSurveyJsTheme, useMantineLivePalette } from '../theme/mantineBridge';
+import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
+import { surveyLocaleOf } from './surveyLocale';
+import { customQuestionOptions } from '../custom-questions/customQuestionFlags';
 
 type TPluginStyleSection = {
     id: number;
@@ -74,12 +77,25 @@ type TPluginStyleSection = {
     [key: string]: unknown;
 };
 
+/** The page the section is drawn on (`IPluginStyleProps.page` of the plugin SDK). */
+interface ISurveyHostPage {
+    id: number | null;
+    languageId: number | null;
+    /** The language the page is shown in (`de-CH`); a host before plugin API 0.3.0 leaves it out. */
+    locale?: string | null;
+    preview: boolean;
+    routeParams: Record<string, string>;
+}
+
 export interface ISurveyJsStyleProps {
     style?: TPluginStyleSection;
     section?: TPluginStyleSection;
     values?: Record<string, unknown>;
     styleProps?: Record<string, string>;
     cssClass?: string;
+    page?: ISurveyHostPage;
+    /** The popup the page is shown in (`IPluginStyleProps.pageModal`). */
+    pageModal?: { inModal: boolean; closeModal: () => void };
 }
 
 interface ISurveyRuntimeBridge {
@@ -89,24 +105,47 @@ interface ISurveyRuntimeBridge {
     Serializer: {
         addProperty: (className: string, descriptor: Record<string, unknown>) => void;
         getProperty: (className: string, name: string) => unknown;
+        findProperty: (className: string, name: string) => { defaultValue: unknown } | null;
     };
 }
 
 type LifecycleState =
     | { kind: 'loading' }
     | { kind: 'error'; message: string }
-    | { kind: 'not-active'; label: string | null }
-    | { kind: 'locked'; label: string | null; reason?: string }
+    | { kind: 'not-active' }
+    | { kind: 'login-required' }
+    | { kind: 'locked'; reason?: string }
+    | { kind: 'started-elsewhere' }
     | { kind: 'ready' }
     | { kind: 'submitting' }
-    | { kind: 'submitted'; responseId: string; submittedAt: string }
-    | { kind: 'timed-out'; label: string | null };
+    | { kind: 'submitted' }
+    | { kind: 'submit-failed' }
+    | { kind: 'timed-out' };
+
+/** The section's texts for each step; an empty field shows nothing (the error texts have a default). */
+interface ISurveyTexts {
+    loading: string | null;
+    loginRequired: string | null;
+    notActive: string | null;
+    done: string | null;
+    timeout: string | null;
+    submitting: string | null;
+    successTitle: string | null;
+    success: string | null;
+    errorTitle: string | null;
+    error: string | null;
+    newResponse: string | null;
+    loadError: string | null;
+    startedElsewhere: string | null;
+}
 
 async function loadRuntime(): Promise<ISurveyRuntimeBridge> {
-    const [core, ui] = await Promise.all([
+    const [core, ui, locales] = await Promise.all([
         import('survey-core'),
         import('survey-react-ui'),
+        import('./surveyLocales'),
     ]);
+    locales.registerSurveyLocales(core.setupLocale);
     return {
         Survey: ui.Survey as unknown as React.ComponentType<{ model: unknown }>,
         Model: core.Model as unknown as new (definition: unknown) => import('survey-core').ISurveyModel,
@@ -120,17 +159,54 @@ export function SurveyRuntime({
     section,
     styleProps,
     cssClass,
+    page,
+    pageModal,
 }: ISurveyJsStyleProps): React.ReactElement | null {
     const runtimeSection = section ?? style;
-    const surveyIdentifier = useMemo(() => extractFieldString(runtimeSection, 'survey-js'), [runtimeSection]);
-    const configuredTheme = useMemo(() => extractFieldString(runtimeSection, 'survey-js-theme'), [runtimeSection]);
-    const config = useMemo(() => buildRuntimeConfigFromSection(runtimeSection), [runtimeSection]);
-    const livePalette = useMantineLivePalette();
+    // The survey's id; `survey_js` / `survey-js` (holding the key) in pages published before 0.4.0. The server takes either.
+    const surveyIdentifier = useMemo(
+        () => extractFieldString(runtimeSection, 'survey_id')
+            ?? extractFieldString(runtimeSection, 'survey_js')
+            ?? extractFieldString(runtimeSection, 'survey-js'),
+        [runtimeSection],
+    );
+    const texts = useMemo<ISurveyTexts>(() => {
+        const text = (key: string): string | null => extractFieldString(runtimeSection, key);
+        return {
+            loading: text('label_loading'),
+            loginRequired: text('label_login_required'),
+            notActive: text('label_survey_not_active'),
+            done: text('label_survey_done'),
+            timeout: text('label_survey_timeout'),
+            submitting: text('label_submitting'),
+            successTitle: text('alert_success_title'),
+            success: text('alert_success'),
+            errorTitle: text('alert_error_title'),
+            error: text('alert_error'),
+            newResponse: text('btn_new_response_label'),
+            loadError: text('label_load_error'),
+            startedElsewhere: text('label_started_elsewhere'),
+        };
+    }, [runtimeSection]);
+    const sectionId = runtimeSection?.id;
+    const pageId = page?.id ?? null;
+    const languageId = page?.languageId ?? null;
+    const surveyLocale = surveyLocaleOf(page?.locale);
+    const preview = page?.preview ?? false;
+    const routeParams = page?.routeParams;
+    const sectionRef = useMemo<ISurveySectionRef | null>(
+        () => (pageId !== null && sectionId !== undefined
+            ? { pageId, sectionId, languageId, preview, routeParams: routeParams ?? {} }
+            : null),
+        [pageId, sectionId, languageId, preview, routeParams],
+    );
 
     const [bridge, setBridge] = useState<ISurveyRuntimeBridge | null>(null);
     const [published, setPublished] = useState<IPublishedSurvey | null>(null);
     const [lifecycle, setLifecycle] = useState<LifecycleState>({ kind: 'loading' });
     const [model, setModel] = useState<import('survey-core').ISurveyModel | null>(null);
+    // Bumped by "new response" to build a fresh survey (timers, response id, hydration).
+    const [runKey, setRunKey] = useState(0);
 
     const draftStoreRef = useRef<LocalDraftStore | null>(null);
     const metaRef = useRef<ISurveyMeta | null>(null);
@@ -138,6 +214,9 @@ export function SurveyRuntime({
     const timerRef = useRef<ITimerHandle | null>(null);
     const submittingRef = useRef(false);
     const editModeResponseIdRef = useRef<string | null>(null);
+    // Read at submit time, so a new popup object does not rebuild the survey.
+    const pageModalRef = useRef(pageModal);
+    pageModalRef.current = pageModal;
 
     // Step 1: load the SurveyJS runtime bundle (lazy) and register
     // the plugin's custom question types in the same module.
@@ -148,24 +227,7 @@ export function SurveyRuntime({
                 const b = await loadRuntime();
                 if (cancelled) return;
                 ensureRuntimeProperties(b);
-                const pluginApi = getPluginApi();
-                const isEnabled = (key: string, fallback: boolean): boolean => {
-                    if (!pluginApi || typeof pluginApi.isFeatureEnabled !== 'function') return fallback;
-                    try {
-                        return pluginApi.isFeatureEnabled(key);
-                    } catch {
-                        return fallback;
-                    }
-                };
-                await registerCustomQuestions({
-                    flags: {
-                        gpx: isEnabled('gpx', false),
-                        video: isEnabled('video', false),
-                        microphone: isEnabled('microphone', false),
-                        richText: isEnabled('rich-text', true),
-                    },
-                    richTextEditor: pluginApi?.richTextEditor ?? null,
-                });
+                await registerCustomQuestions(customQuestionOptions(getPluginApi()));
                 if (cancelled) return;
                 setBridge(b);
             } catch (err) {
@@ -181,14 +243,16 @@ export function SurveyRuntime({
 
     // Step 2: fetch the published definition + runtimeConfig.
     useEffect(() => {
-        if (!surveyIdentifier) return;
+        if (!surveyIdentifier || !sectionRef) return;
         let cancelled = false;
-        const urlParams = config.urlParams ? extractUrlParams() : {};
-        fetchPublishedSurvey(surveyIdentifier, configToServerConfig(config), urlParams)
+        fetchPublishedSurvey(surveyIdentifier, sectionRef)
             .then((data) => {
                 if (cancelled) return;
+                if (data.runtimeConfig.autoSessionKey) {
+                    ensureSessionKeyInUrl();
+                }
                 setPublished(data);
-                draftStoreRef.current = new LocalDraftStore(`sh2-shp-survey-js:${data.surveyId}`);
+                draftStoreRef.current = new LocalDraftStore(`sh2-shp-survey-js:${data.surveyId}`, data.state.viewer);
 
                 const editModeResponseId = readQueryParam('record_id') ?? readQueryParam('responseId');
                 editModeResponseIdRef.current = editModeResponseId;
@@ -196,45 +260,47 @@ export function SurveyRuntime({
                 if (data.state.lockoutReason && !editModeResponseId) {
                     setLifecycle({
                         kind: 'locked',
-                        label: data.runtimeConfig.labelSurveyDone,
                         reason: data.state.lockoutReason.reason,
                     });
                     return;
                 }
-                if (isOutsideSchedule(data.runtimeConfig)) {
+                if (data.state.notActive) {
                     setLifecycle({
                         kind: 'not-active',
-                        label: data.runtimeConfig.labelSurveyNotActive,
                     });
                     return;
                 }
                 setLifecycle({ kind: 'ready' });
             })
-            .catch((err: Error) => {
-                if (!cancelled) {
-                    setLifecycle({ kind: 'error', message: `Survey not available: ${err.message}` });
+            .catch((err: Error & { reason?: string }) => {
+                if (cancelled) return;
+                if (err.reason === 'authentication_required') {
+                    setLifecycle({ kind: 'login-required' });
+                    return;
                 }
+                setLifecycle({ kind: 'error', message: `Survey not available: ${err.message}` });
             });
         return () => {
             cancelled = true;
         };
-    }, [surveyIdentifier, config]);
+    }, [surveyIdentifier, sectionRef]);
 
     // Step 3: build the SurveyJS model once both bridge and definition arrived.
     useEffect(() => {
-        if (!bridge || !published || lifecycle.kind !== 'ready') return;
+        if (!bridge || !published || !sectionRef || lifecycle.kind !== 'ready') return;
+        const config = published.runtimeConfig;
+        const section: ISurveySectionRef = sectionRef;
         let disposed = false;
 
         const nextModel = new bridge.Model(published.definition);
-        nextModel.applyTheme(
-            buildSurveyJsTheme(
-                configuredTheme ?? published.themeCode ?? 'default',
-                livePalette,
-            ),
-        );
+        // The survey speaks the page's language: its translations and SurveyJS's own buttons.
+        if (surveyLocale) nextModel.locale = surveyLocale;
+        // The look comes from `theme/mantine-adapter.css`; no theme is
+        // applied here. The prefix keeps HTML ids unique when a page
+        // shows more than one survey.
+        nextModel.elementIdPrefix = `surveyjs-${sectionId ?? published.surveyId}-`;
 
-        const tokensAndExtras = { ...published.tokens, ...published.extraParams };
-        for (const [key, value] of Object.entries(tokensAndExtras)) {
+        for (const [key, value] of Object.entries(published.extraParams)) {
             nextModel.setVariable(key, value);
         }
 
@@ -243,18 +309,18 @@ export function SurveyRuntime({
             responseIdProvider: () => responseIdRef.current ?? '',
             uploadFile: async (questionName, file) => {
                 const responseId = ensureResponseId();
-                return uploadSurveyFile(published.surveyId, {
+                // The server takes files only for a response saved at least once.
+                await persistProgress(nextModel, 'updated');
+                return uploadSurveyFile(published.surveyId, sectionRef, {
                     responseId,
                     questionName,
                     file,
                 });
             },
-            deleteFile: async (fileId) => {
-                await deleteSurveyFile(published.surveyId, fileId);
-            },
+            renderGpxMap,
         });
 
-        if (config.savePdf && published.runtimeConfig.savePdf) {
+        if (config.savePdf) {
             const licenseKey = readRuntimeLicenseKey();
             if (licenseKey) {
                 bridge.setLicenseKey(licenseKey);
@@ -265,15 +331,20 @@ export function SurveyRuntime({
         // Step 4: hydrate (server draft / local cache / edit-mode response).
         void hydrateModel(nextModel, {
             published,
-            config,
+            sectionRef,
             draftStore: draftStoreRef.current,
             editModeResponseId: editModeResponseIdRef.current,
             assignResponseId(value) {
                 responseIdRef.current = value;
             },
+            editUnavailable() {
+                // The link's response could not be opened: this is a new answer, not an edit.
+                editModeResponseIdRef.current = null;
+            },
             captureMeta(value) {
                 metaRef.current = value;
             },
+            startedElsewhere,
         });
 
         // Step 5: autosave + page change persistence.
@@ -307,12 +378,11 @@ export function SurveyRuntime({
                     if (disposed || submittingRef.current) return;
                     setLifecycle({
                         kind: 'timed-out',
-                        label: published.runtimeConfig.labelSurveyNotActive,
                     });
                     if (draftStoreRef.current && responseIdRef.current) {
                         draftStoreRef.current.clear(responseIdRef.current);
                     }
-                    void deleteDraft(published.surveyId, responseIdRef.current ?? undefined).catch(() => {});
+                    void deleteDraft(published.surveyId, sectionRef, responseIdRef.current ?? undefined).catch(() => {});
                 },
             });
             timerRef.current.start();
@@ -322,36 +392,29 @@ export function SurveyRuntime({
         nextModel.onComplete.add((sender) => {
             submittingRef.current = true;
             setLifecycle({ kind: 'submitting' });
-            const enforce = buildEnforcePayload(config, responseIdRef.current, {
-                pageNo: sender.currentPageNo,
-                triggerType: 'finished',
-                meta: metaRef.current,
+            void submitSurveyAnswers(published.surveyId, sectionRef, sender.data, {
+                responseId: responseIdRef.current ?? undefined,
                 editMode: editModeResponseIdRef.current !== null,
-            });
-            void submitSurveyAnswers(published.surveyId, sender.data, enforce)
+                progress: { pageNo: sender.currentPageNo, meta: metaRef.current, locale: sender.locale },
+            })
                 .then((result) => {
                     if (disposed) return;
                     submittingRef.current = false;
+                    // Answered: no more autosaves, and the time limit no longer applies.
+                    if (autosaveTimer) clearInterval(autosaveTimer);
+                    autosaveTimer = null;
+                    timerRef.current?.cancel();
+                    timerRef.current = null;
                     responseIdRef.current = result.responseId;
                     if (draftStoreRef.current) {
                         draftStoreRef.current.clearAll();
                     }
-                    if (config.oncePerUser || config.oncePerSchedule) {
-                        setLifecycle({
-                            kind: 'locked',
-                            label: published.runtimeConfig.labelSurveyDone,
-                            reason: config.oncePerUser
-                                ? 'already_submitted_once'
-                                : 'already_submitted_in_window',
-                        });
-                    } else {
-                        setLifecycle({
-                            kind: 'submitted',
-                            responseId: result.responseId,
-                            submittedAt: result.submittedAt,
-                        });
-                    }
-                    if (config.redirectAtEnd && typeof window !== 'undefined') {
+                    // Right after a submit the success message shows; the "done" label is for coming back.
+                    setLifecycle({ kind: 'submitted' });
+                    const popup = pageModalRef.current;
+                    if (config.closeModalOnSave && popup?.inModal) {
+                        popup.closeModal();
+                    } else if (config.redirectAtEnd && typeof window !== 'undefined') {
                         window.location.assign(config.redirectAtEnd);
                     }
                 })
@@ -359,18 +422,23 @@ export function SurveyRuntime({
                     submittingRef.current = false;
                     if (disposed) return;
                     const reason = (err as { reason?: string }).reason ?? '';
+                    if (reason === REASON_STARTED_ELSEWHERE) {
+                        startedElsewhere();
+                        return;
+                    }
+                    if (reason === 'not_active') {
+                        setLifecycle({ kind: 'not-active' });
+                        return;
+                    }
                     if (reason === 'already_submitted_once' || reason === 'already_submitted_in_window') {
                         setLifecycle({
                             kind: 'locked',
-                            label: published.runtimeConfig.labelSurveyDone,
                             reason,
                         });
                         return;
                     }
-                    setLifecycle({
-                        kind: 'error',
-                        message: `Survey submission failed: ${(err as Error).message}`,
-                    });
+                    console.error('SurveyJS submission failed', err);
+                    setLifecycle({ kind: 'submit-failed' });
                 });
         });
 
@@ -382,6 +450,16 @@ export function SurveyRuntime({
             timerRef.current?.cancel();
             timerRef.current = null;
         };
+
+        /** The link's response is someone else's: nothing more is saved from here. */
+        function startedElsewhere(): void {
+            if (disposed) return;
+            if (autosaveTimer) clearInterval(autosaveTimer);
+            autosaveTimer = null;
+            timerRef.current?.cancel();
+            timerRef.current = null;
+            setLifecycle({ kind: 'started-elsewhere' });
+        }
 
         function ensureResponseId(): string {
             if (responseIdRef.current === null) {
@@ -402,7 +480,7 @@ export function SurveyRuntime({
             };
             draftStoreRef.current?.save(localPayload);
             try {
-                await saveDraft(published.surveyId, {
+                await saveDraft(published.surveyId, section, {
                     responseId,
                     pageNo: survey.currentPageNo,
                     payload: {
@@ -412,92 +490,116 @@ export function SurveyRuntime({
                         locale: survey.locale,
                     },
                 });
-            } catch {
+            } catch (err) {
+                if ((err as { reason?: string }).reason === REASON_STARTED_ELSEWHERE) {
+                    startedElsewhere();
+                    return;
+                }
                 // Network failures are non-fatal: localStorage already
                 // holds the answer; the next autosave will retry.
             }
         }
-    }, [bridge, published, configuredTheme, livePalette, config]);
+    }, [bridge, published, sectionId, sectionRef, runKey, surveyLocale]);
 
     const startOver = useCallback(() => {
-        if (!published || !model) return;
+        if (!published) return;
         if (draftStoreRef.current && responseIdRef.current) {
             draftStoreRef.current.clear(responseIdRef.current);
         }
         responseIdRef.current = null;
+        editModeResponseIdRef.current = null;
         metaRef.current = captureSurveyMeta();
-        model.clear(true, true);
-    }, [published, model]);
+        setModel(null);
+        setLifecycle({ kind: 'ready' });
+        setRunKey((key) => key + 1);
+    }, [published]);
 
     if (!surveyIdentifier) {
         return (
-            <Alert color="yellow" title="Configuration error">
-                The SurveyJS style is missing a selected survey on this section.
-            </Alert>
+            <StateFrame>
+                <Alert color="yellow" title="Configuration error">
+                    The SurveyJS style is missing a selected survey on this section.
+                </Alert>
+            </StateFrame>
         );
     }
 
     if (lifecycle.kind === 'error') {
+        const loadErrorTitle = stateMessageHtml(texts.loadError);
         return (
-            <Alert color="red" title="Survey unavailable">
-                {lifecycle.message}
-            </Alert>
+            <StateFrame>
+                <Alert color="red" role="alert" title={loadErrorTitle ? <MessageHtml html={loadErrorTitle} /> : 'Survey unavailable'}>
+                    {lifecycle.message}
+                </Alert>
+            </StateFrame>
         );
     }
 
     // These lifecycle states intentionally render before the generic
     // loading guard because they do not build a SurveyJS model at all.
     if (lifecycle.kind === 'not-active') {
-        return renderInfoBlock(
-            lifecycle.label,
-            'gray',
-        );
+        return renderInfoBlock(texts.notActive, 'gray');
+    }
+
+    if (lifecycle.kind === 'login-required') {
+        return renderInfoBlock(texts.loginRequired, 'blue');
     }
 
     if (lifecycle.kind === 'locked') {
-        return renderInfoBlock(
-            lifecycle.label,
-            'blue',
-        );
+        return renderInfoBlock(texts.done, 'blue');
+    }
+
+    if (lifecycle.kind === 'started-elsewhere') {
+        return renderInfoBlock(stateMessageHtml(texts.startedElsewhere) !== null ? texts.startedElsewhere : STARTED_ELSEWHERE_TEXT, 'orange');
     }
 
     if (lifecycle.kind === 'timed-out') {
-        return renderInfoBlock(
-            lifecycle.label,
-            'orange',
+        return renderInfoBlock(texts.timeout, 'orange');
+    }
+
+    if (lifecycle.kind === 'submit-failed') {
+        return (
+            <StateFrame>
+                <Alert color="red" role="alert" title={texts.errorTitle ?? 'Your answers could not be sent'}>
+                    <MessageHtml html={stateMessageHtml(texts.error) ?? 'Please try again later. Your answers so far are kept on this device.'} />
+                </Alert>
+            </StateFrame>
         );
     }
 
     if (lifecycle.kind === 'loading' || !bridge || !published || !model) {
-        return (
-            <Stack align="center" gap="xs" py="md">
-                <Loader size="md" />
-                <Text>Loading survey…</Text>
-            </Stack>
-        );
+        return renderBusy(texts.loading);
     }
 
     if (lifecycle.kind === 'submitting') {
-        return (
-            <Stack align="center" gap="xs" py="md">
-                <Loader size="md" />
-                <Text>Submitting your response…</Text>
-            </Stack>
-        );
+        return renderBusy(texts.submitting);
     }
 
     if (lifecycle.kind === 'submitted') {
+        const message = stateMessageHtml(texts.success);
+        const config = published.runtimeConfig;
+        // Once per user or schedule: the server would refuse a new response.
+        const newResponse = config.oncePerUser || config.oncePerSchedule ? null : texts.newResponse;
+        if (!texts.successTitle && !message && !newResponse) {
+            return null;
+        }
         return (
-            <Stack>
-                <Alert color="green" title="Response recorded">
-                    Thank you — your response was recorded at {lifecycle.submittedAt}.
-                </Alert>
-                <Group>
-                    <Button variant="default" onClick={startOver}>
-                        Start a new response
-                    </Button>
-                </Group>
-            </Stack>
+            <StateFrame>
+                <Stack>
+                    {(texts.successTitle || message) && (
+                        <Alert color="green" role="status" title={texts.successTitle ?? undefined}>
+                            {message && <MessageHtml html={message} />}
+                        </Alert>
+                    )}
+                    {newResponse && (
+                        <Group>
+                            <Button variant="default" onClick={startOver}>
+                                {newResponse}
+                            </Button>
+                        </Group>
+                    )}
+                </Stack>
+            </StateFrame>
         );
     }
 
@@ -512,69 +614,77 @@ export function SurveyRuntime({
     );
 }
 
+/**
+ * Spacing around a message shown instead of the survey (loading, done,
+ * closed, error). The width comes from the page tree, as for the survey.
+ */
+function StateFrame({ children }: { children: React.ReactNode }): React.ReactElement {
+    return <Box py="md">{children}</Box>;
+}
+
+function MessageHtml({ html }: { html: string }): React.ReactElement {
+    return <Box dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** A step's message instead of the survey; nothing when the section leaves its text empty. */
 function renderInfoBlock(label: string | null, color: string): React.ReactElement | null {
-    const html = renderStatusLabel(label);
+    const html = stateMessageHtml(label);
     if (html === null) {
         return null;
     }
     return (
-        <Alert color={color}>
-            <Box dangerouslySetInnerHTML={{ __html: html }} />
-        </Alert>
+        <StateFrame>
+            <Alert color={color} role="status">
+                <MessageHtml html={html} />
+            </Alert>
+        </StateFrame>
     );
 }
 
-function renderStatusLabel(label: string | null): string | null {
-    const value = label?.trim() ?? '';
-    if (value === '') {
-        return null;
-    }
-
-    // CMS translation fields often arrive as already-rendered HTML
-    // (`<p>...</p>` from the editor). Preserve that as-is instead of
-    // escaping it through the markdown fallback path. Empty editor
-    // output like `<p></p>` or `<p>&nbsp;</p>` counts as "not set".
-    if (value.startsWith('<') && value.endsWith('>')) {
-        return hasMeaningfulHtmlContent(value) ? value : null;
-    }
-
-    const rendered = renderMarkdown(value);
-    return hasMeaningfulHtmlContent(rendered) ? rendered : null;
+/** The spinner, with the section's text next to it when there is one. */
+function renderBusy(label: string | null): React.ReactElement {
+    return (
+        <StateFrame>
+            <Stack align="center" gap="xs" role="status" aria-busy="true">
+                <Loader size="md" aria-label={label ?? 'Loading'} />
+                {label && <Text>{label}</Text>}
+            </Stack>
+        </StateFrame>
+    );
 }
 
-function hasMeaningfulHtmlContent(value: string): boolean {
-    const text = value
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<br\s*\/?>/gi, '')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/gi, ' ')
-        .trim();
-    return text !== '';
-}
+
+/** Shown when the section leaves `label_started_elsewhere` empty: the participant must know why there is no survey. */
+const STARTED_ELSEWHERE_TEXT = 'This survey was already started on another device or by someone else. To continue, open it where it was started.';
 
 interface IHydrateArgs {
     published: IPublishedSurvey;
-    config: IRuntimeSectionConfig;
+    sectionRef: ISurveySectionRef;
     draftStore: LocalDraftStore | null;
     editModeResponseId: string | null;
     assignResponseId: (value: string) => void;
+    /** The edit link's response could not be opened; the survey starts as a new answer. */
+    editUnavailable: () => void;
     captureMeta: (value: ISurveyMeta) => void;
+    /** The link's response was started on another device or by someone else. */
+    startedElsewhere: () => void;
 }
 
 async function hydrateModel(model: import('survey-core').ISurveyModel, args: IHydrateArgs): Promise<void> {
-    const { published, config, draftStore, editModeResponseId, assignResponseId, captureMeta } = args;
+    const { published, sectionRef, draftStore, editModeResponseId, assignResponseId, editUnavailable, captureMeta, startedElsewhere } = args;
     captureMeta(captureSurveyMeta());
 
     if (editModeResponseId) {
-        const editable = await fetchEditableResponse(published.surveyId, editModeResponseId).catch(() => null);
+        const editable = await fetchEditableResponse(published.surveyId, sectionRef, editModeResponseId).catch(() => null);
         if (editable) {
             assignResponseId(editable.responseId);
             model.data = { ...editable.answers };
             return;
         }
+        editUnavailable();
     }
 
-    if (config.restartOnRefresh) {
+    if (published.runtimeConfig.restartOnRefresh) {
         const fresh = `R_${cryptoRandomHex(8)}`;
         assignResponseId(fresh);
         return;
@@ -585,6 +695,7 @@ async function hydrateModel(model: import('survey-core').ISurveyModel, args: IHy
     try {
         const draft: IDraftPayload | null = await fetchDraft(
             published.surveyId,
+            sectionRef,
             published.state.draft?.responseId,
         );
         if (draft) {
@@ -594,11 +705,17 @@ async function hydrateModel(model: import('survey-core').ISurveyModel, args: IHy
                 data: extractDraftData(draft.payload),
             };
         }
-    } catch {
+    } catch (err) {
+        if ((err as { reason?: string }).reason === REASON_STARTED_ELSEWHERE) {
+            startedElsewhere();
+            return;
+        }
         // ignore — we still attempt the local cache below.
     }
 
-    if (!restored && !published.state.completedResponseId && draftStore !== null) {
+    // With keyed rows the response is the one the link names, never this
+    // browser's latest: on a shared device that could be someone else's.
+    if (!restored && !published.state.completedResponseId && !published.runtimeConfig.keyedRows && draftStore !== null) {
         const local = draftStore.loadLatest();
         if (local) {
             restored = { responseId: local.responseId, pageNo: local.pageNo, data: local.data };
@@ -629,88 +746,18 @@ function readRuntimeLicenseKey(): string {
     return (window as Window & { __SURVEYJS_LICENSE_KEY?: string }).__SURVEYJS_LICENSE_KEY ?? '';
 }
 
-function buildEnforcePayload(
-    config: IRuntimeSectionConfig,
-    responseId: string | null,
-    progress: { pageNo: number; triggerType: string; meta: ISurveyMeta | null; editMode?: boolean },
-): ISubmissionEnforcePayload {
-    const scheduleWindow = config.oncePerSchedule
-        ? resolveScheduleWindow(config.startTime, config.endTime)
-        : null;
-    return {
-        oncePerUser: config.oncePerUser,
-        oncePerSchedule: config.oncePerSchedule,
-        allowAnonymous: config.allowAnonymous,
-        windowStart: scheduleWindow?.start ?? null,
-        windowEnd: scheduleWindow?.end ?? null,
-        responseId: responseId ?? undefined,
-        editMode: progress.editMode ?? false,
-        progress: {
-            pageNo: progress.pageNo,
-            triggerType: progress.triggerType,
-            meta: progress.meta,
-        },
-    };
-}
-
-function resolveScheduleWindow(
-    startTime: string | null,
-    endTime: string | null,
-): { start: string; end: string } | null {
-    const start = parseClockTimeParts(startTime);
-    const end = parseClockTimeParts(endTime);
-    if (!start || !end) return null;
-
-    const now = new Date();
-    const windowStart = new Date(now);
-    windowStart.setHours(start.hour, start.minute, 0, 0);
-
-    const windowEnd = new Date(now);
-    windowEnd.setHours(end.hour, end.minute, 0, 0);
-
-    if (windowStart.getTime() > windowEnd.getTime()) {
-        if (windowEnd.getTime() > now.getTime()) {
-            windowStart.setDate(windowStart.getDate() - 1);
-        } else {
-            windowEnd.setDate(windowEnd.getDate() + 1);
-        }
-    }
-
-    return {
-        start: windowStart.toISOString(),
-        end: windowEnd.toISOString(),
-    };
-}
-
-function parseClockTimeParts(time: string | null): { hour: number; minute: number } | null {
-    if (!time || !/^\d{1,2}:\d{2}$/.test(time)) return null;
-    const parts = time.split(':').map((part) => Number.parseInt(part, 10));
-    return {
-        hour: parts[0] ?? 0,
-        minute: parts[1] ?? 0,
-    };
-}
-
-function isOutsideSchedule(config: { startTime: string | null; endTime: string | null }): boolean {
-    if (!config.startTime || !config.endTime) return false;
-    if (config.startTime === '00:00' && config.endTime === '00:00') return false;
-    const now = new Date();
-    const start = parseClockTime(config.startTime);
-    const end = parseClockTime(config.endTime);
-    if (start === null || end === null) return false;
-    const minutesNow = now.getHours() * 60 + now.getMinutes();
-    if (start <= end) {
-        return minutesNow < start || minutesNow > end;
-    }
-    return minutesNow > end && minutesNow < start;
-}
-
-function parseClockTime(time: string | null): number | null {
-    if (!time || !/^\d{1,2}:\d{2}$/.test(time)) return null;
-    const parts = time.split(':').map((part) => Number.parseInt(part, 10));
-    const hh = parts[0] ?? 0;
-    const mm = parts[1] ?? 0;
-    return hh * 60 + mm;
+/**
+ * `auto_session_key`: a guest on a shared invite link gets a private `sid` in
+ * the link on first open, so guests on the same link never resume each other.
+ * It only names the response; the claim token opens it (`api/claims.ts`). A
+ * link that already has one keeps it.
+ */
+function ensureSessionKeyInUrl(): void {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('sid')) return;
+    url.searchParams.set('sid', cryptoRandomHex(16));
+    window.history.replaceState(window.history.state, '', url.toString());
 }
 
 function readQueryParam(name: string): string | null {
@@ -720,43 +767,12 @@ function readQueryParam(name: string): string | null {
 }
 
 function cryptoRandomHex(byteLength: number): string {
-    const bytes = new Uint8Array(byteLength);
-    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-        crypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < byteLength; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
+    const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-function configToServerConfig(config: IRuntimeSectionConfig): Record<string, unknown> {
-    const scheduleWindow = config.oncePerSchedule
-        ? resolveScheduleWindow(config.startTime, config.endTime)
-        : null;
-    return {
-        restartOnRefresh: config.restartOnRefresh,
-        autoSaveIntervalSeconds: config.autoSaveIntervalSeconds,
-        timeoutMinutes: config.timeoutMinutes,
-        savePdf: config.savePdf,
-        closeModalAtEnd: config.closeModalAtEnd,
-        redirectAtEnd: config.redirectAtEnd,
-        urlParams: config.urlParams,
-        startTime: config.startTime,
-        endTime: config.endTime,
-        oncePerUser: config.oncePerUser,
-        oncePerSchedule: config.oncePerSchedule,
-        ownEntriesOnly: config.ownEntriesOnly,
-        allowAnonymous: config.allowAnonymous,
-        windowStart: scheduleWindow?.start ?? null,
-        windowEnd: scheduleWindow?.end ?? null,
-        labelSurveyDone: config.labelSurveyDone,
-        labelSurveyNotActive: config.labelSurveyNotActive,
-        dataConfig: config.dataConfig,
-        dynamicReplacement: config.dynamicReplacement,
-    };
-}
-
 function ensureRuntimeProperties(bridge: ISurveyRuntimeBridge): void {
+    applyMantineSurveyDefaults(bridge.Serializer);
     if (bridge.Serializer.getProperty('page', 'resetOnBack')) return;
     bridge.Serializer.addProperty('page', {
         name: 'resetOnBack:boolean',
@@ -816,48 +832,6 @@ async function exportSurveyAsPdf(
     }
 }
 
-export interface IRuntimeSectionConfig {
-    restartOnRefresh: boolean;
-    autoSaveIntervalSeconds: number;
-    timeoutMinutes: number;
-    savePdf: boolean;
-    closeModalAtEnd: boolean;
-    redirectAtEnd: string | null;
-    urlParams: boolean;
-    startTime: string | null;
-    endTime: string | null;
-    oncePerUser: boolean;
-    oncePerSchedule: boolean;
-    ownEntriesOnly: boolean;
-    allowAnonymous: boolean;
-    labelSurveyDone: string | null;
-    labelSurveyNotActive: string | null;
-    dataConfig: Record<string, unknown>;
-    dynamicReplacement: Record<string, unknown>;
-}
-
-function buildRuntimeConfigFromSection(section?: TPluginStyleSection): IRuntimeSectionConfig {
-    return {
-        restartOnRefresh: extractFieldBoolean(section, 'restart_on_refresh', false),
-        autoSaveIntervalSeconds: extractFieldNumber(section, 'auto_save_interval', 0),
-        timeoutMinutes: extractFieldNumber(section, 'timeout', 0),
-        savePdf: extractFieldBoolean(section, 'save_pdf', false),
-        closeModalAtEnd: extractFieldBoolean(section, 'close_modal_at_end', false),
-        redirectAtEnd: extractFieldString(section, 'redirect_at_end'),
-        urlParams: extractFieldBoolean(section, 'url_params', false),
-        startTime: extractFieldString(section, 'start_time'),
-        endTime: extractFieldString(section, 'end_time'),
-        oncePerUser: extractFieldBoolean(section, 'once_per_user', false),
-        oncePerSchedule: extractFieldBoolean(section, 'once_per_schedule', false),
-        ownEntriesOnly: extractFieldBoolean(section, 'own_entries_only', false),
-        allowAnonymous: extractFieldBoolean(section, 'allow_anonymous', true),
-        labelSurveyDone: extractFieldString(section, 'label_survey_done'),
-        labelSurveyNotActive: extractFieldString(section, 'label_survey_not_active'),
-        dataConfig: extractFieldJsonObject(section, 'data_config'),
-        dynamicReplacement: extractFieldJsonObject(section, 'dynamic_replacement'),
-    };
-}
-
 function extractFieldString(section: TPluginStyleSection | undefined, key: string): string | null {
     const value = section?.fields?.[key] ?? section?.[key];
     if (typeof value === 'string' && value.trim() !== '') return value.trim();
@@ -873,44 +847,6 @@ function extractFieldString(section: TPluginStyleSection | undefined, key: strin
         return String(content).trim() || null;
     }
     return null;
-}
-
-function extractFieldBoolean(
-    section: TPluginStyleSection | undefined,
-    key: string,
-    fallback: boolean,
-): boolean {
-    const raw = extractFieldString(section, key);
-    if (raw === null) return fallback;
-    return raw === '1' || raw.toLowerCase() === 'true';
-}
-
-function extractFieldNumber(
-    section: TPluginStyleSection | undefined,
-    key: string,
-    fallback: number,
-): number {
-    const raw = extractFieldString(section, key);
-    if (raw === null) return fallback;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function extractFieldJsonObject(
-    section: TPluginStyleSection | undefined,
-    key: string,
-): Record<string, unknown> {
-    const raw = extractFieldString(section, key);
-    if (!raw) return {};
-    try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            return parsed as Record<string, unknown>;
-        }
-    } catch {
-        // fall through to empty fallback below
-    }
-    return {};
 }
 
 // keep the export so the legacy import in `index.ts` still wires up

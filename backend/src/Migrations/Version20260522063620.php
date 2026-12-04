@@ -298,67 +298,8 @@ final class Version20260522063620 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-        // Reverse the registration in the opposite order, then drop the
-        // plugin tables. Each DELETE is scoped by `id_plugins` or by
-        // the seeded name so existing CMS rows are never affected.
-
-        // 1. Unlink permissions from admin role.
-        foreach (self::PERMISSIONS as $perm) {
-            $this->addSql(
-                'DELETE rpr FROM rel_permissions_roles rpr '
-                . 'INNER JOIN permissions p ON p.id = rpr.id_permissions '
-                . 'INNER JOIN roles r ON r.id = rpr.id_roles '
-                . 'WHERE p.name = :name AND r.name = :role',
-                ['name' => $perm['name'], 'role' => 'admin'],
-            );
-        }
-
-        // 2. rel_fields_styles is dropped via styles CASCADE below.
-        // 3. Plugin-owned styles (CASCADE drops rel_fields_styles).
-        $this->addSql(
-            'DELETE s FROM styles s '
-            . 'INNER JOIN plugins p ON p.id = s.id_plugins '
-            . 'WHERE p.plugin_id = :plugin_id',
-            ['plugin_id' => self::PLUGIN_ID],
-        );
-
-        // 4. Plugin-owned fields.
-        $this->addSql(
-            'DELETE f FROM fields f '
-            . 'INNER JOIN plugins p ON p.id = f.id_plugins '
-            . 'WHERE p.plugin_id = :plugin_id',
-            ['plugin_id' => self::PLUGIN_ID],
-        );
-
-        // 5. New field types (only if no field still references them).
-        foreach (self::FIELD_TYPES as $ft) {
-            $this->addSql(
-                'DELETE ft FROM field_types ft '
-                . 'WHERE ft.name = :name '
-                . 'AND NOT EXISTS (SELECT 1 FROM fields f WHERE f.id_field_types = ft.id)',
-                ['name' => $ft['name']],
-            );
-        }
-
-        // 6. Style group (only if empty).
-        $this->addSql(
-            'DELETE sg FROM style_groups sg '
-            . 'WHERE sg.name = :name '
-            . 'AND NOT EXISTS (SELECT 1 FROM styles s WHERE s.id_style_groups = sg.id)',
-            ['name' => self::STYLE_GROUP_NAME],
-        );
-
-        // 7. Theme lookups + permissions.
-        $this->addSql("DELETE FROM lookups WHERE type_code = 'surveyJsTheme'");
-        foreach (self::PERMISSIONS as $perm) {
-            $this->addSql(
-                'DELETE FROM permissions WHERE name = :name',
-                ['name' => $perm['name']],
-            );
-        }
-
-        // 8. Plugin-owned tables. Drop in reverse FK order so cascading
-        //    deletes do not fight with explicit DROPs.
+        // Only the plugin's own tables: the styles, fields, permissions and
+        // lookups are core rows, which the host removes by `id_plugins` on purge.
         $this->addSql('DROP TABLE IF EXISTS survey_files');
         $this->addSql('DROP TABLE IF EXISTS survey_response_drafts');
         $this->addSql('ALTER TABLE surveys DROP FOREIGN KEY fk_surveys_current_survey_versions');

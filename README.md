@@ -1,13 +1,13 @@
 # sh2-shp-survey-js
 
-SurveyJS v2 plugin for the SelfHelp CMS. Provides:
+SurveyJS v3 plugin for the SelfHelp CMS. Provides:
 
 - A Mantine-themed Survey Creator for admins (`survey-creator-react`).
 - A runtime SurveyJS style for the frontend (`survey-react-ui`).
-- Optional custom question types: GPX (Leaflet map preview), Video, and Tiptap rich-text.
-- A standalone `gpxMap` style for rendering a GPX answer field on its own page.
-- A readonly mobile renderer with an "Open on web" fallback for unsupported question types.
-- A response dashboard, response list, PDF export, and collaborative-edit notifications via Mercure.
+- Optional custom question types: GPX (Leaflet map preview), Video, voice recording (microphone), and Tiptap rich-text. Their button labels and hints are translated in the Creator (Translation tab, all SurveyJS languages), and the survey follows the page's language on web and in the app.
+- A standalone `gpx-map` style that draws a route from `sample_points` (a list of points or a GPX answer).
+- An interactive mobile renderer: the official SurveyJS runtime in a WebView (answers, progress, uploads, voice recording), following the app's language and light/dark mode; hosts without the mobile package fall back to "Open on web".
+- An Answers tab with charts, one response drawn as the survey with its PDF, and collaborative-edit notifications via Mercure. Answers are listed and exported in the core Data screen.
 
 > **Looking for end-user documentation?**
 > - **[Install guide](./docs/operations/install.md) — start here.** Three ways to install (two UI flows + one terminal one-liner).
@@ -18,7 +18,7 @@ SurveyJS v2 plugin for the SelfHelp CMS. Provides:
 > - [Manifest reference](./docs/reference/manifest.md) — the exact `plugin.json` contract.
 > - [Docs index](./docs/README.md) — the full audience-based documentation map.
 
-Submissions land in the existing `data_tables` / `data_rows` / `data_cols` / `data_cells` tables, normalized by `SurveyAnswerNormalizer`. HTML answers go through `SurveyJsHtmlSanitizer` before storage. The plugin owns six entities — `surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`, `survey_files`, `survey_response_drafts` — for surveys, version snapshots, response metadata, per-question links into form storage, uploaded files, and in-progress drafts. Surveys and responses also get generated stable keys (`survey_id` / `response_id`) for external references.
+Each response is one row of the core data table `sh2_surveyjs_<survey id>`, unfinished or submitted, normalized by `SurveyAnswerNormalizer` (one cell per question). HTML answers go through `SurveyJsHtmlSanitizer` before storage. The plugin owns one table — `surveys` — and keeps survey versions in the core revision journal; uploads are core form files of the response. Surveys and responses get generated stable keys (`survey_id` / `response_id`) for external references.
 
 ## Develop locally in 60 seconds
 
@@ -38,16 +38,16 @@ node scripts/install-local.mjs --symlink
 npm --prefix frontend run dev:runtime
 ```
 
-Then open `http://localhost:3000/admin/plugins` and `http://localhost:3000/admin/surveys`. Plugin UI edits hot-reload through the dev server's SSE channel; backend edits require restarting the Symfony dev server. See [`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal) for the full reference (every flag, every mode, every troubleshooting hint).
+Then open `http://localhost:3000/admin/plugins` and `http://localhost:3000/admin/plugins-host/sh2-shp-survey-js/surveys`. Plugin UI edits hot-reload through the dev server's SSE channel; backend edits require restarting the Symfony dev server. See [`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal) for the full reference (every flag, every mode, every troubleshooting hint).
 
-### "Plugin could not be mounted — Expected v0.2.2"
+### "Plugin could not be mounted — Expected v<version>"
 
 This is the host runtime telling you it knows about the plugin (the database row was created by `install-local.mjs --symlink`) but could not load the JS bundle from `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`. Three things to check, in order:
 
 1. **Is `npm --prefix frontend run dev:runtime` running in another terminal?** That command serves the URL above. If you closed the terminal, the import 404s.
 2. **Did the first Vite watch build finish?** Wait until you see `built in <Ns>` in the dev-runtime output before reloading the host page.
 3. **If the dev server was already running before you pulled changes, restart it once.** The runtime bundle imports the host's `/api/plugins/runtime-shim/*` modules; `scripts/dev-runtime.mjs` proxies those through `localhost:5174`, so an old process can still be serving the pre-fix behavior even while the URL itself returns `200`.
-4. **The "Expected v0.2.2" string is read from the host's database** (`plugins.version` column, set when you ran `install-local.mjs` from this plugin's `plugin.json`). The host returns it through `GET /cms-api/v1/plugins/manifest`; the host frontend then compares it against `registration.version` from the loaded ESM bundle. Bump `plugin.json#version` AND re-run `install-local.mjs --symlink` together, otherwise the two numbers go out of sync.
+4. **The "Expected v<version>" string is read from the host's database** (`plugins.version` column, set when you ran `install-local.mjs` from this plugin's `plugin.json`). The host returns it through `GET /cms-api/v1/plugins/manifest`; the host frontend then compares it against `registration.version` from the loaded ESM bundle. Bump `plugin.json#version` AND re-run `install-local.mjs --symlink` together, otherwise the two numbers go out of sync.
 
 The full chain is documented in the host repo: [`docs/plugins/installation.md` §6.2](../../sh-selfhelp_backend/docs/plugins/installation.md#62-troubleshooting-plugin-could-not-be-mounted).
 
@@ -63,18 +63,18 @@ sh2-shp-survey-js/
 ├── docs/                            Plugin-specific docs
 ├── backend/                         Symfony bundle source tree
 │   ├── src/HumdekSurveyJsBundle.php
-│   ├── src/Entity/                  Doctrine entities (Survey, SurveyVersion, ...)
+│   ├── src/Entity/                  Doctrine entities (Survey)
 │   ├── src/Controller/              Admin + public controllers
 │   ├── src/Service/                 SurveyService, dashboard, normalizer, sanitizer, ...
-│   ├── src/EventSubscriber/         CSP/sensible-page/route-registry subscribers
+│   ├── src/EventSubscriber/         style registry, lookup, realtime topic/grant and data-access subscribers
 │   ├── src/Resources/config/        Bundle DI config
 │   └── src/Migrations/              Plugin DB migrations
 ├── frontend/                        npm package (@humdek/sh2-shp-survey-js)
 │   ├── package.json
 │   ├── src/index.ts                 Exports `register` for the host PluginRuntime
-│   ├── src/styles/                  surveyjs runtime style + gpxMap standalone style
-│   ├── src/admin/                   Creator, Responses, Dashboard, Settings pages
-│   ├── src/custom-questions/        rich-text / gpx / video custom question types
+│   ├── src/styles/                  surveyjs runtime style + gpx-map standalone style
+│   ├── src/admin/                   Survey list and the Design, Answers, Versions, Usage, Settings tabs
+│   ├── src/custom-questions/        rich-text / gpx / video / microphone custom question types
 │   └── src/theme/                   Mantine -> SurveyJS theme bridge
 └── mobile/                          npm package (@selfhelp/sh2-shp-survey-js-mobile, WebView renderer)
     ├── package.json
@@ -105,7 +105,7 @@ Option 4 also wires the local Composer / npm path repo (`--symlink`)
 to this repo root, so the host resolves the backend package via the
 root `composer.json` while the frontend keeps hot-reloading from the
 runtime dev server. See
-[`docs/install.md`](./docs/operations/install.md#option-4--one-shot-install-from-the-terminal)
+[`docs/install.md`](./docs/operations/install.md#option-3--one-shot-install-from-the-terminal)
 for `--symlink` details.
 
 ## Build the `.shplugin`
@@ -189,10 +189,12 @@ The full publish pipeline is automated through GitHub Actions. To
 release a new version:
 
 ```bash
-# 1. Bump version in plugin.json + add a CHANGELOG entry under
-#    "## [<version>] — YYYY-MM-DD".
+# 1. Bump the version everywhere (the list is in AGENTS.md, "Version bump
+#    synchronization": plugin.json, composer.json, frontend/ and mobile/
+#    package.json and lock files, both PLUGIN_VERSION constants) and add a
+#    CHANGELOG entry under "## [<version>] — YYYY-MM-DD".
 # 2. Commit and tag.
-git add plugin.json CHANGELOG.md
+git add <the files you bumped> CHANGELOG.md
 git commit -m "chore: release v<version>"
 git tag v<version>
 git push origin main --tags
@@ -206,10 +208,13 @@ workflow:
 2. Builds the frontend runtime + the signed `.shplugin`.
 3. Copies the manifest to
    `humdek-unibe-ch/sh2-plugin-registry/manifests/<id>-<version>.json`,
-   uploads the runtime artefacts to
-   `humdek-unibe-ch/sh2-plugin-registry/artifacts/<id>-<version>/`,
-   updates the canonical `registry.json` (sorted, latest per
-   `(id, channel)`), and commits the change.
+   the signed archive to
+   `humdek-unibe-ch/sh2-plugin-registry/artifacts/<id>-<version>.shplugin`,
+   creates the signed per-version release document
+   (`releases/plugins/<id>-<version>.json`), adds its ref to the canonical
+   `registry.json` (all published versions kept, sorted by id and version),
+   and commits the change. The mobile package is published to npm
+   separately by `publish-mobile.yml` on the same tag.
 4. Creates a GitHub Release on this repo with:
    - the per-version section of `CHANGELOG.md` as the body,
    - the `.shplugin` attached as an asset (so admins can drag-and-drop
@@ -247,9 +252,9 @@ bundle is installed separately by Composer from this repo's root
 
 ## Configuration
 
-| Env var | Description |
-| ------- | ----------- |
-| `SURVEYJS_LICENSE_KEY` | Optional. SurveyJS license key. Read only by the admin license-key endpoint; never logged or echoed to non-admins. |
+Set the plugin settings `file_url_secret` and `visitor_secret` (long random texts; no default, no fallback to `APP_SECRET`), or uploads have no download links and no visitor cookie is used. The health check warns while one is missing.
+
+The SurveyJS licence key is a plugin setting (`license_key`, a secret) set in the host's Plugins admin. The environment variable `SURVEYJS_LICENSE_KEY` overrides it. It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 
 ## CSP and external hosts
 

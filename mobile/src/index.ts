@@ -31,7 +31,7 @@ export const PLUGIN_ID = 'sh2-shp-survey-js';
  * compare these constants against the manifest version; a mismatch
  * silently breaks the plugin.
  */
-export const PLUGIN_VERSION = '0.3.4';
+export const PLUGIN_VERSION = '0.4.0';
 
 export const registerMobile = (): IMobilePluginRegistration =>
     defineMobilePlugin({
@@ -50,6 +50,7 @@ export const registerMobile = (): IMobilePluginRegistration =>
         featureFlags: [
             { key: 'gpx', label: 'GPX question type', defaultEnabled: false },
             { key: 'video', label: 'Video question type', defaultEnabled: false },
+            { key: 'microphone', label: 'Voice recording question type', defaultEnabled: false },
             { key: 'rich-text', label: 'Rich-text question type', defaultEnabled: true },
         ],
     });

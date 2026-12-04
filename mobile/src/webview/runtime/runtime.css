@@ -3,7 +3,27 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /* Minimal runtime chrome. SurveyJS owns the survey UI; this only styles the
-   transient status messages and resets margins so RESIZE height is accurate. */
+   transient status messages and resets margins so RESIZE height is accurate.
+
+   The look is close to HeroUI, the mobile app's UI kit (decided 2026-11-16):
+   its default blue, medium radius, system font, light surfaces. SurveyJS 3 is
+   styled through design tokens (`--sjs2-*`) on `.sjs-theme-overrides`, the
+   class it puts on every survey root, as the web part does with Mantine. */
+:root,
+.sjs-theme-overrides {
+    --sjs2-base-unit-radius: 12px;
+    --sjs2-radius-component-panel: 14px;
+    --sjs2-radius-component-page: 14px;
+    --sjs2-radius-component-checkbox: 8px;
+    --sjs2-typography-font-family-text: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --sjs2-color-project-brand-400: #338ef7;
+    --sjs2-color-project-brand-600: #006fee;
+    --sjs2-color-project-brand-700: #005bc4;
+    --sjs2-color-project-brand-800: #004493;
+    --sjs2-color-bg-brand-primary: #006fee;
+    --sjs2-color-bg-brand-primary-dim: #005bc4;
+    --sjs2-color-bg-brand-secondary: #e6f1fe;
+}
 
 html,
 body {
@@ -24,4 +44,78 @@ body {
     color: #4a4a4a;
     font-size: 15px;
     line-height: 1.5;
+}
+
+.sh2-survey-status__title {
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.sh2-survey-status--success {
+    color: #0e793c;
+}
+
+.sh2-survey-status--error {
+    color: #c20e4d;
+}
+
+/* The app's dark mode (`data-color-scheme`, set from INIT.theme / SET_THEME): HeroUI's dark text, success and danger. */
+html[data-color-scheme='dark'] .sh2-survey-status {
+    color: #d4d4d8;
+}
+
+html[data-color-scheme='dark'] .sh2-survey-status--success {
+    color: #45d483;
+}
+
+html[data-color-scheme='dark'] .sh2-survey-status--error {
+    color: #f871a0;
+}
+
+.sh2-survey-spinner {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    border: 3px solid #e6f1fe;
+    border-top-color: #006fee;
+    border-radius: 50%;
+    animation: sh2-survey-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sh2-survey-spinner {
+        animation-duration: 2.4s;
+    }
+}
+
+@keyframes sh2-survey-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.sh2-survey-button {
+    margin-top: 16px;
+    min-height: 44px;
+    padding: 10px 20px;
+    border: 1px solid #d4d4d8;
+    border-radius: 12px;
+    background: #ffffff;
+    color: #11181c;
+    font: inherit;
+    font-weight: 500;
+}
+
+.sh2-survey-button:focus-visible {
+    outline: 2px solid #006fee;
+    outline-offset: 2px;
+}
+
+.sh2-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }

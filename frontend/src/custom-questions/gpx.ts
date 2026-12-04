@@ -9,12 +9,16 @@ SPDX-License-Identifier: MPL-2.0
  *   - file picker accepting `.gpx`,
  *   - parses the GPX in the browser,
  *   - computes evenly-sampled points + total distance,
- *   - renders a Leaflet preview,
+ *   - shows a map of the track when the caller passes a map renderer
+ *     (the web runtime passes `renderGpxMap`; the app's WebView has none),
  *   - uploads the original file via the plugin file pipeline so the
  *     answer JSON carries `{ url, sampledPoints, distanceMeters }`.
  */
 
 import type { ComponentCollection as ComponentCollectionType, Serializer as SerializerType } from 'survey-core';
+import { actionTitle } from './actionTitle';
+import { CUSTOM_QUESTION_TITLES } from './titles';
+import { type ITextSource, addAuthorTexts, customText } from './texts';
 
 interface IRegisterArgs {
     componentCollection: typeof ComponentCollectionType;
@@ -22,10 +26,9 @@ interface IRegisterArgs {
 }
 
 export function registerGpxQuestion({ componentCollection, serializer }: IRegisterArgs): void {
-    addProperty(serializer, 'gpx', { name: 'maxSampledPoints:number', default: 100, category: 'general' });
     componentCollection.Instance.add({
         name: 'gpx',
-        title: 'GPX track',
+        title: CUSTOM_QUESTION_TITLES.gpx,
         iconName: 'icon-gpx',
         questionJSON: {
             type: 'file',
@@ -39,6 +42,9 @@ export function registerGpxQuestion({ componentCollection, serializer }: IRegist
             target.setPropertyValue('renderAs', 'sh2-gpx-question');
         },
     });
+    // After the component: it creates the `gpx` class the property belongs to.
+    addProperty(serializer, 'gpx', { name: 'maxSampledPoints:number', default: 100, category: 'general' });
+    addAuthorTexts(serializer, 'gpx');
 }
 
 function addProperty(serializer: typeof SerializerType, className: string, descriptor: Record<string, unknown>): void {
@@ -110,15 +116,16 @@ function toRad(deg: number): number {
 
 export async function mountGpxQuestion(
     container: HTMLElement,
-    question: {
+    question: ITextSource & {
         name: string;
         value: unknown;
         readOnly: boolean;
         getPropertyValue: (name: string) => unknown;
     },
     args: {
-        uploadFile: (questionName: string, file: File) => Promise<{ id: number; downloadUrl: string; filename: string }>;
+        uploadFile: (questionName: string, file: File) => Promise<{ key: string; downloadUrl: string; filename: string }>;
         setAnswer: (value: unknown) => void;
+        renderMap?: (mapEl: HTMLElement, track: IGpxTrack) => Promise<void>;
     },
 ): Promise<void> {
     container.innerHTML = '';
@@ -127,37 +134,69 @@ export async function mountGpxQuestion(
     container.appendChild(wrap);
 
     const mapEl = document.createElement('div');
-    mapEl.className = 'sh2-gpx-question__map';
-    mapEl.style.minHeight = '320px';
-    mapEl.style.height = '320px';
+    if (args.renderMap) {
+        mapEl.className = 'sh2-gpx-question__map';
+        mapEl.style.minHeight = '320px';
+        mapEl.style.height = '320px';
+    }
 
     const meta = document.createElement('div');
-    meta.className = 'sh2-gpx-question__meta';
+    meta.className = 'sh2-gpx-question__meta sh2-cq-hint';
+    meta.setAttribute('role', 'status');
+
+    const showTrack = (track: IGpxTrack): void => {
+        if (args.renderMap) {
+            void args.renderMap(mapEl, track);
+        }
+        meta.textContent = trackSummary(question, track);
+    };
 
     if (!question.readOnly) {
+        const picker = document.createElement('div');
+        picker.className = 'sh2-gpx-question__picker';
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.gpx,application/gpx+xml,application/xml';
-        wrap.appendChild(input);
+        input.hidden = true;
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border sh2-cq-button';
+        const chooseLabel = actionTitle(customText(question, 'chooseFileText'));
+        choose.append(chooseLabel);
+        const fileName = document.createElement('span');
+        fileName.className = 'sh2-cq-hint';
+        fileName.textContent = customText(question, 'noFileText');
+        choose.addEventListener('click', () => input.click());
+        picker.append(choose, fileName, input);
+        wrap.appendChild(picker);
         input.addEventListener('change', async () => {
             const file = input.files?.[0];
+            input.value = '';
             if (!file) return;
+            fileName.textContent = file.name;
+            let track: IGpxTrack;
             try {
-                const text = await file.text();
-                const track = parseGpxText(text, Number(question.getPropertyValue('maxSampledPoints') ?? 100));
+                track = parseGpxText(await file.text(), Number(question.getPropertyValue('maxSampledPoints') ?? 100));
+            } catch (err) {
+                meta.textContent = customText(question, 'parseFailed', { reason: (err as Error).message });
+                return;
+            }
+            meta.textContent = customText(question, 'uploading');
+            try {
                 const uploaded = await args.uploadFile(question.name, file);
                 args.setAnswer({
                     url: uploaded.downloadUrl,
-                    fileId: uploaded.id,
+                    key: uploaded.key,
                     filename: uploaded.filename,
                     sampledPoints: track.sampledPoints,
                     distanceMeters: track.distanceMeters,
                     pointCount: track.pointCount,
                 });
-                renderMap(mapEl, track);
-                renderMeta(meta, track);
+                chooseLabel.textContent = customText(question, 'chooseAnotherFileText');
+                showTrack(track);
             } catch (err) {
-                meta.textContent = `Failed to parse GPX: ${(err as Error).message}`;
+                // The server's reason (wrong type, too large) or the app's (needs updating).
+                meta.textContent = customText(question, 'uploadFailed', { reason: (err as Error).message });
             }
         });
     }
@@ -175,46 +214,17 @@ export async function mountGpxQuestion(
             distanceMeters: Number(initial.distanceMeters ?? 0),
             pointCount: initial.sampledPoints.length,
         };
-        renderMap(mapEl, track);
-        renderMeta(meta, track);
+        showTrack(track);
     }
 }
 
-async function renderMap(mapEl: HTMLElement, track: IGpxTrack): Promise<void> {
-    if (typeof window === 'undefined' || track.sampledPoints.length === 0) return;
-    const first = track.sampledPoints[0];
-    if (!first) return;
-    try {
-        const leaflet = (await import('leaflet')) as unknown as {
-            map: (el: HTMLElement) => { setView: (latlng: [number, number], zoom: number) => unknown; fitBounds: (bounds: unknown) => unknown; remove: () => void };
-            tileLayer: (url: string, opts?: Record<string, unknown>) => { addTo: (m: unknown) => unknown };
-            polyline: (points: Array<[number, number]>, opts?: Record<string, unknown>) => {
-                addTo: (m: unknown) => { getBounds: () => unknown };
-            };
-        };
-        const map = leaflet.map(mapEl);
-        map.setView([first.lat, first.lon], 13);
-        leaflet
-            .tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '© OpenStreetMap',
-            })
-            .addTo(map);
-        const line = leaflet
-            .polyline(
-                track.sampledPoints.map((p) => [p.lat, p.lon] as [number, number]),
-                { color: '#1976d2', weight: 3 },
-            )
-            .addTo(map);
-        map.fitBounds(line.getBounds());
-    } catch {
-        mapEl.textContent = 'Leaflet map unavailable.';
-    }
-}
-
-function renderMeta(el: HTMLElement, track: IGpxTrack): void {
-    const km = track.distanceMeters >= 1000
+function trackSummary(question: ITextSource, track: IGpxTrack): string {
+    const distance = track.distanceMeters >= 1000
         ? `${(track.distanceMeters / 1000).toFixed(2)} km`
         : `${Math.round(track.distanceMeters)} m`;
-    el.innerHTML = `<small>${track.pointCount} GPS points · sampled ${track.sampledPoints.length} · ${km}</small>`;
+    return customText(question, 'trackSummary', {
+        points: String(track.pointCount),
+        sampled: String(track.sampledPoints.length),
+        distance,
+    });
 }

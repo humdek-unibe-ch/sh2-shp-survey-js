@@ -8,15 +8,17 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Controller\Api\V1;
 
+use Humdek\SurveyJsBundle\Service\SurveyJsLicense;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 
 /**
  * Admin-only endpoint that returns the SurveyJS license key from the
  * configured environment so the admin Survey Designer can apply it.
  *
- * The host's `ApiSecurityListener` ensures only callers with
- * `surveyjs.surveys.manage` reach this controller; we additionally
+ * The host's `ApiSecurityListener` ensures only callers with a
+ * `surveyjs.survey.*` permission reach this controller; we additionally
  * scrub the response when the key is empty to avoid handing out an
  * empty token that would mislead admins.
  */
@@ -24,15 +26,15 @@ use Symfony\Component\HttpKernel\Attribute\AsController;
 final class SurveysLicenseController
 {
     public function __construct(
-        private readonly ?string $licenseKey,
+        private readonly SurveyJsLicense $license,
+        private readonly SurveyJsApi $api,
     ) {
     }
 
     public function __invoke(): JsonResponse
     {
-        if ($this->licenseKey === null || $this->licenseKey === '') {
-            return new JsonResponse(['data' => ['licenseKey' => null, 'configured' => false]]);
-        }
-        return new JsonResponse(['data' => ['licenseKey' => $this->licenseKey, 'configured' => true]]);
+        $key = $this->license->key();
+
+        return $this->api->success(['licenseKey' => $key, 'configured' => $key !== null]);
     }
 }

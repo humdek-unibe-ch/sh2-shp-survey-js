@@ -3,12 +3,9 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * SurveyJS Analytics chart panel for the Dashboard tab.
- *
- * Lazily imports `survey-analytics` (commercial) and renders one
- * visualizer per question. When the package isn't installed we
- * display a notice — the Tabulator-backed table still gives the
- * operator full access to the raw data.
+ * Charts per question for the Answers tab: the SurveyJS Dashboard
+ * (`survey-analytics`, commercial), which draws with Chart.js. Loaded only
+ * when the tab opens. The raw answers are in the core data screen.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -16,10 +13,19 @@ import { Alert, Code, Stack, Text } from '@mantine/core';
 
 import { fetchLicenseKey } from '../../api/surveys-admin';
 import type { IDashboardResults } from '../../api/surveys-admin';
+import { applyStorageSettings } from '../../runtime/storageSettings';
+import { registerCustomQuestions } from '../../custom-questions/register';
+import { getPluginApi } from '../../runtime/pluginApi';
+import { customQuestionOptions } from '../../custom-questions/customQuestionFlags';
+import { registerAnswerMediaVisualizers } from './answerMedia';
+import type { IAnalyticsVisualizerApi } from './answerMedia';
+import { questionsWithChartableAnswers } from './numericChartQuestions';
+import type { IChartLibrary, IChartQuestion } from './numericChartQuestions';
 
 interface IAnalyticsBridge {
     Model: new (definition: unknown) => unknown;
     setLicenseKey: (key: string) => void;
+    library: IChartLibrary;
     VisualizationPanel: new (
         questions: Array<unknown>,
         data: Array<Record<string, unknown>>,
@@ -36,10 +42,16 @@ async function loadAnalytics(): Promise<IAnalyticsBridge | null> {
             import('survey-core'),
             import('survey-analytics'),
         ]);
+        applyStorageSettings(core);
+        // The GPX and voice questions only exist in the survey model once registered
+        // (the Answers tab can be the first screen opened); photo, GPX and voice get a list.
+        await registerCustomQuestions(customQuestionOptions(getPluginApi()));
+        registerAnswerMediaVisualizers(analytics as unknown as IAnalyticsVisualizerApi);
         return {
             Model: (core as unknown as IAnalyticsBridge).Model,
             setLicenseKey: (core as unknown as IAnalyticsBridge).setLicenseKey,
             VisualizationPanel: (analytics as unknown as IAnalyticsBridge).VisualizationPanel,
+            library: analytics as unknown as IChartLibrary,
         };
     } catch {
         return null;
@@ -80,9 +92,9 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
 
     useEffect(() => {
         if (!bridge || !containerRef.current || licenseConfigured !== true) return;
-        const surveyModel = new bridge.Model(results.definition) as { getAllQuestions: () => Array<unknown> };
+        const surveyModel = new bridge.Model(results.definition) as { getAllQuestions: () => IChartQuestion[] };
         const panel = new bridge.VisualizationPanel(
-            surveyModel.getAllQuestions(),
+            questionsWithChartableAnswers(surveyModel.getAllQuestions(), results.rows, bridge.library),
             results.rows,
             { showHeader: true, allowDynamicLayout: true },
         );
@@ -95,8 +107,8 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
             <Alert color="yellow" title="Charts package not installed">
                 <Stack gap="xs">
                     <Text size="sm">
-                        Install <Code>survey-analytics</Code> (commercial) to enable per-question chart
-                        visualizations. The table tab still gives full access to the response data.
+                        Install <Code>survey-analytics</Code> (commercial) to show charts per question. The
+                        answers themselves are in the Data screen.
                     </Text>
                 </Stack>
             </Alert>
@@ -115,7 +127,14 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
             </Alert>
         );
     }
+    // The first two classes are SurveyJS's theme root: they give the charts the
+    // design tokens that `theme/mantine-adapter.css` points at Mantine.
+    // `shp-sjs-dashboard` scopes `dashboard.css` (host-like dropdowns).
     return (
-        <div ref={containerRef} style={{ minHeight: 320 }} />
+        <div
+            ref={containerRef}
+            className="sd-theme-root sjs-theme-overrides shp-sjs-dashboard"
+            style={{ minHeight: 320 }}
+        />
     );
 }

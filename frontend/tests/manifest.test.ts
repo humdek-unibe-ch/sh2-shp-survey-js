@@ -34,10 +34,13 @@ const manifest = JSON.parse(
     mobile: { version: string };
     security: { trustLevel: string; signing: { required: boolean } };
     dataAccess: { ownedTables: string[]; ownedDataTablePrefix: string };
+    permissions: Array<{ key: string }>;
+    adminPages: Array<{ slug: string; permission: string }>;
+    apiRoutes: Array<{ name: string; path: string; methods: string[]; public?: boolean; permission?: string; permissions?: string[] }>;
 };
 
-/** The core version the current SelfHelp pre-release ships (CRITICAL 5). */
-const CURRENT_CORE = '0.1.0';
+/** The first core with the plugin data doors this version uses (plugin API 0.3.0). */
+const CURRENT_CORE = '0.2.0';
 
 interface Semver { major: number; minor: number; patch: number; pre?: string }
 
@@ -85,37 +88,69 @@ describe('SurveyJS plugin.json release contract', () => {
         expect(manifest.mobile.version).toBe(manifest.version);
     });
 
-    it('resolves against the current 0.1.x core version scheme (not legacy 8.x/1.x)', () => {
+    it('resolves against the current 0.x core version scheme (not legacy 8.x/1.x)', () => {
         expect(satisfies(CURRENT_CORE, manifest.compatibility.selfhelp)).toBe(true);
-        // A later 0.1.x core patch still resolves within the same pre-1.0 minor.
-        expect(satisfies('0.1.9', manifest.compatibility.selfhelp)).toBe(true);
+        // A later core patch still resolves; a core without the doors does not.
+        expect(satisfies('0.2.99', manifest.compatibility.selfhelp)).toBe(true);
+        expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
     });
 
     it('declares an OPEN-ENDED core range (ecosystem compatibility policy)', () => {
-        // Policy: the core axis is an open-ended minimum (">=0.1.0"); breaking
-        // plugin-facing changes are signalled via pluginApiVersion, and
-        // retroactive breakage via the registry blocked flag / advisories. A
-        // closed upper bound would wrongly block every future core minor.
-        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.1.0');
+        // Policy (backend docs/developer/26-plugin-compatibility-rules.md): the core
+        // axis is an open-ended minimum; breaking plugin-facing changes are
+        // signalled via pluginApiVersion, and retroactive breakage via the registry
+        // blocked flag / advisories. A closed upper bound would wrongly block every
+        // future core minor. The floor is the first core with the plugin API 0.3.0
+        // doors this version uses.
+        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.2.0');
         expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(true);
         expect(satisfies('1.0.0', manifest.compatibility.selfhelp)).toBe(true);
         // Below the declared floor still fails.
-        expect(satisfies('0.0.9', manifest.compatibility.selfhelp)).toBe(false);
+        expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
     });
 
     it('declares the dual-axis mobile compatibility for the Manager gate', () => {
         // The SelfHelp Manager gates this plugin's mobile package on BOTH the
         // platform axes (reactNative / expoSdk) AND the host mobile-renderer
         // contract (`compatibility.mobile`, mirrors @selfhelp/shared
-        // MOBILE_RENDERER_VERSION = 0.2.0). `build-plugin-release.mjs` maps this
-        // field into the published release descriptor the gate reads.
+        // MOBILE_RENDERER_VERSION; 0.4.0 has upload, permissions and device storage).
+        // `build-plugin-release.mjs` maps this field into the published release
+        // descriptor the gate reads.
         expect(manifest.compatibility.reactNative).toBeTruthy();
         expect(manifest.compatibility.expoSdk).toBeTruthy();
-        expect(manifest.compatibility.mobile).toBe('>=0.2.0');
+        expect(manifest.compatibility.mobile).toBe('>=0.4.0');
+    });
+
+    it('marks every route either public or permitted, and the participant routes public (rule 4.9)', () => {
+        for (const route of manifest.apiRoutes) {
+            const permissions = route.permissions ?? (route.permission ? [route.permission] : []);
+            // The host refuses a route that does neither, and one that does both.
+            expect(route.public === true || permissions.length > 0, route.name).toBe(true);
+            expect(route.public === true && permissions.length > 0, route.name).toBe(false);
+        }
+        const participant = manifest.apiRoutes.filter((route) => route.path.startsWith('/plugins/sh2-shp-survey-js/'));
+        expect(participant.length).toBeGreaterThan(0);
+        for (const route of participant) {
+            expect(route.public, route.name).toBe(true);
+        }
     });
 
     it('declares owned tables under its reserved data-table prefix', () => {
         expect(manifest.dataAccess.ownedTables.length).toBeGreaterThan(0);
         expect(manifest.dataAccess.ownedDataTablePrefix).toMatch(/^sh2_surveyjs_/);
+    });
+
+    it('opens the admin screens with surveyjs.survey.read and keeps changes behind the other permissions', () => {
+        const read = 'surveyjs.survey.read';
+        expect(manifest.permissions.map((p) => p.key)).toContain(read);
+        expect(manifest.adminPages.every((p) => p.permission === read)).toBe(true);
+        for (const route of manifest.apiRoutes.filter((r) => r.name.startsWith('surveyjs_admin_'))) {
+            const allowed = route.permissions ?? (route.permission ? [route.permission] : []);
+            if (route.methods.includes('GET')) {
+                expect(allowed, route.name).toContain(read);
+            } else {
+                expect(allowed, route.name).not.toContain(read);
+            }
+        }
     });
 });

@@ -6,11 +6,11 @@ SPDX-License-Identifier: MPL-2.0
  * Survey Versions tab.
  *
  * Lists every published `survey_versions` row for the selected
- * survey, lets the operator restore an older revision (publishes it
- * as the new current version), and compares two revisions
- * side-by-side via a structural diff. Each row shows the SHA-256 of
- * the stored definition so external audits can match a CI pipeline's
- * snapshot to the live revision.
+ * survey, lets the operator restore another version (it becomes the
+ * current one again and the draft is reset to it; no new version is
+ * made), and compares two revisions
+ * side-by-side via a structural diff. The stored definition hash stays
+ * in the API data but is not shown: it means nothing to an editor.
  *
  * Comparison strategy: the operator picks a "base" and a "compare"
  * version with the row checkboxes; the page loads the two definitions
@@ -26,11 +26,8 @@ import {
     Button,
     Card,
     Checkbox,
-    Code,
     Group,
     Loader,
-    Modal,
-    ScrollArea,
     Stack,
     Table,
     Text,
@@ -46,14 +43,17 @@ import {
     type IAdminSurveyVersion,
     type IAdminSurveyVersionDetail,
 } from '../api/surveys-admin';
-import {
-    computeDefinitionDiff,
-    formatChangeSummary,
-    type IDefinitionDiffEntry,
-} from './definitionDiff';
+import { VersionComparison } from './VersionComparison';
+import { CUSTOM_QUESTION_TITLES } from '../custom-questions/titles';
+import { compareDefinitions, olderFirst, summarizeSentences, type ICompareHelpers, type IVersionChanges } from './versionChanges';
+import { AdminModal } from './ui/AdminUi';
 
 export interface ISurveyVersionsPageProps {
     surveyId?: number;
+    /** Whether the caller may publish, which restoring is. */
+    canRestore?: boolean;
+    /** The version participants get; restoring points it at another version. */
+    currentRevision?: number | null;
     onRestored?: () => void;
 }
 
@@ -62,11 +62,13 @@ interface ICompareState {
     targetId: number | null;
 }
 
-export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPageProps = {}): React.ReactElement {
+export function SurveyVersionsPage({ surveyId, canRestore = false, currentRevision = null, onRestored }: ISurveyVersionsPageProps = {}): React.ReactElement {
     const [versions, setVersions] = useState<IAdminSurveyVersion[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<boolean>(false);
     const [pendingRestore, setPendingRestore] = useState<IAdminSurveyVersion | null>(null);
+    // A refused restore is told in its dialog, which stays open.
+    const [restoreError, setRestoreError] = useState<string | null>(null);
     const [compareState, setCompareState] = useState<ICompareState>({ baseId: null, targetId: null });
     const [compareModalOpen, setCompareModalOpen] = useState<boolean>(false);
     const [compareLoading, setCompareLoading] = useState<boolean>(false);
@@ -74,8 +76,8 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
     const [compareData, setCompareData] = useState<{
         base: IAdminSurveyVersionDetail;
         target: IAdminSurveyVersionDetail;
-        entries: IDefinitionDiffEntry[];
-        summary: string;
+        changes: IVersionChanges;
+        summary: { sentences: string[]; more: number };
     } | null>(null);
 
     const reload = useCallback(async (): Promise<void> => {
@@ -96,20 +98,21 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
     const confirmRestore = useCallback(async (): Promise<void> => {
         if (!surveyId || !pendingRestore) return;
         setBusy(true);
+        setRestoreError(null);
         try {
             await restoreVersion(surveyId, pendingRestore.id);
             setPendingRestore(null);
             await reload();
             onRestored?.();
         } catch (err) {
-            setError((err as Error).message);
+            setRestoreError((err as Error).message);
         } finally {
             setBusy(false);
         }
     }, [onRestored, pendingRestore, reload, surveyId]);
 
     const toggleCompareSelection = useCallback((versionId: number): void => {
-        setCompareState((prev) => {
+        const select = (prev: ICompareState): ICompareState => {
             if (prev.baseId === versionId) {
                 return { baseId: null, targetId: prev.targetId };
             }
@@ -123,8 +126,15 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                 return { ...prev, targetId: versionId };
             }
             return { baseId: prev.targetId, targetId: versionId };
+        };
+        // Base is always the older revision, whichever box was ticked first.
+        setCompareState((prev) => {
+            const next = select(prev);
+            if (next.baseId === null || next.targetId === null) return next;
+            const revisionOf = (id: number): number => versions?.find((version) => version.id === id)?.revision ?? 0;
+            return revisionOf(next.baseId) > revisionOf(next.targetId) ? { baseId: next.targetId, targetId: next.baseId } : next;
         });
-    }, []);
+    }, [versions]);
 
     const canCompare = compareState.baseId !== null && compareState.targetId !== null
         && compareState.baseId !== compareState.targetId;
@@ -138,17 +148,14 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
         setCompareError(null);
         setCompareModalOpen(true);
         try {
-            const [base, target] = await Promise.all([
+            const [first, second] = await Promise.all([
                 getVersion(surveyId, baseId),
                 getVersion(surveyId, targetId),
             ]);
-            const diff = computeDefinitionDiff(base.definition, target.definition);
-            setCompareData({
-                base,
-                target,
-                entries: diff.entries,
-                summary: formatChangeSummary(diff),
-            });
+            // Before is the older revision and After the newer one, so added translations read as additions.
+            const [base, target] = olderFirst(first, second);
+            const changes = compareDefinitions(base.definition, target.definition, await loadCompareHelpers());
+            setCompareData({ base, target, changes, summary: summarizeSentences(changes, `Version ${target.revision}`) });
         } catch (err) {
             setCompareError((err as Error).message);
             setCompareData(null);
@@ -193,10 +200,10 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
         <Stack gap="md">
             <Group justify="space-between">
                 <Stack gap={2}>
-                    <Title order={4}>Version history</Title>
+                    <Title order={2} size="h4">Version history</Title>
                     <Text size="sm" c="dimmed">
-                        Each publish creates an immutable revision. Compare two revisions to see exactly
-                        what changed; restore an older revision to publish it as the new current version.
+                        Each publish creates a version that never changes. Tick two versions to see what
+                        changed between them{canRestore ? '; restore one to make it the version participants get' : ''}.
                     </Text>
                 </Stack>
                 <Group gap="xs">
@@ -232,10 +239,10 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                 </Group>
             ) : versions.length === 0 ? (
                 <Alert color="gray" title="No published versions yet">
-                    Publish the survey from the Designer to create the first revision.
+                    Publish the survey from the Design tab to create the first version.
                 </Alert>
             ) : (
-                <Card withBorder p={0}>
+                <div className="sjs-admin-table">
                     <Group justify="space-between" px="md" py="xs">
                         <Text size="sm" c="dimmed">{selectionSummary}</Text>
                         {(compareState.baseId !== null || compareState.targetId !== null) && (
@@ -248,19 +255,18 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                             </Button>
                         )}
                     </Group>
-                    <Table verticalSpacing="sm" striped highlightOnHover>
-                        <Table.Thead>
+                    <Table verticalSpacing="sm" highlightOnHover>
+                        <Table.Thead className="sjs-admin-table__head">
                             <Table.Tr>
                                 <Table.Th style={{ width: 60 }}>Compare</Table.Th>
                                 <Table.Th>Revision</Table.Th>
                                 <Table.Th>Published at</Table.Th>
                                 <Table.Th>By</Table.Th>
-                                <Table.Th>SHA-256</Table.Th>
                                 <Table.Th style={{ width: 110 }} />
                             </Table.Tr>
                         </Table.Thead>
                         <Table.Tbody>
-                            {versions.map((version, idx) => {
+                            {versions.map((version) => {
                                 const isBase = compareState.baseId === version.id;
                                 const isTarget = compareState.targetId === version.id;
                                 return (
@@ -277,28 +283,26 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                                         <Table.Td>
                                             <Group gap="xs">
                                                 <Badge variant="light">v{version.revision}</Badge>
-                                                {idx === 0 && <Badge color="green" variant="light">current</Badge>}
+                                                {version.revision === currentRevision && <Badge color="green" variant="light">current</Badge>}
                                             </Group>
                                         </Table.Td>
                                         <Table.Td>
                                             <Text size="sm">{new Date(version.createdAt).toLocaleString()}</Text>
                                         </Table.Td>
                                         <Table.Td>
-                                            <Text size="sm" c="dimmed">
-                                                {version.createdByUserId === null
-                                                    ? 'system'
-                                                    : `user #${version.createdByUserId}`}
-                                            </Text>
+                                            {version.createdBy === null ? (
+                                                <Text size="sm" c="dimmed">System</Text>
+                                            ) : (
+                                                <>
+                                                    <Text size="sm">{version.createdBy.name || `user #${version.createdBy.id}`}</Text>
+                                                    {version.createdBy.email && (
+                                                        <Text size="xs" c="dimmed">{version.createdBy.email}</Text>
+                                                    )}
+                                                </>
+                                            )}
                                         </Table.Td>
                                         <Table.Td>
-                                            <Tooltip label={version.definitionSha256}>
-                                                <Code style={{ fontSize: 11 }}>
-                                                    {version.definitionSha256.slice(0, 12)}…
-                                                </Code>
-                                            </Tooltip>
-                                        </Table.Td>
-                                        <Table.Td>
-                                            {idx !== 0 && (
+                                            {version.revision !== currentRevision && canRestore && (
                                                 <Button
                                                     size="xs"
                                                     variant="light"
@@ -314,39 +318,32 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                             })}
                         </Table.Tbody>
                     </Table>
-                </Card>
+                </div>
             )}
-            <Modal
+            <AdminModal
                 opened={pendingRestore !== null}
-                onClose={() => setPendingRestore(null)}
-                title={pendingRestore ? `Restore v${pendingRestore.revision}?` : ''}
-                centered
+                onClose={() => {
+                    setPendingRestore(null);
+                    setRestoreError(null);
+                }}
+                title={pendingRestore ? `Restore v${pendingRestore.revision}?` : 'Restore version'}
+                size="md"
+                onSave={() => void confirmRestore()}
+                saveLabel={pendingRestore ? `Make v${pendingRestore.revision} current` : 'Restore'}
+                isLoading={busy}
             >
-                <Stack gap="sm">
-                    <Text size="sm">
-                        Restoring will publish the definition stored in v{pendingRestore?.revision} as a
-                        new current revision. Existing responses remain attached to the revision they
-                        were collected against.
-                    </Text>
-                    <Alert color="yellow" title="What restore actually does">
-                        <Text size="sm">
-                            Restore is non-destructive. The current published revision is preserved in
-                            the history. A new revision will be created whose definition matches the one
-                            you are restoring. Already-collected responses keep pointing to their
-                            original revision, so existing answers and aggregations are not affected.
-                        </Text>
+                <Text size="sm">
+                    Participants get v{pendingRestore?.revision} again from now on, and the editor is reset
+                    to it. Unsaved or unpublished changes in the editor are replaced. The other versions
+                    stay in the history, and answers already given keep the version they were given with.
+                </Text>
+                {restoreError && (
+                    <Alert color="red" title="Could not restore" mt="sm">
+                        {restoreError}
                     </Alert>
-                    <Group justify="flex-end" gap="xs">
-                        <Button variant="default" onClick={() => setPendingRestore(null)} disabled={busy}>
-                            Cancel
-                        </Button>
-                        <Button color="orange" onClick={() => void confirmRestore()} loading={busy}>
-                            Restore as new revision
-                        </Button>
-                    </Group>
-                </Stack>
-            </Modal>
-            <Modal
+                )}
+            </AdminModal>
+            <AdminModal
                 opened={compareModalOpen}
                 onClose={() => { setCompareModalOpen(false); setCompareData(null); setCompareError(null); }}
                 title={
@@ -354,8 +351,8 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                         ? `Compare v${compareData.base.revision} → v${compareData.target.revision}`
                         : 'Compare versions'
                 }
-                size="xl"
-                centered
+                size="70rem"
+                cancelLabel="Close"
             >
                 <Stack gap="md">
                     {compareLoading ? (
@@ -367,87 +364,56 @@ export function SurveyVersionsPage({ surveyId, onRestored }: ISurveyVersionsPage
                         <Alert color="red" title="Could not compare versions">{compareError}</Alert>
                     ) : compareData ? (
                         <>
-                            <Group gap="xs">
-                                <Badge color="blue" variant="light">base v{compareData.base.revision}</Badge>
-                                <Text size="sm" c="dimmed">{new Date(compareData.base.createdAt).toLocaleString()}</Text>
-                                <Text size="sm">→</Text>
-                                <Badge color="orange" variant="light">target v{compareData.target.revision}</Badge>
-                                <Text size="sm" c="dimmed">{new Date(compareData.target.createdAt).toLocaleString()}</Text>
-                            </Group>
-                            <Text size="sm">{compareData.summary}</Text>
-                            {compareData.entries.length === 0 ? (
-                                <Alert color="green" title="Identical">
-                                    Both definitions are structurally identical.
-                                </Alert>
-                            ) : (
-                                <ScrollArea h={420}>
-                                    <Table verticalSpacing="xs" striped>
-                                        <Table.Thead>
-                                            <Table.Tr>
-                                                <Table.Th>Type</Table.Th>
-                                                <Table.Th>Where</Table.Th>
-                                                <Table.Th>What</Table.Th>
-                                                <Table.Th>Detail</Table.Th>
-                                            </Table.Tr>
-                                        </Table.Thead>
-                                        <Table.Tbody>
-                                            {compareData.entries.map((entry, idx) => (
-                                                <Table.Tr key={`${entry.path}-${idx}`}>
-                                                    <Table.Td>
-                                                        <DiffKindBadge kind={entry.kind} />
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Code style={{ fontSize: 11 }}>{entry.path}</Code>
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Text size="sm">{entry.label}</Text>
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Text size="xs" c="dimmed">{entry.detail ?? ''}</Text>
-                                                        {entry.kind === 'settings' && (
-                                                            <Stack gap={2}>
-                                                                <Text size="xs" c="red">
-                                                                    -{' '}
-                                                                    <Code style={{ fontSize: 10 }}>
-                                                                        {JSON.stringify(entry.oldValue)?.slice(0, 80)}
-                                                                    </Code>
-                                                                </Text>
-                                                                <Text size="xs" c="teal">
-                                                                    +{' '}
-                                                                    <Code style={{ fontSize: 10 }}>
-                                                                        {JSON.stringify(entry.newValue)?.slice(0, 80)}
-                                                                    </Code>
-                                                                </Text>
-                                                            </Stack>
-                                                        )}
-                                                    </Table.Td>
-                                                </Table.Tr>
-                                            ))}
-                                        </Table.Tbody>
-                                    </Table>
-                                </ScrollArea>
-                            )}
+                            <Stack gap={2}>
+                                <Text size="sm">{versionLine('Older', compareData.base)}</Text>
+                                <Text size="sm">{versionLine('Newer', compareData.target)}</Text>
+                                {compareData.target.revision - compareData.base.revision > 1 && (
+                                    <Text size="xs" c="dimmed">
+                                        The versions in between are included: everything that changed from v{compareData.base.revision} to v{compareData.target.revision}.
+                                    </Text>
+                                )}
+                            </Stack>
+                            <VersionComparison
+                                changes={compareData.changes}
+                                summary={compareData.summary}
+                                olderDefinition={compareData.base.definition}
+                                newerDefinition={compareData.target.definition}
+                            />
                         </>
                     ) : null}
                 </Stack>
-            </Modal>
+            </AdminModal>
         </Stack>
     );
 }
 
-function DiffKindBadge({ kind }: { kind: IDefinitionDiffEntry['kind'] }): React.ReactElement {
-    switch (kind) {
-        case 'added':
-            return <Badge color="green" variant="light">added</Badge>;
-        case 'removed':
-            return <Badge color="red" variant="light">removed</Badge>;
-        case 'modified':
-            return <Badge color="orange" variant="light">modified</Badge>;
-        case 'moved':
-            return <Badge color="blue" variant="light">moved</Badge>;
-        case 'settings':
-            return <Badge color="violet" variant="light">setting</Badge>;
-        default:
-            return <Badge variant="light">{kind}</Badge>;
+/**
+ * What the comparison needs from SurveyJS: the Creator's own names for
+ * properties ("Required", "Question title") and which properties are
+ * localizable. Each falls back (humanized names, the shape of the value)
+ * when its module cannot be loaded.
+ */
+/** "Older: v3 · 11/30/2026, 4:16 PM · by Jane Doe"; no known publisher is "System". */
+function versionLine(label: string, version: IAdminSurveyVersionDetail): string {
+    const by = version.createdBy === null ? 'System' : version.createdBy.name || `user #${version.createdBy.id}`;
+    return `${label}: v${version.revision} · ${new Date(version.createdAt).toLocaleString()} · by ${by}`;
+}
+
+async function loadCompareHelpers(): Promise<ICompareHelpers> {
+    const helpers: ICompareHelpers = {};
+    try {
+        const { editorLocalization } = await import('survey-creator-core');
+        helpers.labelFor = (type, property) => editorLocalization.getPropertyNameInEditor(type, property);
+        // The Creator's own names ("Rating Scale"); the plugin's question types are not in its list.
+        helpers.typeLabel = (type) => (editorLocalization.hasString(`qt.${type}`) ? editorLocalization.getString(`qt.${type}`) : (CUSTOM_QUESTION_TITLES as Record<string, string | undefined>)[type] ?? type);
+    } catch {
+        // humanized names
     }
+    try {
+        const { Serializer } = await import('survey-core');
+        helpers.isLocalizable = (type, property) => Serializer.findProperty(type, property)?.isLocalizable;
+    } catch {
+        // shape detection
+    }
+    return helpers;
 }

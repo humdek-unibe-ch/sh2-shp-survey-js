@@ -120,6 +120,10 @@ describe('SurveyJS mobile registration parity', () => {
                 "key": "gpx",
               },
               {
+                "defaultEnabled": false,
+                "key": "microphone",
+              },
+              {
                 "defaultEnabled": true,
                 "key": "rich-text",
               },

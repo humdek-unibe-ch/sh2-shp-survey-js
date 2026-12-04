@@ -47,6 +47,10 @@ export function SurveyWebViewNative({
             domStorageEnabled={false}
             setSupportMultipleWindows={false}
             allowsInlineMediaPlayback
+            // The runtime records only after the shell asked the app for the
+            // microphone (REQUEST_PERMISSION); iOS then needs no second prompt
+            // for the page. Android grants it from the app's permission.
+            mediaCapturePermissionGrantType="grant"
             style={{ height, backgroundColor: 'transparent' }}
         />
     );

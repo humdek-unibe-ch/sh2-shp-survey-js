@@ -8,166 +8,179 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use DateTimeImmutable;
-use DateTimeZone;
-use Doctrine\ORM\EntityManagerInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Humdek\SurveyJsBundle\Entity\SurveyResponseDraft;
-use Humdek\SurveyJsBundle\Repository\SurveyResponseDraftRepository;
-use Humdek\SurveyJsBundle\Repository\SurveyRunRepository;
+use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
+use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
- * In-progress survey state management.
- *
- * The legacy plugin auto-saved each page change to the host
- * `user_input` table. We keep the same UX (so participants can refresh
- * without losing data) but isolate the partial payload from the
- * canonical `survey_runs` rows so:
- *
- *   - the dashboard never shows half-filled responses,
- *   - the once-per-user guard sees the finished run only after
- *     submission completes,
- *   - draft TTL evicts abandoned attempts.
- *
- * The default TTL is 30 days, matching the proposal in the plan's
- * "remaining minor confirmations" section.
+ * Progress of a survey not yet submitted, so a participant can leave and come
+ * back (on this or another device). Progress is the response's own row in the
+ * survey's data table with trigger `started` or `updated`, the page reached
+ * and the language; submitting turns the same row `finished`
+ * ({@see SurveyResponseService}). There is no separate draft copy and no
+ * expiry: an abandoned response stays as an unfinished row the admin sees.
  */
 final class SurveyResponseDraftService
 {
-    private const DEFAULT_TTL_DAYS = 30;
-
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly SurveyResponseDraftRepository $drafts,
-        private readonly SurveyRunRepository $runs,
+        private readonly SurveyAnswerNormalizer $normalizer,
+        private readonly SurveyResponseStore $responses,
+        private readonly SurveyResponseService $submissions,
+        private readonly SurveyParticipantVersion $participantVersion,
     ) {
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * Saves the answers so far. A submitted response is never turned back to
+     * unfinished: progress sent for it (an edit in progress) is ignored.
+     *
+     * With a row key (`update_based_on`, `auto_session_key`) the response is
+     * the unfinished row holding that key, whoever started it.
+     *
+     * @param array<string, mixed> $answers
+     * @param array{0: string, 1: string}|null $rowKey
+     *
+     * @throws \DomainException when the response id belongs to someone else
+     * @throws SurveySubmissionRejectedException when the row key names someone else's response
      */
-    public function saveOrCreate(
+    public function save(
         Survey $survey,
         ?string $responseId,
         ?int $userId,
-        ?string $visitorId,
-        array $payload,
+        ?string $guestKey,
+        array $answers,
         int $pageNo,
-    ): SurveyResponseDraft {
-        $version = $survey->getCurrentVersion();
+        ?string $language,
+        ?array $rowKey = null,
+        ?PublicSectionScope $section = null,
+        SurveyClaim $claim = new SurveyClaim(),
+    ): SurveyResponseRecord {
+        // A signed-in participant keeps the version they started on (C19).
+        $keyed = $rowKey !== null ? $this->byCode($survey, $rowKey, $userId, $guestKey, $claim) : null;
+        $version = $rowKey !== null ? $this->participantVersion->forLinkCode($survey, $userId, $keyed) : $this->participantVersion->for($survey, $userId);
         if ($version === null) {
             throw new \DomainException(sprintf('Survey "%s" has no published version.', $survey->getSurveyId()));
         }
 
-        $draft = $responseId !== null && $responseId !== ''
-            ? $this->drafts->findOneByResponseId($responseId)
-            : null;
-
-        if ($draft instanceof SurveyResponseDraft) {
-            if ($draft->getSurvey()->getId() !== $survey->getId()) {
-                throw new \DomainException('Draft does not belong to this survey.');
-            }
-            // Optimistic-concurrency style: keep the highest page_no
-            // seen so a slower autosave does not rewind progress.
-            $draft->setPayload($payload);
-            if ($pageNo > $draft->getPageNo()) {
-                $draft->setPageNo($pageNo);
-            }
-            $draft->extendExpiry($this->defaultExpiry());
-            $this->em->flush();
-            return $draft;
+        if ($rowKey !== null) {
+            return $this->saveKeyed($survey, $version, $rowKey, $keyed, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $section, $claim);
         }
 
-        $newResponseId = $responseId !== null && $responseId !== ''
-            ? $responseId
-            : $this->generateResponseId();
-        $draft = new SurveyResponseDraft(
+        $existing = $responseId !== null && $responseId !== ''
+            ? $this->responses->findByResponseId($survey, $responseId)
+            : null;
+        if ($existing !== null) {
+            if (!$existing->belongsTo($userId, $guestKey, $claim)) {
+                throw new \DomainException('This response belongs to someone else.');
+            }
+            if ($existing->isFinished()) {
+                return $existing;
+            }
+        }
+
+        return $this->responses->save(
             $survey,
             $version,
-            $newResponseId,
+            $this->normalizer->normalize($version, $answers),
+            $existing->responseId ?? ($responseId !== null && $responseId !== '' ? $responseId : $this->submissions->generateResponseId($survey)),
+            SurveyResponseStore::guestKeyToStore($userId, $guestKey),
+            $language ?? $existing?->language,
+            // A slower autosave must not move the participant back a page.
+            max($pageNo, $existing->pageNo ?? 0),
+            false,
+            $existing,
             $userId,
-            $visitorId,
-            $payload,
-            max(0, $pageNo),
-            $this->defaultExpiry(),
+            section: $section,
         );
-        $this->em->persist($draft);
-        $this->em->flush();
-        return $draft;
     }
 
-    public function resume(Survey $survey, ?int $userId, ?string $visitorId, ?string $responseId): ?SurveyResponseDraft
+    /**
+     * The participant's unfinished response: the named one if it is theirs,
+     * else their latest. A signed-in participant also gets back what they
+     * started as a guest on this browser. With a row key it is the unfinished
+     * row holding that key, and only that one.
+     *
+     * @param array{0: string, 1: string}|null $rowKey
+     *
+     * @throws SurveySubmissionRejectedException when the row with that key is someone else's
+     */
+    public function resume(Survey $survey, ?int $userId, ?string $guestKey, ?string $responseId, ?array $rowKey = null, SurveyClaim $claim = new SurveyClaim()): ?SurveyResponseRecord
     {
+        if ($rowKey !== null) {
+            return $this->byCode($survey, $rowKey, $userId, $guestKey, $claim);
+        }
         if ($responseId !== null && $responseId !== '') {
-            $draft = $this->drafts->findOneByResponseId($responseId);
-            if ($draft instanceof SurveyResponseDraft
-                && $draft->getSurvey()->getId() === $survey->getId()
-                && $this->draftBelongsTo($draft, $userId, $visitorId)
-            ) {
-                return $draft;
-            }
-            return null;
+            $record = $this->responses->findByResponseId($survey, $responseId);
+
+            return $record !== null && !$record->isFinished() && $record->belongsTo($userId, $guestKey, $claim) ? $record : null;
         }
 
-        if ($userId !== null) {
-            return $this->drafts->findLatestForUser($survey, $userId);
+        $record = $this->responses->findUnfinished($survey, $userId, $guestKey);
+        if ($record === null && $userId !== null) {
+            $record = $this->responses->findUnfinished($survey, null, $guestKey);
         }
-        if ($visitorId !== null && $visitorId !== '') {
-            return $this->drafts->findLatestForVisitor($survey, $visitorId);
-        }
-        return null;
+
+        return $record !== null && $record->belongsTo($userId, $guestKey, $claim) ? $record : null;
     }
 
-    public function discard(SurveyResponseDraft $draft): void
+    /**
+     * The unfinished row a link code names, when the caller may have it: the
+     * code finds the row, the claim token (or the account) opens it.
+     *
+     * @param array{0: string, 1: string} $rowKey
+     */
+    private function byCode(Survey $survey, array $rowKey, ?int $userId, ?string $guestKey, SurveyClaim $claim): ?SurveyResponseRecord
     {
-        $this->em->remove($draft);
-        $this->em->flush();
-    }
-
-    public function discardByResponseId(string $responseId): void
-    {
-        $draft = $this->drafts->findOneByResponseId($responseId);
-        if ($draft instanceof SurveyResponseDraft) {
-            $this->discard($draft);
+        $record = $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]);
+        if ($record !== null && !$record->belongsTo($userId, $guestKey, $claim)) {
+            throw SurveySubmissionRejectedException::startedElsewhere();
         }
+
+        return $record;
     }
 
-    public function purgeExpired(?DateTimeImmutable $now = null): int
-    {
-        return $this->drafts->purgeExpired($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));
-    }
-
-    private function defaultExpiry(): DateTimeImmutable
-    {
-        return (new DateTimeImmutable('now', new DateTimeZone('UTC')))
-            ->modify('+' . self::DEFAULT_TTL_DAYS . ' days');
-    }
-
-    private function draftBelongsTo(SurveyResponseDraft $draft, ?int $userId, ?string $visitorId): bool
-    {
-        if ($userId !== null && $draft->getIdUser() === $userId) {
-            return true;
-        }
-        if ($visitorId !== null && $visitorId !== '' && $draft->getVisitorId() === $visitorId) {
-            return true;
-        }
-        // Drafts saved before the participant logged in carry the
-        // visitor id only; we still let an authenticated session
-        // claim them when no draft is bound to the user yet.
-        if ($userId !== null && $draft->getIdUser() === null && $draft->getVisitorId() !== null && $draft->getVisitorId() === $visitorId) {
-            return true;
-        }
-        return false;
-    }
-
-    private function generateResponseId(): string
-    {
-        do {
-            $candidate = 'R_' . strtoupper(bin2hex(random_bytes(8)));
-        } while (
-            $this->drafts->findOneByResponseId($candidate) !== null
-            || $this->runs->findOneByResponseId($candidate) !== null
+    /**
+     * Progress of the row holding the row key.
+     *
+     * @param array{0: string, 1: string} $rowKey
+     * @param array<string, mixed> $answers
+     */
+    private function saveKeyed(
+        Survey $survey,
+        SurveyVersion $version,
+        array $rowKey,
+        ?SurveyResponseRecord $existing,
+        ?string $responseId,
+        ?int $userId,
+        ?string $guestKey,
+        array $answers,
+        int $pageNo,
+        ?string $language,
+        ?PublicSectionScope $section,
+        SurveyClaim $claim,
+    ): SurveyResponseRecord {
+        return $this->responses->save(
+            $survey,
+            $version,
+            $this->normalizer->normalize($version, $answers),
+            $existing->responseId ?? ($responseId !== null && $responseId !== '' && $this->responses->findByResponseId($survey, $responseId) === null
+                ? $responseId
+                : $this->submissions->generateResponseId($survey)),
+            SurveyResponseStore::guestKeyToStore($userId, $guestKey),
+            $language ?? $existing?->language,
+            max($pageNo, $existing->pageNo ?? 0),
+            false,
+            $existing,
+            $userId,
+            $rowKey,
+            $section,
+            $claim,
         );
-        return $candidate;
+    }
+
+    /** Throws the unfinished response away (core soft delete, trigger `deleted`). */
+    public function discard(Survey $survey, SurveyResponseRecord $record): void
+    {
+        $this->responses->delete($survey, $record);
     }
 }

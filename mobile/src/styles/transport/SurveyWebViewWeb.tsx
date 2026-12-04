@@ -57,6 +57,9 @@ export function SurveyWebViewWeb({
             srcDoc={html}
             title="SurveyJS"
             sandbox="allow-scripts allow-same-origin allow-forms"
+            // A voice question records only after the shell asked the app for
+            // the microphone (REQUEST_PERMISSION); the frame may then use it.
+            allow="microphone"
             style={{ width: '100%', height, border: '0', background: 'transparent' }}
         />
     );

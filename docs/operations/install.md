@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators and deployers.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-03.
+Last verified: 2026-12-01 (version and host requirement); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 This is the **simplest possible** guide. Pick **one** of the three options below.
@@ -21,7 +21,7 @@ You **don't** need to restart the backend or rebuild the frontend by hand — ev
 | Install your own local copy that lives on disk             | **Option 2** — UI → Install plugin button                        |
 | Install from a terminal in one command                     | **Option 3** — `node scripts/install-local.mjs` (every OS)       |
 
-> The plugin is currently at version **0.2.2** (pre-release).
+> The plugin's version is the `version` in `plugin.json`. It needs a SelfHelp core of at least the `compatibility.selfhelp` floor in `plugin.json` (plugin API 0.3.0) and, for the mobile part, an app with renderer `compatibility.mobile` or newer.
 
 ### Install vs Enable
 
@@ -298,7 +298,7 @@ curl --fail-with-body \
 
 Open `http://localhost:3000/admin/plugins`. You should see:
 
-- A row with **SurveyJS** version `0.2.2` in the **Installed** tab.
+- A row with **SurveyJS** and the `version` of this checkout's `plugin.json` in the **Installed** tab.
 - Status = `enabled`.
 - Compatibility = `ok`.
 
@@ -334,10 +334,11 @@ It checks: lock-file parity, Composer/npm package presence, Mercure reachability
 
 When the install completes, the host writes the following:
 
-- **Database**: 6 plugin-owned tables (`surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`, `survey_response_drafts`, `survey_files`). `surveys.survey_id` and `survey_runs.response_id` are generated stable keys. Runtime submissions create plugin-owned host `data_tables` on demand with the `sh2_surveyjs_` prefix.
-- **Permissions**: `surveyjs.surveys.{manage, view-responses, export-pdf, delete-responses, export-csv, export-xlsx, export-json, upload-files}` — all linked to the `admin` role by the plugin's migration so administrators get the full surface out of the box.
+- **Database**: 1 plugin-owned table (`surveys`); survey versions are in the core revision journal. Responses, unfinished or submitted, are rows of plugin-owned host `data_tables` created on demand with the `sh2_surveyjs_` prefix. `surveys.survey_id` and each response's `response_id` cell are generated stable keys.
+- **Files**: uploads are core form files in `var/form-files/` (a kept volume), named in the response's row.
+- **Permissions**: `surveyjs.survey.{create, update, publish, delete}` (admin role by default), plus per-survey grants (resource type `surveyjs_survey`). Earlier versions' `surveyjs.surveys.{manage, view-responses, export-pdf, delete-responses, export-csv, export-xlsx, export-json, upload-files}` — all linked to the `admin` role by the plugin's migration so administrators get the full surface out of the box.
 - **Lookups**: `surveyJsTheme` (default / modern / high-contrast).
-- **Styles**: `surveyjs`, `gpxMap` (available in the page builder).
+- **Styles**: `surveyjs`, `gpx-map` (available in the page builder; declared in the manifest, written by the installer).
 - **Admin pages**: `Surveys`, `Survey Designer`, `Responses`, `Dashboard`, `Settings`.
 - **API routes**: 31 routes under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/*` and `/cms-api/v1/plugins/sh2-shp-survey-js/*`. The host's `PluginApiRouteSynchronizer` reads `plugin.json#apiRoutes` and persists each entry as a row in `api_routes` (tagged with `id_plugins`) linked to its permissions through `rel_api_routes_permissions`.
 - **Feature flags**: `gpx`, `video`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.

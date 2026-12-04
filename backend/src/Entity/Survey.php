@@ -9,14 +9,16 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Entity;
 
 use DateTimeImmutable;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
+use Humdek\SurveyJsBundle\Service\SurveyVersion;
 
 /**
- * A survey owned by the plugin. One survey aggregates many published
- * `SurveyVersion` snapshots (one is "current") and many `SurveyRun` rows.
+ * A survey owned by the plugin: its draft and the live copy of its published
+ * definition. Every published version is in the core revision journal
+ * ({@see \Humdek\SurveyJsBundle\Service\SurveyHistory}). Its responses are
+ * rows of the core data table `sh2_surveyjs_<survey id>`. A deleted survey is
+ * only marked and can be restored.
  */
 #[ORM\Entity(repositoryClass: SurveyRepository::class)]
 #[ORM\Table(name: 'surveys')]
@@ -59,17 +61,19 @@ class Survey
     #[ORM\Column(name: 'draft_updated_by_user_id', type: 'integer', nullable: true)]
     private ?int $draftUpdatedByUserId = null;
 
-    #[ORM\ManyToOne(targetEntity: SurveyVersion::class)]
-    #[ORM\JoinColumn(name: 'id_current_survey_versions', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
-    private ?SurveyVersion $currentVersion = null;
+    /** @var array<string, mixed>|null what participants get; a copy, so live reads never read the journal */
+    #[ORM\Column(name: 'published_definition', type: 'json', nullable: true)]
+    private ?array $publishedDefinition = null;
 
-    /** @var Collection<int, SurveyVersion> */
-    #[ORM\OneToMany(mappedBy: 'survey', targetEntity: SurveyVersion::class, cascade: ['remove'])]
-    private Collection $versions;
+    #[ORM\Column(name: 'published_version', type: 'integer', nullable: true)]
+    private ?int $publishedVersion = null;
 
-    /** @var Collection<int, SurveyRun> */
-    #[ORM\OneToMany(mappedBy: 'survey', targetEntity: SurveyRun::class, cascade: ['remove'])]
-    private Collection $runs;
+    #[ORM\Column(name: 'deleted_at', type: 'datetime_immutable', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
+
+    /** The answers' data table marked deleted together with the survey; a restore brings exactly that one back. */
+    #[ORM\Column(name: 'deleted_data_table_id', type: 'integer', nullable: true)]
+    private ?int $deletedDataTableId = null;
 
     /**
      * @param array<string, mixed> $draftDefinition
@@ -81,8 +85,6 @@ class Survey
         $this->createdAt = new DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->updatedAt = $this->createdAt;
         $this->setDraftDefinition($draftDefinition, null);
-        $this->versions = new ArrayCollection();
-        $this->runs = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -131,16 +133,46 @@ class Survey
         return $this;
     }
 
+    /** The version participants get, from the live copy; null while unpublished. Its date and author are in the history. */
     public function getCurrentVersion(): ?SurveyVersion
     {
-        return $this->currentVersion;
+        return $this->publishedVersion === null ? null : new SurveyVersion($this, $this->publishedVersion, $this->publishedDefinition ?? []);
     }
 
-    public function setCurrentVersion(?SurveyVersion $version): self
+    public function setCurrentVersion(SurveyVersion $version): self
     {
-        $this->currentVersion = $version;
+        $this->publishedVersion = $version->getRevision();
+        $this->publishedDefinition = $version->getDefinition();
         $this->touch();
         return $this;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function getDeletedDataTableId(): ?int
+    {
+        return $this->deletedDataTableId;
+    }
+
+    public function markDeleted(?int $dataTableId): void
+    {
+        $this->deletedAt = new DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->deletedDataTableId = $dataTableId;
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
+        $this->deletedDataTableId = null;
+        $this->touch();
     }
 
     /** @return array<string, mixed>|null */
@@ -185,18 +217,6 @@ class Survey
     public function getUpdatedAt(): DateTimeImmutable
     {
         return $this->updatedAt;
-    }
-
-    /** @return Collection<int, SurveyVersion> */
-    public function getVersions(): Collection
-    {
-        return $this->versions;
-    }
-
-    /** @return Collection<int, SurveyRun> */
-    public function getRuns(): Collection
-    {
-        return $this->runs;
     }
 
     private function touch(): void

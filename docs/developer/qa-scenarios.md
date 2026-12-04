@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-24.
+Last verified: 2026-12-01 (mobile language and light/dark, versions, automated coverage commands); admin screens 2026-11-19; the rest 2026-06-24.
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document captures the manual QA scenarios that the legacy
@@ -13,10 +13,10 @@ includes preconditions, steps, and the expected behaviour.
 
 Automated coverage:
 
-- Backend unit tests: `cd backend && composer test` (PHPUnit).
-- Backend static analysis: `cd backend && composer phpstan`.
+- Backend unit tests, from the plugin root: `vendor/bin/phpunit --configuration backend/phpunit.xml.dist --bootstrap vendor/autoload.php` (PHPUnit).
+- Backend static analysis, from the plugin root: `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist --memory-limit=1G`.
 - Frontend type-check: `cd frontend && npm run typecheck`.
-- Frontend unit tests: `cd frontend && npm test` (requires `npm install --save-dev vitest jsdom`).
+- Frontend unit tests: `cd frontend && npm test` (vitest).
 - Mobile package: `cd mobile && npm run typecheck && npm test` (vitest) — covers the
   typed bridge contract, the runtime controller driven by real `survey-core`, the
   host-services API client, registration parity, and the WebView navigation
@@ -29,7 +29,7 @@ Automated coverage:
 1. Sign in as a regular user.
 2. Open a published survey page.
 3. Complete every required question and click _Complete_.
-4. Verify a new row appears in `survey_runs` with the user's id,
+4. Verify a new `finished` row appears in the survey's data table (`sh2_surveyjs_<survey id>`) with the user's id,
    `status = completed`, and a non-null `completed_at`.
 5. Verify each answer is materialised in the host `dataTables` row
    with the SurveyJS question name as the column.
@@ -38,10 +38,24 @@ Automated coverage:
 
 1. Sign out (or open in an incognito window).
 2. Open the same survey.
-3. Observe a `_sh_sjs_vid` cookie is issued by the server.
-4. Submit the survey.
-5. Verify the new `survey_runs` row has `id_users = NULL` and the
-   `visitor_id` matches the cookie payload.
+3. Submit the survey.
+4. Verify the new data row has `id_users = NULL` and `guest_key` holds a
+   hash, not the key in the browser's `localStorage`.
+
+### 1.2b Link code and claim token (2026-12-03)
+
+1. Switch on `auto_session_key`, open the page signed out and answer the
+   first page. The address now has `sid=...`.
+2. Reload: the answers are still there.
+3. Open the same address in another browser: no answers, the text "already
+   started on another device or by someone else". The same when signed in there.
+4. Back in the first browser, sign in and continue: the row gets your user.
+
+### 1.2c Delete and restore a survey (2026-12-03)
+
+1. Delete a survey that has answers and a role with rights on it.
+2. Its page shows no survey; the list shows it under the state Deleted.
+3. Restore it: versions, answers, the role's rights and the page are back.
 
 ### 1.3 Once-per-user (authenticated)
 
@@ -62,12 +76,12 @@ Automated coverage:
 
 ### 1.5 Edit-mode (`?record_id=`)
 
-1. Submit a survey, capture the response id from `survey_runs`.
+1. Submit a survey, capture the `response_id` cell of its data row.
 2. Re-open with `?record_id=<id>` and (when applicable) sign in as
    the original submitter.
 3. Existing answers are pre-populated.
 4. Modify an answer and re-submit.
-5. The `survey_runs` row is updated in place; no new row is created.
+5. The data row is updated in place; no new row is created.
 
 ## 2. Auto-save and timeout
 
@@ -113,21 +127,21 @@ Automated coverage:
 
 1. Add a `file` question to a survey.
 2. Upload a small PNG.
-3. The answer cell contains `{ id, url, filename, mimeType,
-   sizeBytes, sha256 }` (no base64).
-4. The file lives under `var/plugin-data/sh2-shp-survey-js/uploads/`.
+3. The answer cell contains `[{ name, type, content: "uploads/form-files/…" }]`
+   (the core file key, no base64, no link); `uploaded_files` lists the key.
+4. The file lives under `var/form-files/user_<id>/table_<id>/record_<id>/` (`guest/…` for a guest).
+5. In the Data screen the question's column shows the file with view and download.
 
 ### 3.2 Signed download
 
-1. Right-click the file link in the response, copy the URL.
-2. Paste it in an incognito window.
-3. Expect `403` because the signature identity does not match.
-4. Sign in as the original uploader / admin: the file streams.
+1. Reload the survey: the file shows again (a fresh signed link).
+2. Change one character of the link's `s` parameter: `403`.
+3. After an hour the link expires: `403`; reloading the survey gives a new one.
 
 ### 3.3 Delete
 
-1. As the original uploader (or admin), delete the response.
-2. The file is removed from disk and `survey_files` row is GONE.
+1. Delete the survey (or its data table in the Data screen).
+2. The response's files are removed from disk.
 
 ### 3.4 GPX question
 
@@ -154,83 +168,64 @@ Automated coverage:
 3. The answer contains `{ url, durationMs, mimeType }` and the
    playback element streams the uploaded recording.
 
-## 4. Dashboard
+## 4. Admin screens
 
-### 4.1 Tabulator table
+### 4.1 Survey list
 
-1. Open the Dashboard tab for a survey with ≥ 1 response.
-2. The table shows internal columns + one column per question.
-3. Filter by `status = completed`: only completed rows remain.
-4. Re-order a column, reload: the order persists.
+1. Open **Admin → SurveyJS**: the list shows active surveys, newest change first.
+2. Search by part of a name and by a survey ID; set State to Archived and All. Nothing changes until **Apply Filters** (greyed out while the filters are unchanged); **Reset** shows all active surveys again; **Refresh** reloads the list.
+3. The answer count links to `/admin/data?tableIds=<id>` and opens that table.
+4. Open a survey, use the browser's back and forward buttons: list and survey come back.
+5. An old link (`?id=<id>&view=dashboard`) opens the Answers tab.
 
-### 4.2 Charts panel
+### 4.2 Rights in the screen
 
-1. With `survey-analytics` installed, switch to the Charts tab.
-2. Each question gets a visualiser (bar / pie / wordcloud).
+As a role with only `surveyjs.survey.read` and a view grant on one survey (impersonate it):
 
-### 4.3 Realtime updates
+1. No **New survey**, no Edit, Duplicate, Archive or Delete icons; only the Answers icon.
+2. The Design tab is read-only, without Save draft or Publish; Settings has no Save; Versions has no Restore.
+3. Without a grant on the survey's data table: the answer count is a dash, the Answers tab says there is no access, no Data screen button.
 
-1. Open the Dashboard in one tab.
-2. Submit a response from another tab / device.
-3. The table refreshes without manual reload.
+Add `surveyjs.survey.update` and the update grant: Edit, Archive, Save draft and Settings appear, Publish and Restore do not. Add `surveyjs.survey.publish`: Publish and Restore appear. The server still refuses each call the screen hides (try it with the API).
 
-### 4.4 Versions tab
+### 4.3 Design tab
 
-1. Publish two versions of a survey.
-2. The Versions tab lists both with timestamps + SHA-256.
-3. Restore the older version: a new revision is created with the
-   restored definition.
+1. Change a question, click **Save draft**: the editor does not reload, undo still works, the scroll position stays.
+2. With unsaved changes, reload the page: the browser asks to confirm. Switch to Versions and back: the changes are still there.
+3. Open the survey in two browsers as two users; both see the other named. User A saves, then user B saves: B gets "Could not save" with **Load the saved version** and **Overwrite with my version**; both work.
+4. Two tabs on one survey's Design tab. Save a change in tab A: tab B, without unsaved edits, shows the new draft and a blue note at once. Edit in tab B without saving, then save again in tab A: tab B keeps its edits and shows "A newer draft was saved elsewhere" with **Load the saved version**; saving in B then asks before overwriting. Publishing in tab A updates tab B's version badge.
+5. Rename an answered question and publish: refused with the message, nothing published.
+6. The editor fills the window down to its bottom edge; Save draft, Publish and the draft state sit at the right of the tab row.
+7. Make an unsaved change, click **Full screen**: the editor covers the window with the survey name, Save draft and Publish on top; exit again: the change, undo and scroll position are still there.
 
-## 5. Export
+### 4.4 Answers tab
 
-### 5.1 CSV
+1. With `survey-analytics` installed, each question gets a chart (drawn with Chart.js).
+2. Submit a response in another browser: counts and charts update without a reload (Mercure).
+3. Enter a record ID from the Data screen in **Look at one response**: the response is drawn read-only with its version; **PDF** downloads it (a printable page without `dompdf`). An unknown ID shows an error.
 
-1. Click Export → CSV.
-2. The browser downloads `<surveyId>_<timestamp>.csv` with UTF-8
-   BOM and a row per response.
+### 4.5 Versions tab
 
-### 5.2 XLSX
+1. Publish two versions: both are listed with their publish time and author (no definition hash is shown).
+2. Tick both, **Compare selected**: the changes are listed by page and question, with the editor's property names.
+3. Restore the older version: it is marked current (no new version), the header shows it, the Design tab shows its content, and Restore now shows on the newer one.
 
-1. With `phpoffice/phpspreadsheet` installed, click Export → Excel.
-2. The browser downloads a real `.xlsx`.
-3. Without the package, the endpoint returns a 501 with an
-   actionable message — the admin UI surfaces the error.
-
-### 5.3 JSON
-
-1. Click Export → JSON.
-2. The download contains `{ surveyId, name, responses: [...] }`.
-
-### 5.4 Per-response PDF
-
-1. Click the download icon next to a response.
-2. With `dompdf/dompdf` installed, the browser downloads a PDF.
-3. Without it, the browser opens an HTML page with a banner that
-   tells the operator to use _Print → Save as PDF_.
-
-### 5.5 Runtime Save-as-PDF
+### 4.6 Runtime Save-as-PDF
 
 1. Enable `save_pdf = true` on the section.
-2. With `survey-pdf` installed + a license key, the runtime adds
-   a "Save as PDF" nav button that downloads the rendered survey.
-3. Without the package, the button invokes `window.print()` so the
-   user can still _Save as PDF_ from the print dialog.
+2. With `survey-pdf` installed and a licence key, the runtime adds a "Save as PDF" button that downloads the survey.
+3. Without the package, the button opens the print dialog.
 
-## 6. Realtime
+Listing, exporting (CSV, Excel, JSON) and deleting responses is tested with the core Data screen; the plugin no longer has these.
 
-### 6.1 Collaborative-edit presence
+## 5. Realtime
 
-1. Open the Designer tab as user `A`.
-2. Open the same Designer tab as user `B`.
-3. Each user sees the other in the presence list.
+### 5.1 Collaborative-edit presence
 
-### 6.2 Live response feed
+1. Open a survey's Design tab as user `A` and as user `B`.
+2. Each sees the other named above the editor.
 
-1. Open the Responses tab.
-2. Submit a response in another browser.
-3. The list refreshes without polling.
-
-## 7. Mobile (WebView renderer)
+## 6. Mobile (WebView renderer)
 
 The mobile renderer hosts the official SurveyJS runtime inside a
 self-contained WebView (`react-native-webview` on native, an iframe on
@@ -238,7 +233,7 @@ the Expo web export) driven by the typed host-services bridge. Each
 behaviour leg below is also covered by an automated test, listed under
 the scenario.
 
-### 7.1 REQUIRED — CMS mobile-preview acceptance smoke (release gate)
+### 6.1 REQUIRED — CMS mobile-preview acceptance smoke (release gate)
 
 This is the gating acceptance for every mobile renderer release. Run it
 in the CMS mobile preview (the `selfhelp-mobile-preview` image bundling
@@ -249,7 +244,7 @@ Preconditions:
 
 - A published survey on a page hosting a `surveyjs` section, with a
   required question and a `redirect at end` keyword configured.
-- The preview snapshot advertises `mobileRendererVersion: 0.2.0` and the
+- The preview snapshot advertises `mobileRendererVersion: 0.4.0` and the
   SurveyJS entry (see `web-preview/preview-plugins.json`).
 
 Steps + expected behaviour:
@@ -259,9 +254,8 @@ Steps + expected behaviour:
 2. Click _Complete_ with the required question empty → SurveyJS shows a
    validation error and does **not** submit.
 3. Fill every required question and click _Complete_.
-4. A **real** `survey_runs` row is created (`status = completed`,
-   non-null `completed_at`) and answers materialise in the host
-   `data_tables` row — identical to a web submission (there is no
+4. A **real** data row is created in the survey's data table (trigger
+   `finished`) — identical to a web submission (there is no
    preview/test branch on the backend).
 5. The SurveyJS completion screen shows.
 6. The configured redirect is followed.
@@ -275,7 +269,7 @@ Automated coverage of each leg (runs in CI, no live stack):
 - `SUBMIT_SURVEY` → native host → `POST .../submit` (correct route,
   envelope unwrap, session-expiry mapping):
   `mobile/__tests__/api/hostApi.test.ts`.
-- `/submit` stores a real `SurveyRun` regardless of origin / preview
+- `/submit` stores a real response row regardless of origin / preview
   hints: `backend/tests/Service/SurveyResponseServiceTest.php`
   (`testMobileOriginSubmitStoresRealRunAndIgnoresPreviewHints`).
 - The preview snapshot bundles SurveyJS at the renderer contract:
@@ -285,7 +279,7 @@ The live run remains required because only an end-to-end CMS preview
 exercises the published npm package + rebuilt image + real browser
 WebView together.
 
-### 7.2 WebView security
+### 6.2 WebView security
 
 1. The WebView only loads the bundled self-contained runtime document;
    any attempt to navigate it to an external/remote URL is blocked
@@ -304,7 +298,7 @@ WebView together.
    (`Linking.openURL` for external), so an off-origin jump requires
    native-host action, not WebView self-navigation.
 
-### 7.3 Missing / incompatible package fallback
+### 6.3 Missing / incompatible package fallback
 
 1. Install a plugin whose `compatibility.mobile` the app's mobile
    renderer version does not satisfy (or omit the mobile package).
@@ -312,10 +306,18 @@ WebView together.
    section (the ONLY legitimate open-on-web case).
 3. Other sections on the page keep rendering natively.
 
-### 7.4 Session expiry mid-survey
+### 6.4 Session expiry mid-survey
 
 1. Start a long survey on the mobile app; let the access token expire.
 2. On save/submit the native host refreshes the token once and retries;
    the survey continues without losing answers (autosave) when enabled.
 3. If the refresh fails, the shell shows a "session expired" notice and
    a retry after re-authentication. The WebView never sees the token.
+
+### 6.5 Language and light/dark mode
+
+1. In the Creator's Translation tab add a language (for example German) to a survey and translate a question title and a button text of a microphone or GPX question; publish.
+2. On web, open the page in that language (switch the site language): the survey shows the German texts and SurveyJS's own words (Next, Complete) in German; with a language the survey has no translation for, it shows its default texts.
+3. In the app, open the same page in German: the same texts. Switch the app language: the running survey changes language without reloading.
+4. Switch the app between light and dark mode: the survey changes surfaces and text colour at once, keeping the app's blue; a survey that was open before the switch follows it too.
+   - Automated: `mobile/__tests__/bridge/messages.test.ts` (`SET_THEME`, `INIT.theme`), `frontend/tests/` (survey locale).

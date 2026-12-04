@@ -3,10 +3,10 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-06-29.
+Last verified: 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
-This document describes the moving parts of the SurveyJS v2 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a read-only React Native package (`mobile/`).
+This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
 
 ## High-level layout
 
@@ -17,13 +17,13 @@ This document describes the moving parts of the SurveyJS v2 plugin and how they 
 │  ┌──────────────┐    ┌────────────────┐    ┌────────────────┐  │
 │  │  backend/    │    │  frontend/     │    │  mobile/       │  │
 │  │  Symfony     │    │  Next.js side  │    │  Expo / RN     │  │
-│  │  bundle      │    │  (Mantine)     │    │  readonly      │  │
+│  │  bundle      │    │  (Mantine)     │    │  WebView       │  │
 │  └──────┬───────┘    └────────┬───────┘    └────────┬───────┘  │
 │         │                     │                     │          │
 │         │ Doctrine entities   │ definePlugin()      │ defineMo…│
-│         │ services            │ → SurveyJS Style    │ →readonly│
-│         │ event subscribers   │ → Survey Designer   │   style  │
-│         │ migrations          │ → Dashboard         │          │
+│         │ services            │ → SurveyJS Style    │ → style  │
+│         │ event subscribers   │ → Survey Designer   │          │
+│         │ migrations          │ → Admin screens     │          │
 │         │                     │ → Realtime topics   │          │
 │         └─────────┬───────────┴────────┬────────────┘          │
 │                   ▼                    ▼                       │
@@ -37,45 +37,79 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 
 | Component                                | Purpose                                                              |
 | ---------------------------------------- | -------------------------------------------------------------------- |
-| `Entity\Survey`                          | Aggregate root (key slug, theme, current version pointer).           |
-| `Entity\SurveyVersion`                   | Immutable JSON definition snapshots.                                 |
-| `Entity\SurveyRun`                       | Per-submission metadata, including the FK into core `data_rows`.    |
-| `Entity\SurveyAnswerLink`                | Per-answer FK into core `data_cells` (one row per question).        |
+| `Entity\Survey`                          | Aggregate root (key slug, theme, live copy, deleted mark).           |
+| `Service\SurveyHistory`                 | Survey versions in the core revision journal (C8).                   |
 | `Service\SurveyService`                  | CRUD + publish flow with `EM::wrapInTransaction()`.                  |
-| `Service\SurveyAnswerNormalizer`         | Flattens SurveyJS JSON into cell-ready records.                      |
+| `Service\SurveyAccessService`            | Asks the host for the grants on a survey (resource type `surveyjs_survey`, C3) and on its data table (C31), and for the caller's permissions (C33); tells the host when a survey is created, changed or deleted. Keeps no grant logic of its own. |
+| `Service\SurveySectionResolver`          | Public calls: the core checks page and section (H4), the settings are read from the published section; the section names its survey by id in `survey_id`. |
+| `Service\SurveyParticipantVersion`       | The version a participant answers: the one a signed-in participant started on (C19 pin), else the current one. |
+| `Service\SurveyJsLicense`                | The SurveyJS licence key from the plugin settings (C14). |
+| `Service\SurveyAnswerNormalizer`         | One cell per question; a complex answer stays whole (JSON).          |
 | `Service\SurveyJsHtmlSanitizer`          | Whitelist-based HTML sanitization for rich-text answers.             |
-| `Service\SurveyResponseService`          | Public submit pipeline. Writes `data_rows` via `DataTableWriterInterface`. |
-| `Service\SurveyDashboardService`         | Cheap aggregates for the dashboard.                                  |
-| `Service\SurveyJsGdprService`            | Export + delete-for-user implementations.                            |
-| `Service\SurveyJsHealthCheck`            | Health report consumed by the host doctor command.                   |
+| `Service\SurveyResponseStore`            | The one home of responses: rows of the core data table `sh2_surveyjs_<survey id>`, created through the table door (C31), written through the record writer (C20: `saveFor` for a signed-in participant, `saveWithoutOwner` for a guest, each write naming the survey version, C19), files through the files door (C32), read through `DataQueryEngine`. |
+| `Service\SurveyResponseService`          | Submit: limits, then the response saved as `finished`.               |
+| `Service\SurveyResponseDraftService`     | Progress: the same row saved as `started` / `updated`, resume, discard. |
+| `Service\SurveyDashboardService`         | Totals and chart rows for the Answers tab, read from the store.      |
+| `Service\SurveyPdfService`               | One response as a PDF (dompdf when installed, else a printable page). |
+| `Service\SurveyFileAnswers`              | File answers: keys stored without links, links added on load, keys of other responses dropped (the files door decides what is a file key). |
+| `Service\SurveyJsHealthCheck`            | Subchecks (database, licence key) in the host's plugin health report, tagged `selfhelp.plugin.health_check`. |
 | `Service\SurveyJsRealtimePublisher`      | Wraps the host's `App\Plugin\Realtime\PluginRealtimePublisherInterface`. |
-| `EventSubscriber\StyleRegistrySubscriber`| Contributes `surveyjs` + `gpxMap` styles to the admin catalog.       |
-| `EventSubscriber\LookupRegistrySubscriber`| Declares `surveyJsTheme` as `plugin_owned`.                          |
-| `EventSubscriber\RealtimeTopicSubscriber`| Registers the realtime topic catalog for JWT scoping.                |
+| `EventSubscriber\SurveyJsStyleRegistrySubscriber`| Contributes `surveyjs` + `gpx-map` styles to the admin catalog. |
+| `EventSubscriber\SurveyJsLookupRegistrySubscriber`| Declares `surveyJsTheme` as `plugin_owned`.                   |
+| `EventSubscriber\SurveyJsRealtimeTopicSubscriber`| Registers the realtime topic catalog for JWT scoping.          |
+| `EventSubscriber\SurveyJsRealtimeGrantSubscriber`| Grants a user's event stream the survey topics they may follow. |
+| `EventSubscriber\SurveyJsDataAccessResourcesSubscriber`| Lists the surveys on the core role screen (H6).          |
 
-The migration `Version20260522063620.php` creates the four plugin tables, seeds the three permissions, and seeds the `surveyJsTheme` lookup rows. `surveys.survey_id` and `survey_runs.response_id` are generated stable external keys; shared CMS rows and generated core `data_tables` are still tagged with `id_plugins` so the host purger can delete them by plugin ownership. `down()` is safe (drops only plugin-owned objects).
+The plugin owns one table: `surveys`. The install migration `Version20260522063620.php` creates it and five older ones; `Version20261203135233.php` drops `survey_versions` (versions live in the core revision journal) and `Version20261117132938.php` the other four (responses and their uploads now live only in the core data store). `surveys.survey_id` and the `response_id` cell of each response are generated stable external keys; shared CMS rows and generated core `data_tables` are tagged with `id_plugins` so the host purger can delete them by plugin ownership. `down()` is safe (drops only plugin-owned objects).
 
 ### Decoupling from the host
 
 The bundle depends on host contracts, not concrete host services:
 
 - `App\Plugin\Realtime\PluginRealtimePublisherInterface` — imported directly from the host. The CMS aliases this to its concrete `App\Plugin\Realtime\PluginRealtimePublisher` in `config/services.yaml`. The bundle ships **no** plugin-local null fallback; the host realtime layer must be present for the bundle to boot.
-- `Service\DataTableWriterInterface` (implemented by the plugin's `CoreDataTableWriter`, which writes into the host `data_tables` / `data_rows` / `data_cols` / `data_cells` tables using the declared `sh2_surveyjs_` data-table prefix).
+- The plugin API doors of `App\Plugin\` (plugins.md section 2a, host hooks C3, C14, C19, C20, C31 to C33): `PluginResourceServiceInterface`, `PluginSettingsInterface`, `PluginRecordWriterInterface`, `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`; and the read side of `App\Service\CMS\DataQuery\DataQueryEngine` (rule 2.7). A response is therefore an ordinary data row: actions, audit, cache, history and user cleanup work with no plugin code.
+- For the public routes, the plugin API's public-section helpers (plugins.md section 2a, decided 2026-11-30): `PublicSectionAccessService` and `PublicSectionScope` (the page and section check of rule 7.7), `InterpolationService` (section texts) and `ApiResponseFormatter` (the response envelope). The plugin uses nothing else of the host; `backend/stubs/host-events.php` lists exactly these classes.
+- Placing a survey in a section: the core checks the editor may view the survey from the style's `resourceFields` (C8); the plugin has no hook of its own. Where a survey is used comes from the core (C7, `api.resources.usage`).
 
 ## Frontend package
 
 The npm package's entry point (`src/index.ts`) returns an `IPluginRegistration` from `definePlugin()`:
 
-- **Styles**: `surveyjs` (runtime), `gpxMap` (standalone Leaflet map).
-- **Admin pages**: list, designer, responses, dashboard, settings — all under `/admin/plugins-host/sh2-shp-survey-js/*`.
+- **Styles**: `surveyjs` (runtime), `gpx-map` (route map from `sample_points`).
+- **Admin page**: one page, `/admin/plugins-host/sh2-shp-survey-js/surveys`, opened with `surveyjs.survey.read` (see "Admin screens").
 - **Menu items**: one entry under the host's `admin` section.
-- **Feature flags**: `gpx`, `video`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
+- **Feature flags**: `gpx`, `video`, `microphone`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
 - **Realtime topics**: `surveys/{surveyId}/editing`, `surveys/{surveyId}/responses`.
-- **Health checks**: license-key reachability.
+- **Health checks**: database and licence key, in the host's plugin health report.
 
 SurveyJS modules (`survey-core`, `survey-react-ui`, `survey-creator-react`) are declared as `peerDependencies` and imported through dynamic `import()` inside the style/admin components, so the host shell only pays for them when the SurveyJS plugin is actively rendering something.
 
-The Mantine theme bridge (`src/theme/mantineBridge.ts`) translates the host's Mantine palette to the CSS variables SurveyJS v2 reads from `Model.applyTheme()`. The Creator and the runtime both consume the same bridge so the visual identity stays consistent.
+The look comes from one stylesheet, `src/theme/mantine-adapter.css`. SurveyJS 3 is styled through design tokens (CSS variables starting with `--sjs2-`), set on `.sjs-theme-overrides`, the class SurveyJS puts on the root of every survey and of the Creator. The adapter points those tokens at Mantine's variables (`--mantine-*`) and copies no value, so the site's primary colour, radius, font and light or dark mode restyle the survey, the Creator and the dashboard with no plugin code. No theme is applied in JavaScript. The few things tokens cannot express are targeted rules at the end of the file. `src/theme/surveyDefaults.ts` holds the one model default that belongs to the look: a question's error is shown under its field.
+
+**Language.** The survey follows the page's language. On web the runtime takes the host's `page.locale` (the typed `page` the host passes to the style) and uses its language part (`de-CH` becomes `de`, `surveyLocaleOf` in `runtime/surveyLocale.ts`); a switch by the participant changes the running survey. The survey shows its translations for that language, else its default texts. SurveyJS's own words (Next, Complete, the required-field message) are registered for German, French and Italian (`runtime/surveyLocales.ts`); English ships with `survey-core`. The Creator shows its Translation tab and loads every language SurveyJS ships (`survey-core/i18n`), so an author adds any language and translates every text of the survey there.
+
+**Custom questions.** The video, GPX, voice recording (microphone) and rich-text questions live in `src/custom-questions/`. They mount inside the question's content area (SurveyJS keeps the title and padding) and draw their buttons as SurveyJS `sd-action` buttons. Their labels and hints (`recordText`, `stopText`, `chooseFileText`, the video's `requiredWatchMessage`, ...) are localizable question properties registered by `addAuthorTexts()` in `texts.ts` with English defaults: the author translates them in the Translation tab, and an empty text shows the English default. Status and error lines are English. The same code runs in the app's WebView.
+
+### Admin screens
+
+The host gives a plugin page one path segment, so `SurveyAdminPage` keeps its place in the query string (`admin/adminUrl.ts`): no `id` is the survey list, `?id=<id>&view=design|answers|versions|usage|settings` is one survey's tab. Opening a survey and going back are history entries (browser back and forward work); a tab change replaces the entry. Links from before wave 8 (`view=designer|dashboard|responses`) land on the matching tab.
+
+| Screen | File | What it does |
+| --- | --- | --- |
+| Survey list | `SurveyListPage.tsx` | Search, state filter (active, archived, all), table with answer count (links to the core Data screen), row actions view, edit, duplicate, archive, delete |
+| Design | `SurveyDesignerPage.tsx` | The SurveyJS Creator, built once per survey: saving or publishing does not rebuild it. Read-only without the update right. A save names the draft it started from; a 409 offers "load the saved version" or "overwrite". Warns before leaving the page with unsaved changes |
+| Answers | `SurveyAnswersPage.tsx` | Counts, charts (`survey-analytics`, drawn with Chart.js; photo, GPX and voice answers are listed with a link, thumbnail, track preview or player by `dashboard/answerMedia.ts`), and one response drawn as the survey (`SurveyResponseView.tsx`) with its PDF. Needs the grant on the survey's data table |
+| Versions | `SurveyVersionsPage.tsx` | Version history (no definition hash shown), compare two versions in editor terms (`VersionComparison.tsx`, `versionChanges.ts`); restore only with the publish right |
+| Usage | `SurveyUsagePage.tsx` | Where the survey is placed, from the host's where-used list (`HostUsageList.tsx`, `api.ui.ResourceUsageList`) |
+| Settings | `SurveySettingsPage.tsx` | Name and survey ID |
+
+The plugin lists no responses and exports nothing: that is the core Data screen (`/admin/data?tableIds=<data table id>`), linked from the list and the survey header.
+
+**Rights in the screen.** A plugin cannot read the user's permissions, so the list and detail replies carry them: `canCreate` on the list, and per survey `rights: {update, publish, delete}` and `dataTableId` (null before the first response or without the grant on the table). `SurveyAccessService::rightsFor()` reads the caller's permissions (`UserPermissionService`) and their grants in one query, without an audit row per check; an action needs its route permission and the matching grant bit (publishing: the update grant). The screen only hides what will be refused; every call is still checked on the server.
+
+**Look.** A plugin may import only `@selfhelp/shared/plugin-sdk` from the host, not its components. `admin/ui/AdminUi.tsx` and `admin/ui/admin-ui.css` rebuild the host's `PageHeader`, `ModalWrapper`, `EmptyState` and admin table with the same Mantine props; keep them in step with the host.
+
+To work on the look, run `npm --prefix frontend run dev:theme` and open `http://localhost:5175`. The page shows every question type next to real Mantine controls and needs no SelfHelp host. URL parameters fix a state: `scheme=light|dark`, `primary=<mantine colour>`, `page=<number>`, `single=1`, `errors=1`, `view=creator`. `tests/mantineAdapter.test.ts` fails when a SurveyJS or Mantine update renames a variable the adapter uses.
 
 ## Survey versioning workflow
 
@@ -87,31 +121,52 @@ copies of that JSON per survey row:
   Designer `Save draft` call. Hashed with SHA-256 into
   `draft_definition_sha256` so saves can detect concurrent edits
   (`expectedDraftHash` request body field) without a row lock.
-- **Published versions** — immutable rows in `survey_versions`. The
-  `surveys.id_current_survey_versions` pointer is the public truth
-  source; the `surveyjs` style on every page renders that version.
+- **Published definition** -- a live copy on the survey
+  (`surveys.published_definition`, `surveys.published_version`); the
+  `surveyjs` style on every page renders it, so a live read never reads
+  the journal (rule 6b).
+
+Every published version is in the core revision journal
+(`PluginRevisionJournalInterface`, C8), written and read only by
+`SurveyHistory`. Its number is the `<n>` of `res:surveyjs_survey:<id>@v<n>`.
+A participant who started on an older version gets it from there.
 
 ### Publish
 
-`SurveyService::publishVersion()` is transactional:
+`SurveyService::publishDraft()` is transactional:
 
-1. Compute `revision = max(survey_versions.revision) + 1`.
-2. Insert a new `SurveyVersion` (SHA-256 captured at construction).
-3. Update `surveys.id_current_survey_versions`.
-4. Clear the draft + draft hash (the next edit starts fresh from the
-   freshly-published JSON).
-5. Publish a `version_published` event on
+1. Record the definition in the journal; the host gives the next number.
+   A definition equal to the newest version keeps that number.
+2. Copy definition and number onto the survey.
+3. Publish a `version_published` event on
    `surveys/{surveyId}/editing` so other editors refresh.
 
-### Restore
+### Restore a version
 
-`SurveyService::restoreVersion()` is non-destructive: it copies the
-target version's definition into a brand-new revision (revision =
-`max + 1`) and points `id_current_survey_versions` at that new row.
-Old responses still reference the revision they were collected
-against, so historical data stays intact and re-runnable. The diff
-between the restored revision and the previously current revision
-shows up as the change set in the next admin **Versions** comparison.
+`SurveyService::restoreVersion()` copies the chosen version onto the
+survey and resets the draft to it. It records no new version, as for a
+page, so responses keep the number they were given with. The Versions tab
+marks `published_version` as current (not the newest) and offers Restore
+on every other version.
+
+### Versions from before 0.4.0
+
+None are kept. Before 1.0 no data is migrated (concepts rule 8.4):
+`Version20261203135233` drops `survey_versions` without copying it, so a
+survey published before 0.4.0 has no version until it is published again.
+
+### Delete and restore a survey
+
+Deleting marks the survey (`surveys.deleted_at`), its answer table and its
+journal entry deleted in one transaction; nothing is removed (rule 5.6c).
+The access rights stay: the plugin tells the host `changed()`, not
+`deleted()`, which would remove them. `POST /admin/.../surveys/{id}/restore`
+brings all three back; it needs `surveyjs.survey.delete` and the delete
+grant. `surveys.deleted_data_table_id` names the table deleted with the
+survey, so exactly that one returns. If a live table took its name
+meanwhile, the restore is refused (`409 answers_name_taken`). The delete and
+the restore each take a number in the journal, so the next version number
+may skip.
 
 ### Change detection (Designer "N unpublished changes" badge)
 
@@ -120,8 +175,11 @@ between two SurveyJS definitions, used by:
 
 - The Designer header to enable/disable the `Publish` button and
   render the change-count badge.
-- The Versions tab to render the structural diff modal when the
-  operator compares two revisions.
+- The Versions tab used the same engine for its structural diff; its
+  comparison now has its own editor-terms model (`versionChanges.ts`,
+  `VersionComparison.tsx`), which compares questions by name, shows
+  property changes with the Creator's names and compares translations per
+  language.
 
 Comparison rules:
 
@@ -132,8 +190,7 @@ Comparison rules:
 - Top-level survey settings (everything outside `pages`) are compared
   with a stable JSON hash and reported once with old/new snapshots.
 
-The diff engine runs entirely client-side; the backend keeps the
-SHA-256 as the durable "did anything change" signal for audit purposes.
+The diff engines run entirely client-side.
 
 ### API endpoints
 
@@ -142,8 +199,11 @@ SHA-256 as the durable "did anything change" signal for audit purposes.
 | `GET`  | `/admin/.../surveys/{id}/versions`                     | List version summaries.          |
 | `GET`  | `/admin/.../surveys/{id}/versions/{versionId}`         | Single version with definition.  |
 | `POST` | `/admin/.../surveys/{id}/versions`                     | Publish a new version.           |
-| `POST` | `/admin/.../surveys/{id}/versions/{versionId}/restore` | Restore as a new revision.       |
+| `POST` | `/admin/.../surveys/{id}/versions/{versionId}/restore` | Make that version current again. |
 | `PUT`  | `/admin/.../surveys/{id}/draft`                        | Save a draft (with optimistic lock). |
+| `POST` | `/admin/.../surveys/{id}/restore`                      | Bring a deleted survey back.     |
+
+`{versionId}` is the version number. The survey list (`GET /admin/.../surveys`) also returns `deletedItems`, the deleted surveys the caller may restore.
 
 The single-version GET endpoint is used by the Versions comparison
 modal to load two definitions on demand without inflating the list
@@ -151,33 +211,59 @@ response. A future enhancement (response count per revision) belongs
 on the list endpoint, since it would be expensive to compute every
 time the comparison modal opens.
 
-## Mobile package (v1 readonly)
+## Mobile package
 
-The mobile package exports `registerMobile()` which contributes a read-only `surveyjs` style. It fetches the published JSON from the public endpoint, walks the question tree, and renders a static preview with a fall-back "Open on web" link. v1 does not support submissions; the host's `BasicStyle.tsx` routes anything that needs editing to `OpenOnWebFallback`. A native v2 powered by `survey-react-native` is on the roadmap.
+The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`, `readonly: false`) contributes the interactive `surveyjs` style. A React Native shell hosts the official SurveyJS runtime (`survey-core` + `survey-react-ui`, the web's custom questions) in an isolated WebView and talks to it over a typed bridge (protocol 3). The native host performs every authenticated call (load, progress, upload, submit); the WebView never sees the token. The survey follows the page's language and the app's light/dark mode. Details: [mobile-architecture.md](mobile-architecture.md). A missing or incompatible mobile package falls back to the host's `OpenOnWebFallback`.
 
 ## Realtime topics
 
 Two topics scoped under `selfhelp/plugin/sh2-shp-survey-js/`:
 
-- `surveys/{surveyId}/editing` — collaborative-edit presence + "version_published" notifications. Required permission: `surveyjs.surveys.manage`.
-- `surveys/{surveyId}/responses` — new-response stream consumed by the dashboard. Required permission: `surveyjs.surveys.view-responses`.
+- `surveys/{surveyId}/editing` — `presence`, `draft_saved` and `version_published`, consumed by the Design tab. Granted for every survey the user may edit.
+- `surveys/{surveyId}/responses` — `response_submitted`, consumed by the Answers tab. Granted for every survey the user sees in the admin list.
 
-No polling. The dashboard fetches an initial snapshot once and listens for SSE updates after that.
+Two things must hold for an event to reach a screen (checked 2026-11-23):
+
+1. **Grant.** The host subscribes a user's stream only to topics a `PluginRealtimePermissionEvent` listener allows (deny by default). `SurveyJsRealtimeGrantSubscriber` allows them with the admin list's rules. The topic registry (`SurveyJsRealtimeTopicSubscriber`) only lists them; it grants nothing.
+2. **Event name.** `usePluginRealtime` listens for the SSE event `plugin/<pluginId>/<topic with params filled in>`, for example `plugin/sh2-shp-survey-js/surveys/18/editing`. `SurveyJsRealtimePublisher` sends every event under that name; the payload's `type` tells them apart.
+
+The Design tab loads a draft saved elsewhere when it has no unsaved edits; with unsaved edits it keeps them, warns, and offers the saved version (saving still asks before overwriting). No polling. The Answers tab fetches a snapshot once and reloads on each `response_submitted` event.
+
+Local development: if the hub listens on IPv4 only and the frontend reaches Symfony as `localhost`, the backend hands out the hub as `localhost:3001`, which Node may not reach (IPv6 first), and no event arrives. Set `SYMFONY_INTERNAL_URL=http://127.0.0.1/<backend path>` in the frontend's `.env.local`.
 
 ## Data flow on submission
 
 1. The host frontend renders the `surveyjs` style for a public page.
-2. The style fetches `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}` and renders the SurveyJS model.
-3. On submit, the style POSTs to `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}/submit`.
+2. The style fetches `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…` and renders the SurveyJS model. Every public call names the page and the section it is drawn on (the host passes `page` to plugin styles), with `language_id`, `preview` and `route[...]`. `SurveySectionResolver` lets the core check the caller may use that section (`PublicSectionAccessService`, H4) and reads every setting from the published section into `SurveySectionSettings`; nothing that limits a participant comes from the request. The survey's `{{variables}}` are filled with the section's variables (H1). The reply is never cached.
+3. On submit, the style POSTs to `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}/submit` (same query); it sends only which response it is (response id, edit mode, page reached, language). The server applies login needed, open hours and once per user or window, the window in the participant's timezone.
 4. `SurveysPublicController::submit()` calls `SurveyResponseService::submit()` which:
+   - checks the once-per-user and schedule limits,
    - normalizes + sanitizes the answers (`SurveyAnswerNormalizer` + `SurveyJsHtmlSanitizer`),
-   - opens a transaction,
-   - creates a `SurveyRun`,
-   - hands the normalized cell list to `DataTableWriterInterface::writeRow()` (`CoreDataTableWriter` persists a plugin-owned host data table named `sh2_surveyjs_<survey_id>`),
-   - creates one `SurveyAnswerLink` per cell with the returned `id_data_cell`,
-   - publishes `surveys/{surveyId}/responses` on Mercure,
-   - commits.
-5. The dashboard receives the SSE event and prepends the new run to its list — no polling, no manual refresh.
+   - saves the response through `SurveyResponseStore` as one row of the data table `sh2_surveyjs_<survey id>` with trigger `finished` (the participant's own unfinished row when they saved progress before),
+   - publishes `surveys/{surveyId}/responses` on Mercure.
+5. An open Answers tab receives the SSE event and reloads — no polling, no manual refresh.
+
+### One row per response
+
+| Moment | Row |
+|--------|-----|
+| First progress save (page change, autosave) | new row, trigger `started` |
+| Later progress saves | same row, trigger `updated` (the page reached never goes back) |
+| Submit | same row, trigger `finished`; progress sent later for it is ignored |
+| Edit of a submitted response (`editMode`) | same row, stays `finished` |
+| Discard, or delete in the core Data screen | core soft delete, trigger `deleted` (history kept) |
+
+Besides the answers each row carries reserved columns: `response_id`, `survey_revision`, `guest_key`, `claim_token`, `language`, `page_no`. A question may not use these names, nor the core's row columns; publishing refuses them (HTTP `422`).
+
+A signed-in participant owns their row (`id_users`, written with `saveFor`). A guest's row has no owner (written with `saveWithoutOwner`, which the core refuses while a user is signed in); it carries the **guest key**, a random 128-bit id the browser and the app both send as the header `X-SurveyJs-Guest-Key` (the app keeps it in the plugin's device storage, C29; never in the URL; the manifest declares the header in `security.requestHeaders`) (the host BFF drops cookies the backend sets, so the older `_sh_sjs_vid` cookie only works for clients that call the backend directly). The row stores only the key's SHA-256 hash. An app without a secure random source sends no key at first; the server makes one and hands it back in `state.guestKey`. A row keeps the guest key only when a guest wrote it, so the next person on a shared browser cannot match a signed-in participant's response. A guest who signs in keeps their unfinished response, and it becomes theirs when they save it (the record writer lets a signed-in user take over a row without an owner). Every write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<revision>`, C19), so a signed-in participant keeps the version they started on.
+
+**Link codes and the claim token.** With `auto_session_key` or `update_based_on` the code in the link only names the unfinished row (`SurveyClaim`). On a guest's first save the server makes a 256-bit claim token, stores its hash in `claim_token` and returns `claim: {key, token}`. The browser keeps the token in `localStorage`, the app in the plugin's device storage, under `key` (a hash that does not show the code), and sends it as the header `X-SurveyJs-Claim-Token` (never in the URL; the manifest declares it in `security.requestHeaders`, so the host lets it through CORS). Reading, continuing, submitting, discarding and a signed-in takeover need the code and the token; everybody else gets `409 response_started_elsewhere` and the text `label_started_elsewhere`. A row a user owns opens only for that user. A row without owner, guest key and token (an imported one) opens for nobody by its code: a take-over names only a record found through a secret the visitor holds (plugins.md). A signed-in participant gets the version the row was started on; a new row starts on the current version. Until a token has been used once, the same guest key may get a new one, so a lost reply to the first save locks nobody out.
+
+Uploaded files are core form files of the response's row, stored through the files door (C32) under the row owner's folder or the visitors' in the form files directory (a kept volume) with the core's type, content and size checks. The answer names each file by its key, the reserved column `uploaded_files` names every upload, and the plugin marks these columns as file columns (C31), so the core delivers, zips and erases them. An answer may only name keys of its own response (`belongsToRecord`). The server takes files only for a response saved at least once, so the web and the app save the answers so far before each upload. In the app the WebView reads the file and the native shell sends it with `host.upload` (C27). Participants open a file through a signed link (`SignedFileUrlService`), handed out only with an answer they may read. The required setting `file_url_secret` and the optional `file_url_ttl_seconds` sign and time it; without the secret there are no links and none is accepted.
+
+## Replies and requests
+
+Every reply is the standard SelfHelp envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`), built by `SurveyJsApi` with the core's `ApiResponseFormatter`; a refusal's machine-readable reason is `data.reason` (for example `already_submitted_once`, `not_active`, `authentication_required`). Every write request is checked against a JSON Schema in `backend/src/Resources/schemas/requests/` before the action runs; a body that breaks it gets 400 with the field errors.
 
 ## Storage-key contract (host issue #56)
 
@@ -186,22 +272,16 @@ identity in `data_cols`) separate from a **mutable `display_name`** (the human
 label). SurveyJS maps onto that contract as follows:
 
 - **`question.name` → `field_key`.** `SurveyAnswerNormalizer` emits each cell
-  keyed by the question name (dotted for dynamic-panel/matrix sub-keys, e.g.
-  `household.member_name`); the host treats that key as an **opaque immutable
-  literal**. `CoreDataTableWriter` passes those keys straight into
-  `DataService::saveData()`, and `SurveyAnswerLink.question_name` stores the same
-  key, so old and new responses stay comparable across versions.
+  keyed by the question name; a matrix, multiple-text or dynamic-panel answer
+  stays whole in one cell as JSON (splitting it into `question.row` columns gave
+  keys the core refuses). The host treats that key as an **opaque immutable
+  literal**. `SurveyResponseStore` passes those keys straight to the record
+  writer (C20), so old and new responses stay comparable across versions.
 - **`question.title` → `display_name`.** The normalizer also emits the question
-  **title** as the column label (`fieldLabels`), which `CoreDataTableWriter`
-  forwards to the host as the column `display_name`. Changing a title is
-  therefore a **label-only** change — it never changes the storage key and never
-  forks a column. The label is carried by the `$fieldLabels` parameter of
-  `DataService::saveData()`, which the host added in **core `0.1.23`**. This is a
-  **progressive enhancement, not a hard dependency**: on an older host the extra
-  argument is ignored (PHP drops surplus positional args), so answers are still
-  stored — only the column keeps its auto label instead of the question title.
-  That is why `compatibility.selfhelp` stays `>=0.1.0` (the survey-storage
-  contract works on any host; only the label enrichment needs `>=0.1.23`).
+  **title** as the column label, which `SurveyResponseStore` passes to the record
+  writer as `columnLabels` (plugin API 0.3.0). Changing a title is therefore a
+  **label-only** change — it never changes the storage key and never forks a
+  column.
 - **Renaming/removing an answered `question.name` is blocked at publish.**
   `SurveyService::publishDraft()` rejects publishing a new version (HTTP `409`
   via `SurveysAdminController::publishVersion()`) when the draft renames or
@@ -218,35 +298,44 @@ sh2-shp-survey-js/
 ├── AGENTS.md
 ├── README.md
 ├── CHANGELOG.md
-├── docs/architecture.md  (this file)
-├── .github/workflows/validate-plugin.yml
+├── docs/developer/architecture.md  (this file)
 ├── backend/
-│   ├── composer.json
 │   ├── src/HumdekSurveyJsBundle.php
-│   ├── src/Entity/{Survey, SurveyVersion, SurveyRun, SurveyAnswerLink}.php
-│   ├── src/Repository/{Survey…, SurveyVersion…, SurveyRun…, SurveyAnswerLink…}Repository.php
-│   ├── src/Service/{SurveyService, SurveyResponseService, SurveyDashboardService,
+│   ├── src/Entity/Survey.php
+│   ├── src/Repository/SurveyRepository.php
+│   ├── src/Service/{SurveyService, SurveyAccessService, SurveySectionResolver,
+│   │                SurveyResponseStore, SurveyResponseRecord, SurveyResponseService,
+│   │                SurveyResponseDraftService, SurveyDashboardService, SurveyPdfService,
 │   │                SurveyAnswerNormalizer, SurveyJsHtmlSanitizer, SurveyJsRealtimePublisher,
-│   │                SurveyJsGdprService, SurveyJsHealthCheck,
-│   │                CoreDataTableWriter, DataTableWriterInterface,
-│   │                NullDataTableWriter, DataTableWriteResult}.php
-│   ├── src/Controller/Api/V1/{SurveysAdmin, SurveysPublic, SurveysLicense, SurveysHealth}Controller.php
-│   ├── src/EventSubscriber/{SurveyJsStyleRegistry, SurveyJsLookupRegistry, SurveyJsRealtimeTopic}Subscriber.php
-│   ├── src/Resources/config/services.php
-│   └── src/Migrations/Version20260522063620.php
+│   │                SurveyJsApi, SurveyJsHealthCheck, SurveyJsLicense, SurveyParticipantVersion,
+│   │                SurveyFileAnswers, SignedFileUrlService, …}.php
+│   ├── stubs/host-events.php   (PHPStan stubs of the host's plugin API, for the plugin-only CI)
+│   ├── src/Controller/Api/V1/{SurveysAdmin, SurveysPublic, SurveysLicense}Controller.php
+│   ├── src/EventSubscriber/{SurveyJsStyleRegistry, SurveyJsLookupRegistry, SurveyJsRealtimeTopic,
+│   │                        SurveyJsRealtimeGrant, SurveyJsDataAccessResources}Subscriber.php
+│   ├── src/Resources/{config/services.php, schemas/requests/*.json}
+│   ├── src/Migrations/{Version20260522063620, Version20261117132938}.php
+│   └── tests/
 ├── frontend/
 │   ├── package.json
-│   ├── tsconfig.json
 │   └── src/{index.ts, external.d.ts,
 │            api/{surveys, surveys-admin}.ts,
 │            styles/{SurveyJsStyle, GpxMapStyle}.tsx,
-│            admin/{SurveyAdminPage, SurveyDesignerPage, SurveyResponsesPage,
-│                   SurveyDashboardPage, SurveySettingsPage,
-│                   SurveyVersionsPage, definitionDiff}.tsx,
-│            custom-questions/register.ts,
-│            theme/mantineBridge.ts}
+│            runtime/SurveyRuntime.tsx, …,
+│            admin/{SurveyAdminPage, SurveyListPage, SurveyDetailPage, SurveyDesignerPage,
+│                   SurveyAnswersPage, SurveyResponseView, SurveyVersionsPage,
+│                   SurveySettingsPage}.tsx,
+│            admin/{adminUrl, surveyListFilter, dataScreenUrl, definitionDiff}.ts,
+│            admin/dashboard/SurveyAnalyticsPanel.tsx,
+│            admin/ui/{AdminUi.tsx, admin-ui.css},
+│            custom-questions/…,
+│            theme/{mantine-adapter.css, surveyDefaults.ts}}
 └── mobile/
     ├── package.json
     ├── tsconfig.json
-    └── src/{index.ts, styles/SurveyJsReadOnlyStyle.tsx}
+    └── src/{index.ts, api/surveys.ts, bridge/messages.ts, runtime/{controller, lifecycle}.ts,
+             styles/{SurveyJsStyle.tsx, section.ts, transport/…},
+             webview/{index.html, htmlAsset.ts, generated/runtimeHtml.ts,
+                      runtime/{SurveyWebviewApp.tsx, bridge.ts, hostCalls.ts, safeHtml.ts, …}}}
+       (see mobile-architecture.md)
 ```

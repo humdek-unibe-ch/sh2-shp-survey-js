@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * `@humdek/sh2-shp-survey-js` — SurveyJS v2 frontend plugin entry.
+ * `@humdek/sh2-shp-survey-js` — SurveyJS v3 frontend plugin entry.
  *
  * Mounted by the host `PluginRuntime` at app boot. The runtime calls
  * `register(api)`; we return an `IPluginRegistration` describing every
@@ -26,14 +26,19 @@ SPDX-License-Identifier: MPL-2.0
  * same `plugin.css`, so we keep the imports here for a single point of
  * truth. Neither CSS file ships any `url(...)` references, so no
  * fonts/images need to be staged into `dist/assets/`.
+ *
+ * Order matters: `theme/mantine-adapter.css` comes after the SurveyJS
+ * stylesheets it restyles.
  */
 
 import 'survey-core/survey-core.css';
 import 'survey-creator-core/survey-creator-core.css';
 import 'survey-analytics/survey.analytics.min.css';
-import 'survey-analytics/survey.analytics.tabulator.min.css';
-import 'tabulator-tables/dist/css/tabulator_site_dark.min.css';
+import 'leaflet/dist/leaflet.css';
+import './theme/mantine-adapter.css';
 import './custom-questions/custom-questions.css';
+import './admin/ui/admin-ui.css';
+import './admin/dashboard/dashboard.css';
 
 import { definePlugin } from '@selfhelp/shared/plugin-sdk';
 import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
@@ -53,7 +58,7 @@ export const PLUGIN_ID = 'sh2-shp-survey-js';
  * for every release; the publish script (`scripts/publish-to-registry.mjs`)
  * already enforces the same alignment server-side.
  */
-export const PLUGIN_VERSION = '0.3.4';
+export const PLUGIN_VERSION = '0.4.0';
 
 /**
  * Called by `PluginRuntime.registerOne()`. The runtime captures the
@@ -79,8 +84,18 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 component: SurveyJsStyle as never,
             },
             {
+                name: 'gpx-map',
+                description: 'Draws a route on a map from sample points.',
+                category: 'media',
+                canHaveChildren: false,
+                component: GpxMapStyle as never,
+            },
+            // The style's name before the upgrade: a page published before it
+            // still names the style `gpxMap` until it is published again. Only
+            // draws such pages; the style catalogue comes from the manifest.
+            {
                 name: 'gpxMap',
-                description: 'Standalone Leaflet-based map renderer for a GPX answer field.',
+                description: 'Old name of gpx-map, kept for pages published before the rename.',
                 category: 'media',
                 canHaveChildren: false,
                 component: GpxMapStyle as never,
@@ -102,7 +117,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
             {
                 slug: 'surveys',
                 title: 'SurveyJS',
-                permission: 'surveyjs.surveys.manage',
+                permission: 'surveyjs.survey.read',
                 component: SurveyAdminPage as never,
             },
         ],
@@ -112,7 +127,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 label: 'SurveyJS',
                 icon: 'tabler-clipboard-list',
                 href: '/admin/plugins-host/sh2-shp-survey-js/surveys',
-                permission: 'surveyjs.surveys.manage',
+                permission: 'surveyjs.survey.read',
                 position: { section: 'admin', order: 300 },
             },
         ],
@@ -136,11 +151,11 @@ export const register = (api: IPluginApi): IPluginRegistration => {
         realtimeTopics: [
             {
                 key: 'surveys/{surveyId}/editing',
-                requiredPermission: 'surveyjs.surveys.manage',
+                requiredPermission: 'surveyjs.survey.update',
             },
             {
                 key: 'surveys/{surveyId}/responses',
-                requiredPermission: 'surveyjs.surveys.view-responses',
+                requiredPermission: 'surveyjs.survey.read',
             },
         ],
         healthChecks: [
