@@ -3,7 +3,7 @@
 - **Audience:** everyone who designs, builds or reviews the SurveyJS plugin.
 - **Status:** the design the SurveyJS 3 upgrade builds to; waves 1 and 5 to 9 are built on the branch (web and mobile) and unreleased, so the released 0.3.4 differs in several places. The differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
 - **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on (web and mobile).
-- **Last verified:** 2026-12-03.
+- **Last verified:** 2026-12-04 (required `file_url_secret` / `visitor_secret`); 2026-12-03.
 - **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `sh2-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
 
 ## 1. In short
@@ -50,7 +50,7 @@ Publishing refuses to rename or remove a question that already has answers, so a
 | Which version a response used, the guest key, the language | Reserved columns in the response row | To redraw old answers with the right version. No plugin table holds user data |
 | When a response started, changed and finished | Core data history and the row's trigger (`started`, `updated`, `finished`) | The core keeps the history of every data row |
 | Uploaded files | Core form files of the response's row (`var/form-files`), named by key in the answer | The core keeps, delivers, exports and erases them like a form's files; the folder is kept on update and backed up |
-| File link secret and lifetime, visitor cookie secret | Plugin settings `file_url_secret`, `file_url_ttl_seconds`, `visitor_secret`; `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_FILE_URL_TTL_SECONDS`, `SURVEYJS_VISITOR_SECRET` override them | No default and no fallback to the host's secret; the health check warns while one is missing |
+| File link secret and lifetime, visitor cookie secret | Required plugin settings `file_url_secret` and `visitor_secret`, optional `file_url_ttl_seconds`; `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_VISITOR_SECRET`, `SURVEYJS_FILE_URL_TTL_SECONDS` override them | No default and no fallback to the host's secret; the plugin page flags the secrets until set; the health check also warns while one is missing |
 | Licence key | Plugin setting `license_key` (secret, host settings C14); the environment variable `SURVEYJS_LICENSE_KEY` overrides it | Never in the package. Sent only to the screens that need it: the Creator, the dashboard and the PDF export |
 
 - A question's `name` is the column key and never changes. Its `title` is the column label and may change.

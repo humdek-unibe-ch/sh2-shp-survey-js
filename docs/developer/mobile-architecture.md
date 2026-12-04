@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers and technical operators.
 Status: active.
 Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions and device storage, older apps degrade; bridge protocol 3).
-Last verified: 2026-12-03 (guest key and claim token); the rest 2026-12-01.
+Last verified: 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -114,7 +114,7 @@ token-bearing call off-origin.
 Every call names the page and the section it is drawn on: `page_id` (the
 typed `page` the host passes to the style, `page.id`; an older app seeds
 it into the `values` instead, and the style falls back to `values.page_id`)
-and `section_id`, plus `guest_key`. The backend checks the caller may use that
+and `section_id`. The backend checks the caller may use that
 section and reads every setting from the published section (rule 7.7); the
 mobile part sends no limits and no config of its own. From the section the
 client reads only the survey key and the participant texts; autosave, the time
@@ -123,16 +123,13 @@ limit, the redirect and "once per user" come from the server's
 
 `page_id` and `section_id` travel as query parameters. The guest secrets (the
 guest key and, for a response opened by a link code, the claim token kept in
-device storage) go where the core does not log them in clear:
-
-- **In the app** (`Platform.OS` is `ios` or `android`) as the headers
-  `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`. A native request has no
-  CORS preflight. The core's request log masks these headers.
-- **In a browser** (Expo web export, CMS mobile-preview iframe) as the query
-  parameters `guest_key` and `claim_token`, because a custom header is not in
-  the host CORS allow-list and a cross-origin shell would fail the preflight.
-  The core masks both names in its request log and keeps no query string in
-  its transaction log or data-access audit.
+device storage) travel only as the headers `X-SurveyJs-Guest-Key` and
+`X-SurveyJs-Claim-Token`, never in the URL, which ends up in logs; the server
+reads them from nowhere else. A native request has no CORS preflight; for the
+app in a browser (Expo web export, CMS mobile-preview iframe) the manifest
+declares both headers in `security.requestHeaders` (plugin API 0.4.0), so the
+host adds them to its CORS allow-list while the plugin is enabled. The core's
+request log masks them.
 
 The guest key is
 a random 128-bit id kept in the plugin's device storage (`getPluginStorage`,

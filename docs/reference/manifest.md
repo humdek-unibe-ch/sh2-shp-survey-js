@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-12-03.
+Last verified: 2026-12-04 (required `file_url_secret` / `visitor_secret`; plugin API 0.4.0, request headers); 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -15,7 +15,7 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 | `id` | `sh2-shp-survey-js` |
 | `name` | SurveyJS |
 | `version` | 0.4.0 |
-| `pluginApiVersion` | 0.3.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers) |
+| `pluginApiVersion` | 0.4.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers; 0.4.0 for `security.requestHeaders`). The web host loads it only with `@selfhelp/shared` 1.36.0 or newer (plugin API 0.4.0) |
 | `compatibility.selfhelp` | `>=0.2.0` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
 | `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
@@ -33,6 +33,7 @@ It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by th
 - `trustLevel`: `official`. `signing.required`: `false`.
 - Capabilities: `backendBundle`, `databaseMigrations`, `readDataTables`, `writeDataTables`, `lookupOwnGroup`, `lookupExtend`, `frontendStyles`, `mobileStyles`, `adminPages`, `realtimePublish`, `secretAccess`.
 - CSP / external hosts: `img-src` allows `https://*.tile.openstreetmap.org` and `https://*.basemaps.cartocdn.com` for the GPX question's Leaflet preview. No `script-src 'unsafe-eval'` is required.
+- Request headers (`requestHeaders`, plugin API 0.4.0): `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`. The host adds them to its CORS allow-list while the plugin is enabled, so the mobile app in a browser can send the guest secrets as headers; they never travel in the URL.
 
 ## Permissions
 
@@ -127,7 +128,7 @@ No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tag
 
 ## Configuration
 
-The secrets `file_url_secret` (signs download links of uploads) and `visitor_secret` (signs the visitor cookie) and the number `file_url_ttl_seconds` (default 3600) are plugin settings; `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_VISITOR_SECRET` and `SURVEYJS_FILE_URL_TTL_SECONDS` override them. The secrets have no default and no fallback to the host's `APP_SECRET`: without the first, uploads have no links; without the second, no visitor cookie is used. The health check warns while one is missing.
+The secrets `file_url_secret` (signs download links of uploads) and `visitor_secret` (signs the visitor cookie) are required plugin settings (`"required": true`); the number `file_url_ttl_seconds` (default 3600) is optional. `SURVEYJS_FILE_URL_SECRET`, `SURVEYJS_VISITOR_SECRET` and `SURVEYJS_FILE_URL_TTL_SECONDS` override them. The secrets have no default and no fallback to the host's `APP_SECRET`: without the first, uploads have no links; without the second, no visitor cookie is used. The plugin page flags them until set; the health check also warns while one is missing.
 
 The licence key is the plugin setting `license_key` (manifest `settings`, a secret the host stores and never sends back in full, C14). The environment variable `SURVEYJS_LICENSE_KEY` overrides it (`envOverride`). It is read only by the license-key endpoint, the PDF export and the health check; never logged or echoed to non-admins.
 
