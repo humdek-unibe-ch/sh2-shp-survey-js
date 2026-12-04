@@ -151,12 +151,9 @@ on every other version.
 
 ### Versions from before 0.4.0
 
-A migration may not write the journal, so `Version20261203135233` moves
-the rows of `survey_versions` into `surveys.legacy_versions`.
-`SurveyHistory` reads them from there until the survey's next publish or
-delete, then records them in the journal in order, under the same numbers.
-After that the column holds only their date and author, because the
-journal dates them by the import.
+None are kept. Before 1.0 no data is migrated (concepts rule 8.4):
+`Version20261203135233` drops `survey_versions` without copying it, so a
+survey published before 0.4.0 has no version until it is published again.
 
 ### Delete and restore a survey
 

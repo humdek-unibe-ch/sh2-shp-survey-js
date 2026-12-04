@@ -24,9 +24,9 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
 - **Guest keys are stored as a hash,** and no key comes from `Math.random`
   any more: an app without a secure random source gets its key from the server.
 - **Versions live in the core revision journal** (C8); `survey_versions` is
-  dropped. The published definition is a live copy on the survey. Versions
-  from before keep their numbers, dates and authors, so
-  `res:surveyjs_survey:<id>@v<n>` keeps its meaning. The versions endpoints
+  dropped without copying its rows (before 1.0 no data is migrated: reset the
+  database, or publish each survey again). The published definition is a live
+  copy on the survey. The versions endpoints
   name a version by its number and no longer return `definitionSha256`;
   publishing an unchanged definition makes no new version.
 - **A deleted survey can be restored** with its versions, answers and access

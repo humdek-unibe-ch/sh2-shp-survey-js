@@ -68,14 +68,6 @@ class Survey
     #[ORM\Column(name: 'published_version', type: 'integer', nullable: true)]
     private ?int $publishedVersion = null;
 
-    /**
-     * Versions published before 0.4.0, see {@see \Humdek\SurveyJsBundle\Service\SurveyHistory}.
-     *
-     * @var list<array{revision: int, created_at: string, created_by: int|null, definition?: array<string, mixed>}>|null
-     */
-    #[ORM\Column(name: 'legacy_versions', type: 'json', nullable: true)]
-    private ?array $legacyVersions = null;
-
     #[ORM\Column(name: 'deleted_at', type: 'datetime_immutable', nullable: true)]
     private ?DateTimeImmutable $deletedAt = null;
 
@@ -153,28 +145,6 @@ class Survey
         $this->publishedDefinition = $version->getDefinition();
         $this->touch();
         return $this;
-    }
-
-    /** @return array<int, array{created_at: string, created_by: int|null, definition: array<string, mixed>|null}> by version, oldest first */
-    public function getLegacyVersions(): array
-    {
-        $versions = [];
-        foreach ($this->legacyVersions ?? [] as $entry) {
-            $versions[$entry['revision']] = ['created_at' => $entry['created_at'], 'created_by' => $entry['created_by'], 'definition' => $entry['definition'] ?? null];
-        }
-        ksort($versions);
-        return $versions;
-    }
-
-    /** Once they are in the journal, only their date and author stay here. */
-    public function forgetLegacyDefinitions(): void
-    {
-        if ($this->legacyVersions !== null) {
-            $this->legacyVersions = array_map(
-                static fn (array $entry): array => ['revision' => $entry['revision'], 'created_at' => $entry['created_at'], 'created_by' => $entry['created_by']],
-                $this->legacyVersions,
-            );
-        }
     }
 
     public function isDeleted(): bool

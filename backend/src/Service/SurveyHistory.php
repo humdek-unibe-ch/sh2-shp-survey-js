@@ -17,13 +17,6 @@ use Humdek\SurveyJsBundle\Entity\Survey;
  * the journal serves the Versions tab and a participant who started on an
  * older version.
  *
- * Surveys published before 0.4.0 bring their versions along in
- * `surveys.legacy_versions` (a migration may not write the journal). They are
- * read from there until the survey's next publish or delete records them, in
- * order and under the same numbers, so every stored `@v<n>` keeps its meaning.
- * Then only their date and author stay there: the journal dates them by the
- * import.
- *
  * The recording methods belong in the transaction of the survey's own change.
  */
 class SurveyHistory
@@ -43,8 +36,6 @@ class SurveyHistory
      */
     public function record(Survey $survey, array $definition): int
     {
-        $this->importLegacy($survey);
-
         return $this->journal->recordVersion(SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId(), ['definition' => $definition]);
     }
 
@@ -67,10 +58,6 @@ class SurveyHistory
     /** @return array<string, mixed>|null */
     public function definitionAt(Survey $survey, int $revision): ?array
     {
-        $definition = $survey->getLegacyVersions()[$revision]['definition'] ?? null;
-        if ($definition !== null) {
-            return $definition;
-        }
         $state = $this->journal->stateAt(SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId(), $revision);
         $definition = $state['definition'] ?? null;
 
@@ -104,9 +91,6 @@ class SurveyHistory
                 );
             }
         } while ($page * self::PAGE_SIZE < $history['total']);
-        foreach ($survey->getLegacyVersions() as $revision => $entry) {
-            $versions[$revision] = new SurveyVersion($survey, $revision, [], $entry['created_by'], self::utc($entry['created_at']));
-        }
         krsort($versions);
 
         return array_values($versions);
@@ -115,7 +99,6 @@ class SurveyHistory
     /** A survey that was never published has no history to mark. */
     public function markDeleted(Survey $survey): void
     {
-        $this->importLegacy($survey);
         if ($this->hasVersions($survey)) {
             $this->journal->markDeleted(SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId());
         }
@@ -131,25 +114,6 @@ class SurveyHistory
     private function hasVersions(Survey $survey): bool
     {
         return $this->journal->currentVersion(SurveyAccessService::RESOURCE_TYPE, (int) $survey->getId()) > 0;
-    }
-
-    private function importLegacy(Survey $survey): void
-    {
-        foreach ($survey->getLegacyVersions() as $revision => $entry) {
-            if ($entry['definition'] === null) {
-                continue;
-            }
-            // `revision` keeps two equal versions in a row apart: the journal would store the second as no change.
-            $recorded = $this->journal->recordVersion(
-                SurveyAccessService::RESOURCE_TYPE,
-                (int) $survey->getId(),
-                ['definition' => $entry['definition'], 'revision' => $revision],
-            );
-            if ($recorded !== $revision) {
-                throw new \LogicException(sprintf('Version %d of survey %s would become version %d in the revision journal.', $revision, $survey->getSurveyId(), $recorded));
-            }
-        }
-        $survey->forgetLegacyDefinitions();
     }
 
     private static function utc(mixed $value): \DateTimeImmutable
