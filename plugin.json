@@ -3,7 +3,7 @@
     "name": "SurveyJS",
     "description": "SurveyJS v3 integration for SelfHelp CMS. Provides a Mantine-themed Survey Creator (admin), a survey runtime style, and a public submission pipeline that writes into the existing data_tables / data_rows / data_cells. Includes optional GPX, Video, and rich-text custom question types.",
     "version": "0.4.0",
-    "pluginApiVersion": "0.3.0",
+    "pluginApiVersion": "0.4.0",
     "author": {
         "name": "Humdek, University of Bern",
         "email": "selfhelp@unibe.ch",
@@ -86,6 +86,10 @@
                 "reason": "Fallback basemap tiles for the GPX preview."
             }
         ],
+        "requestHeaders": [
+            "X-SurveyJs-Guest-Key",
+            "X-SurveyJs-Claim-Token"
+        ],
         "signing": {
             "required": false
         }
@@ -160,11 +164,12 @@
             "label": "Secret that signs the download links of uploaded files (a long random text; without it files have no links)",
             "type": "string",
             "secret": true,
+            "required": true,
             "envOverride": "SURVEYJS_FILE_URL_SECRET"
         },
         {
             "key": "file_url_ttl_seconds",
-            "label": "Lifetime of a download link in seconds",
+            "label": "Duration of a download link in seconds",
             "type": "number",
             "default": 3600,
             "envOverride": "SURVEYJS_FILE_URL_TTL_SECONDS"
@@ -174,6 +179,7 @@
             "label": "Secret that signs the visitor cookie (a long random text; without it no cookie is used)",
             "type": "string",
             "secret": true,
+            "required": true,
             "envOverride": "SURVEYJS_VISITOR_SECRET"
         }
     ],
