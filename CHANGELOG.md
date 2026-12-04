@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 Version **0.4.0** (minor: new section fields, a DB change).
 
 SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9.
@@ -78,11 +80,16 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   (`page_ref`: `page:<id>@v<n>`, or `@draft` in an editor's preview) on the
   record and its history, as for a core form.
 
-**Needs** plugin API `0.3.0` (core `0.2.0`: the record, table, file and
-caller doors), `compatibility.selfhelp` `>=0.2.0` (an open floor), a frontend that
-passes `page` to plugin styles and lends plugins its HTML sanitizer and
-where-used list, and for the app's uploads, microphone and kept guest key a
-mobile app with renderer `0.4.0` (older apps degrade).
+**Needs**
+
+| Host piece | Floor |
+| --- | --- |
+| Backend plugin API | `0.4.0` (`pluginApiVersion`; `security.requestHeaders` / CORS for guest headers; record, table, file, caller and restore doors from 0.3.0) |
+| SelfHelp core | `compatibility.selfhelp` `>=0.2.0` (open floor; the API floor above is the real gate) |
+| Web frontend / `@selfhelp/shared` | `1.36.0` or newer (plugin API 0.4.0; an older frontend skips the plugin). Must pass `page` to plugin styles and lend the HTML sanitizer and where-used list |
+| Mobile app / renderer | `compatibility.mobile` `>=0.4.0` for uploads, microphone and the kept guest key (older apps degrade) |
+
+Tag `v0.4.0` to publish the composer package, the web artifact and the mobile renderer. Set the required plugin secrets `file_url_secret` and `visitor_secret` after install.
 
 ### Changed (admin screens)
 - **Versions tab: who published.** "By" shows the publisher's name with the
