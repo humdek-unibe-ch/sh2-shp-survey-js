@@ -36,7 +36,7 @@
     "devDependencies": {
         "@mantine/core": "^9.0.2",
         "@mantine/hooks": "^9.0.2",
-        "@playwright/test": "^1.49.0",
+        "@playwright/test": "^1.65.2",
         "@selfhelp/shared": "^1.31.0",
         "@tabler/icons-react": "^3.0.0",
         "@types/react": "^19.2.14",

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Certification runs again on GitHub's Ubuntu 26.04 runners.** The frontend
+  dev dependency `@playwright/test` moves from 1.60 to `^1.65.2`; Playwright
+  before 1.65 cannot install Chromium on Ubuntu 26.04, so the
+  `plugin-certification` E2E job failed at the browser install (F445). Dev
+  tooling only; nothing in the shipped plugin changes.
+
 ## [0.4.0] - 2026-12-04
 
 Version **0.4.0** (minor: new section fields, a DB change).
