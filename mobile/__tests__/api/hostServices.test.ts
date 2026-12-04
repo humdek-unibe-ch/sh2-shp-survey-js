@@ -101,7 +101,7 @@ describe('the guest key', () => {
         await restoreGuestKey(app);
         await loadPublishedSurvey(app, 'SV_1', ref);
 
-        expect(requests[0]?.query?.guest_key).toBe(stored);
+        expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(stored);
     });
 
     it('is made once and kept on the device under the plugin id', async () => {
@@ -121,7 +121,7 @@ describe('the guest key', () => {
 
         expect([...new Set(asked)]).toEqual(['sh2-shp-survey-js']);
         expect(storage.items.guest_key).toMatch(/^[0-9a-f]{32}$/);
-        expect(requests[0]?.query?.guest_key).toBe(storage.items.guest_key);
+        expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(storage.items.guest_key);
     });
 
     it('ignores a stored value that is not a key, and lives for the run on an app without device storage', async () => {
@@ -136,10 +136,10 @@ describe('the guest key', () => {
         const { host: oldApp, requests: oldRequests } = host();
         await fresh.restoreGuestKey(oldApp);
         await fresh.loadPublishedSurvey(oldApp, 'SV_1', ref);
-        expect(String(oldRequests[0]?.query?.guest_key)).toMatch(/^[0-9a-f]{32}$/);
+        expect(String(oldRequests[0]?.headers?.['X-SurveyJs-Guest-Key'])).toMatch(/^[0-9a-f]{32}$/);
 
         await loadPublishedSurvey(app, 'SV_1', ref);
-        expect(requests[0]?.query?.guest_key).toBe(storage.items.guest_key);
+        expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(storage.items.guest_key);
     });
 });
 

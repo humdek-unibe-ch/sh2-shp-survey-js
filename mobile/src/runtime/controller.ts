@@ -21,7 +21,8 @@ SPDX-License-Identifier: MPL-2.0
  * asserts the controller emits `SUBMIT_SURVEY` (never a `fetch`).
  */
 
-import { REASON_STARTED_ELSEWHERE, type IRuntimeConfig } from '../api/surveys';
+import { REASON_STARTED_ELSEWHERE } from '../api/reasons';
+import type { IRuntimeConfig } from '../api/surveys';
 import type { THostToWebviewMessage, TWebviewToHostMessage } from '../bridge/messages';
 import { BRIDGE_SOURCE } from '../bridge/messages';
 import { newResponseId } from './lifecycle';

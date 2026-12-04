@@ -22,8 +22,6 @@ SPDX-License-Identifier: MPL-2.0
  * web-only.
  */
 
-import { Platform } from 'react-native';
-
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 
 /** The section's settings, read by the server from the published section. */
@@ -138,8 +136,7 @@ const PLUGIN_ID = 'sh2-shp-survey-js';
 const GUEST_KEY_ITEM = 'guest_key';
 const CLAIM_ITEM = 'claim_';
 
-/** The link's response was started on another device or by someone else (`data.reason`). */
-export const REASON_STARTED_ELSEWHERE = 'response_started_elsewhere';
+export { REASON_STARTED_ELSEWHERE } from './reasons';
 
 /**
  * Reads the guest key from the plugin's device storage (host service C29), or
@@ -227,29 +224,19 @@ const CLAIM_TOKEN_HEADER = 'X-SurveyJs-Claim-Token';
 type TQuery = Record<string, string | number | boolean>;
 
 /**
- * Page, section and the guest secrets of a call. In the app the secrets go in
- * headers: the core keeps request URLs in its logs, never these headers'
- * values. In a browser (Expo web, the CMS mobile preview) the shell is
- * cross-origin and a custom header would fail the CORS preflight, so there
- * they stay in the query.
+ * Page and section of a call in the query, the guest secrets in headers: a URL
+ * ends up in logs. The plugin declares both headers (`security.requestHeaders`),
+ * so the host lets them through CORS for the app in a browser (Expo web, the CMS
+ * mobile preview) too.
  */
 function sectionRequest(ref: ISurveySectionRef, extra: TQuery = {}): { query: TQuery; headers?: Record<string, string> } {
     guestKey ??= newGuestKey();
     const claimToken = claimTokens.get(claimKeyOfSection.get(ref.sectionId) ?? '');
-    const query: TQuery = { page_id: ref.pageId, section_id: ref.sectionId, ...extra };
-    if (Platform.OS === 'web') {
-        return {
-            query: {
-                ...query,
-                ...(guestKey !== null ? { guest_key: guestKey } : {}),
-                ...(claimToken !== undefined ? { claim_token: claimToken } : {}),
-            },
-        };
-    }
     const headers: Record<string, string> = {
         ...(guestKey !== null ? { [GUEST_KEY_HEADER]: guestKey } : {}),
         ...(claimToken !== undefined ? { [CLAIM_TOKEN_HEADER]: claimToken } : {}),
     };
+    const query: TQuery = { page_id: ref.pageId, section_id: ref.sectionId, ...extra };
     return Object.keys(headers).length > 0 ? { query, headers } : { query };
 }
 

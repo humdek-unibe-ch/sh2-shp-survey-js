@@ -48,10 +48,11 @@ function recordingHost(
 const ok = (data: unknown): IMobileHostResponse => ({ ok: true, status: 200, data: { data } });
 const ref = { pageId: 494, sectionId: 4141 };
 
-/** Every call names page and section and carries the run's guest key, all in the query (CORS-safe). */
-function expectSectionQuery(query: IMobileHostRequest['query'], extra: Record<string, unknown> = {}): void {
-    expect(query).toMatchObject({ page_id: 494, section_id: 4141, ...extra });
-    expect(String(query?.guest_key)).toMatch(/^[0-9a-f]{32}$/);
+/** Every call names page and section in the query and carries the run's guest key in a header, never in the URL. */
+function expectSectionQuery(req: IMobileHostRequest, extra: Record<string, unknown> = {}): void {
+    expect(req.query).toMatchObject({ page_id: 494, section_id: 4141, ...extra });
+    expect(req.query).not.toHaveProperty('guest_key');
+    expect(String(req.headers?.['X-SurveyJs-Guest-Key'])).toMatch(/^[0-9a-f]{32}$/);
 }
 
 describe('loadPublishedSurvey', () => {
@@ -63,10 +64,10 @@ describe('loadPublishedSurvey', () => {
         const req = calls[0];
         expect(req.method).toBe('GET');
         expect(req.path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/my%20key');
-        expectSectionQuery(req.query);
+        expectSectionQuery(req);
         expect(req.query).not.toHaveProperty('config');
-        // No custom request header: it would trip the backend CORS allow-list cross-origin.
-        expect(req.headers).toBeUndefined();
+        // Only the declared guest header: anything else would trip the backend CORS allow-list cross-origin.
+        expect(Object.keys(req.headers ?? {})).toEqual(['X-SurveyJs-Guest-Key']);
     });
 
     it('keeps one guest key for the whole app run', async () => {
@@ -74,7 +75,7 @@ describe('loadPublishedSurvey', () => {
         await loadPublishedSurvey(host, 'k', ref);
         await loadPublishedSurvey(host, 'k', ref);
 
-        expect(calls[0].query?.guest_key).toBe(calls[1].query?.guest_key);
+        expect(calls[0].headers?.['X-SurveyJs-Guest-Key']).toBe(calls[1].headers?.['X-SurveyJs-Guest-Key']);
     });
 });
 
@@ -90,12 +91,12 @@ describe('saveProgress / fetchDraft', () => {
         expect(saved.responseId).toBe('R_1');
         expect(calls[0].method).toBe('PUT');
         expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
-        expectSectionQuery(calls[0].query);
+        expectSectionQuery(calls[0]);
 
         const draft = await fetchDraft(host, 'k', ref, 'R_1');
         expect(draft?.responseId).toBe('R_1');
         expect(calls[1].method).toBe('GET');
-        expectSectionQuery(calls[1].query, { responseId: 'R_1' });
+        expectSectionQuery(calls[1], { responseId: 'R_1' });
     });
 });
 
@@ -106,7 +107,7 @@ describe('discardProgress', () => {
 
         expect(calls[0].method).toBe('DELETE');
         expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
-        expectSectionQuery(calls[0].query, { responseId: 'R_7' });
+        expectSectionQuery(calls[0], { responseId: 'R_7' });
     });
 });
 
@@ -118,7 +119,7 @@ describe('submitSurvey', () => {
         expect(result.responseId).toBe('R_9');
         expect(calls[0].method).toBe('POST');
         expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/submit');
-        expectSectionQuery(calls[0].query);
+        expectSectionQuery(calls[0]);
         expect(calls[0].body).toEqual({ answers: { q1: 'a' }, enforce: { responseId: 'R_9', editMode: false, progress: { pageNo: 2 } } });
     });
 
