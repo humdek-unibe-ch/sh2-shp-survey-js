@@ -30,8 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class VisitorIdResolver
 {
     public const COOKIE_NAME = '_sh_sjs_vid';
+    /** Only a header (declared in `security.requestHeaders`): a URL ends up in logs. */
     public const HEADER_NAME = 'X-SurveyJs-Guest-Key';
-    public const QUERY_NAME = 'guest_key';
     private const COOKIE_LIFETIME_SECONDS = 365 * 24 * 3600;
 
     public function __construct(
@@ -51,13 +51,12 @@ final class VisitorIdResolver
         // every cookie the backend sets, so the cookie never reaches a
         // browser behind it. The key is a random 128-bit id the browser
         // keeps; knowing it is what makes a guest the owner of a response.
-        // The mobile app sends the header too; only its browser shell (Expo
-        // web, the CMS mobile preview) uses the `guest_key` query parameter,
-        // because a custom header would fail the CORS preflight there.
-        foreach ([$request->headers->get(self::HEADER_NAME), $request->query->get(self::QUERY_NAME)] as $key) {
-            if (is_string($key) && preg_match('/^[A-Fa-f0-9]{32}$/', $key) === 1) {
-                return strtoupper($key);
-            }
+        // The mobile app sends the header too, also from a browser (Expo web,
+        // the CMS mobile preview): the host lets it through CORS because the
+        // manifest declares it. A key in the URL is never read.
+        $key = $request->headers->get(self::HEADER_NAME);
+        if (is_string($key) && preg_match('/^[A-Fa-f0-9]{32}$/', $key) === 1) {
+            return strtoupper($key);
         }
 
         $cookie = $request->cookies->get(self::COOKIE_NAME);

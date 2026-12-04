@@ -78,13 +78,12 @@ final class VisitorIdResolverTest extends TestCase
         self::assertSame([], $response->headers->getCookies(), 'no cookie is minted when the header names the guest');
     }
 
-    public function testTheMobilePartSendsItsGuestKeyAsAQueryParameter(): void
+    /** A URL ends up in logs: a guest key in the query names nobody. */
+    public function testAGuestKeyInTheUrlIsNeverRead(): void
     {
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => 'test-secret']));
-        $request = new Request(['guest_key' => 'abcdefabcdefabcdefabcdefabcdefab']);
 
-        self::assertSame('ABCDEFABCDEFABCDEFABCDEFABCDEFAB', $resolver->resolveFromRequest($request));
-        self::assertNull($resolver->resolveFromRequest(new Request(['guest_key' => 'not-a-key'])));
+        self::assertNull($resolver->resolveFromRequest(new Request(['guest_key' => 'abcdefabcdefabcdefabcdefabcdefab'])));
     }
 
     public function testAMalformedGuestKeyHeaderIsIgnored(): void

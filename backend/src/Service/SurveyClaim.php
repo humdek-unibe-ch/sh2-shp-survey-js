@@ -25,8 +25,8 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class SurveyClaim
 {
+    /** Only a header (declared in `security.requestHeaders`): a URL ends up in logs. */
     public const HEADER_NAME = 'X-SurveyJs-Claim-Token';
-    public const QUERY_NAME = 'claim_token';
     private const UNUSED = 'new:';
 
     private ?string $issued = null;
@@ -37,13 +37,9 @@ final class SurveyClaim
 
     public static function fromRequest(Request $request): self
     {
-        foreach ([$request->headers->get(self::HEADER_NAME), $request->query->get(self::QUERY_NAME)] as $token) {
-            if (is_string($token) && preg_match('/^[a-f0-9]{64}$/', $token) === 1) {
-                return new self($token);
-            }
-        }
+        $token = $request->headers->get(self::HEADER_NAME);
 
-        return new self();
+        return new self(is_string($token) && preg_match('/^[a-f0-9]{64}$/', $token) === 1 ? $token : null);
     }
 
     /**
