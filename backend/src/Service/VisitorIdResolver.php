@@ -51,8 +51,9 @@ final class VisitorIdResolver
         // every cookie the backend sets, so the cookie never reaches a
         // browser behind it. The key is a random 128-bit id the browser
         // keeps; knowing it is what makes a guest the owner of a response.
-        // The mobile part sends it as the `guest_key` query parameter: a custom
-        // header would fail the CORS preflight when its shell is cross-origin.
+        // The mobile app sends the header too; only its browser shell (Expo
+        // web, the CMS mobile preview) uses the `guest_key` query parameter,
+        // because a custom header would fail the CORS preflight there.
         foreach ([$request->headers->get(self::HEADER_NAME), $request->query->get(self::QUERY_NAME)] as $key) {
             if (is_string($key) && preg_match('/^[A-Fa-f0-9]{32}$/', $key) === 1) {
                 return strtoupper($key);

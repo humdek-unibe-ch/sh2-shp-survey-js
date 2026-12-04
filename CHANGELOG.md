@@ -21,6 +21,11 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   device.** `claim_token` is a new reserved question name.
 - **A response opened by a link code keeps its own version.** Before, a
   signed-in participant with another unfinished response got that one's version.
+- **The app sends the guest key and the claim token as headers**
+  (`X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), not in the URL, so they
+  stay out of the core's URL logs. Only the browser shell (Expo web, the CMS
+  mobile preview) keeps the query parameters, because a custom header fails
+  the CORS preflight there; the core masks them in its request log.
 - **Guest keys are stored as a hash,** and no key comes from `Math.random`
   any more: an app without a secure random source gets its key from the server.
 - **Versions live in the core revision journal** (C8); `survey_versions` is

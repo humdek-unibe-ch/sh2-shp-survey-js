@@ -72,4 +72,28 @@ describe('guest secrets in the app', () => {
 
         expect(requests[2]?.query?.claim_token).toBe(claim.token);
     });
+
+    it('sends the guest key and the claim token as headers in the app, never in the URL', async () => {
+        const rn = (await import('react-native')) as unknown as { Platform: { OS: string } };
+        rn.Platform.OS = 'ios';
+        try {
+            const api = await import('../../src/api/surveys');
+            replies.push({ responseId: 'R_1', claim }, { state: { claimKey: claim.key } }, null);
+            await api.saveProgress(host, 'SV_1', ref, { pageNo: 0, payload: {} });
+            await api.loadPublishedSurvey(host, 'SV_1', ref);
+            await api.fetchDraft(host, 'SV_1', ref, 'R_1');
+
+            for (const req of requests) {
+                expect(req.query).toMatchObject({ page_id: 494, section_id: 4141 });
+                expect(req.query).not.toHaveProperty('guest_key');
+                expect(req.query).not.toHaveProperty('claim_token');
+                expect(req.headers?.['X-SurveyJs-Guest-Key']).toMatch(/^[0-9a-f]{32}$/);
+            }
+            expect(requests[0]?.headers).not.toHaveProperty('X-SurveyJs-Claim-Token');
+            expect(requests[2]?.headers?.['X-SurveyJs-Claim-Token']).toBe(claim.token);
+            expect(requests[2]?.query?.responseId).toBe('R_1');
+        } finally {
+            rn.Platform.OS = 'web';
+        }
+    });
 });

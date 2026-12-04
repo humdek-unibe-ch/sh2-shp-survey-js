@@ -22,6 +22,8 @@ SPDX-License-Identifier: MPL-2.0
  * web-only.
  */
 
+import { Platform } from 'react-native';
+
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 
 /** The section's settings, read by the server from the published section. */
@@ -124,9 +126,8 @@ export class SurveyHostError extends Error {
 const PLUGIN_API_PATH = '/cms-api/v1/plugins/sh2-shp-survey-js';
 
 /**
- * The guest key: a random 128-bit id sent as the `guest_key` query parameter
- * (a custom header would fail the CORS preflight when the shell is
- * cross-origin). It finds a guest's response again; a signed-in participant is
+ * The guest key: a random 128-bit id sent with every call ({@link sectionRequest}).
+ * It finds a guest's response again; a signed-in participant is
  * found by their account. Like the web keeps it in the browser, the app keeps
  * it on the device ({@link restoreGuestKey}); it is not an auth token.
  */
@@ -220,16 +221,36 @@ async function keepClaim(host: IMobileHostServices, ref: ISurveySectionRef, clai
     await store(host, CLAIM_ITEM + claim.key, claim.token);
 }
 
-function sectionQuery(ref: ISurveySectionRef, extra: Record<string, string | number | boolean> = {}): Record<string, string | number | boolean> {
+const GUEST_KEY_HEADER = 'X-SurveyJs-Guest-Key';
+const CLAIM_TOKEN_HEADER = 'X-SurveyJs-Claim-Token';
+
+type TQuery = Record<string, string | number | boolean>;
+
+/**
+ * Page, section and the guest secrets of a call. In the app the secrets go in
+ * headers: the core keeps request URLs in its logs, never these headers'
+ * values. In a browser (Expo web, the CMS mobile preview) the shell is
+ * cross-origin and a custom header would fail the CORS preflight, so there
+ * they stay in the query.
+ */
+function sectionRequest(ref: ISurveySectionRef, extra: TQuery = {}): { query: TQuery; headers?: Record<string, string> } {
     guestKey ??= newGuestKey();
     const claimToken = claimTokens.get(claimKeyOfSection.get(ref.sectionId) ?? '');
-    return {
-        page_id: ref.pageId,
-        section_id: ref.sectionId,
-        ...(guestKey !== null ? { guest_key: guestKey } : {}),
-        ...(claimToken !== undefined ? { claim_token: claimToken } : {}),
-        ...extra,
+    const query: TQuery = { page_id: ref.pageId, section_id: ref.sectionId, ...extra };
+    if (Platform.OS === 'web') {
+        return {
+            query: {
+                ...query,
+                ...(guestKey !== null ? { guest_key: guestKey } : {}),
+                ...(claimToken !== undefined ? { claim_token: claimToken } : {}),
+            },
+        };
+    }
+    const headers: Record<string, string> = {
+        ...(guestKey !== null ? { [GUEST_KEY_HEADER]: guestKey } : {}),
+        ...(claimToken !== undefined ? { [CLAIM_TOKEN_HEADER]: claimToken } : {}),
     };
+    return Object.keys(headers).length > 0 ? { query, headers } : { query };
 }
 
 /** Unwrap a host response into the inner API-envelope `data`, throwing on failure. */
@@ -273,7 +294,7 @@ export async function loadPublishedSurvey(
     const res = await host.request<{ data: IPublishedSurvey }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}`,
         method: 'GET',
-        query: sectionQuery(ref),
+        ...sectionRequest(ref),
     });
     const published = unwrap<IPublishedSurvey>(res);
     if (published.state?.guestKey) await adoptGuestKey(host, published.state.guestKey);
@@ -290,7 +311,7 @@ export async function fetchDraft(
     const res = await host.request<{ data: IDraftPayload | null }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
         method: 'GET',
-        query: sectionQuery(ref, responseId ? { responseId } : {}),
+        ...sectionRequest(ref, responseId ? { responseId } : {}),
     });
     return unwrap<IDraftPayload | null>(res);
 }
@@ -304,7 +325,7 @@ export async function saveProgress(
     const res = await host.request<{ data: IDraftPayload }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
         method: 'PUT',
-        query: sectionQuery(ref),
+        ...sectionRequest(ref),
         body: payload,
     });
     const saved = unwrap<IDraftPayload>(res);
@@ -323,7 +344,7 @@ export async function submitSurvey(
     const res = await host.request<{ data: ISubmitResult }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/submit`,
         method: 'POST',
-        query: sectionQuery(ref),
+        ...sectionRequest(ref),
         body: { answers, enforce: { responseId: submission?.responseId, editMode: submission?.editMode ?? false, progress: submission?.progress ?? {} } },
     });
     const saved = unwrap<ISubmitResult>(res);
@@ -344,7 +365,7 @@ export async function uploadSurveyFile(
 ): Promise<IUploadedFile> {
     const res = await host.upload<{ data: IUploadedFile }>({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/files`,
-        query: sectionQuery(ref),
+        ...sectionRequest(ref),
         fields: { responseId: file.responseId, questionName: file.questionName },
         files: [{ field: 'file', name: file.name, type: file.mimeType || 'application/octet-stream', base64: file.base64 }],
     });
@@ -361,7 +382,7 @@ export async function discardProgress(
     const res = await host.request({
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/progress`,
         method: 'DELETE',
-        query: sectionQuery(ref, { responseId }),
+        ...sectionRequest(ref, { responseId }),
     });
     unwrap<unknown>(res);
 }

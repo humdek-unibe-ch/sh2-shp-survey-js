@@ -104,12 +104,12 @@ token-bearing call off-origin.
 
 `mobile/src/api/surveys.ts` maps each route:
 
-- load → `GET /cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…&guest_key=…`
+- load → `GET /cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…` (guest key in a header in the app, in the query in a browser)
 - progress → `GET` (draft), `PUT` (save), `DELETE` (discard) `.../published/{key}/progress`
 - upload → `POST .../published/{key}/files` through `host.upload` (C27), after a progress save
 - submit → `POST .../published/{key}/submit`
 
-### Section and guest key transport (query parameters, not headers)
+### Section and guest key transport
 
 Every call names the page and the section it is drawn on: `page_id` (the
 typed `page` the host passes to the style, `page.id`; an older app seeds
@@ -121,11 +121,20 @@ client reads only the survey key and the participant texts; autosave, the time
 limit, the redirect and "once per user" come from the server's
 `runtimeConfig`, and "not active" from `state.notActive`.
 
-All of it travels as query parameters, deliberately not as custom headers: a
-custom header is not in the host CORS allow-list (`content-type,
-authorization, x-client-type`), so a cross-origin shell (Expo web export, CMS
-mobile-preview iframe, RN debugger) would fail the preflight. A response opened
-by a link code also sends `claim_token` (kept in device storage). The guest key is
+`page_id` and `section_id` travel as query parameters. The guest secrets (the
+guest key and, for a response opened by a link code, the claim token kept in
+device storage) go where the core does not log them in clear:
+
+- **In the app** (`Platform.OS` is `ios` or `android`) as the headers
+  `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`. A native request has no
+  CORS preflight. The core's request log masks these headers.
+- **In a browser** (Expo web export, CMS mobile-preview iframe) as the query
+  parameters `guest_key` and `claim_token`, because a custom header is not in
+  the host CORS allow-list and a cross-origin shell would fail the preflight.
+  The core masks both names in its request log and keeps no query string in
+  its transaction log or data-access audit.
+
+The guest key is
 a random 128-bit id kept in the plugin's device storage (`getPluginStorage`,
 C29, per server and user, emptied on sign-out), like the web keeps it in the
 browser, so a guest finds an unfinished survey again after the app was closed;
