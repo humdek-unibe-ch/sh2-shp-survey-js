@@ -23,7 +23,7 @@ SPDX-License-Identifier: MPL-2.0
  * "mobile version must match the manifest" assertion.
  *
  * Note: after the ecosystem 0.1.0 reconciliation, the mobile and web
- * entries both declare `pluginApiVersion: '0.1.0'` (the unified pre-release
+ * entries both declare `pluginApiVersion: '0.5.0'` (the unified pre-release
  * SDK version the shared package exports). We *snapshot* that value rather
  * than asserting equality with the web entry — the snapshot keeps any future
  * drift visible in review.
@@ -133,7 +133,7 @@ describe('SurveyJS mobile registration parity', () => {
               },
             ],
             "id": "sh2-shp-survey-js",
-            "pluginApiVersion": "0.1.0",
+            "pluginApiVersion": "0.5.0",
             "styles": [
               {
                 "canHaveChildren": false,

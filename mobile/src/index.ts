@@ -31,13 +31,13 @@ export const PLUGIN_ID = 'sh2-shp-survey-js';
  * compare these constants against the manifest version; a mismatch
  * silently breaks the plugin.
  */
-export const PLUGIN_VERSION = '0.4.0';
+export const PLUGIN_VERSION = '0.5.0';
 
 export const registerMobile = (): IMobilePluginRegistration =>
     defineMobilePlugin({
         id: PLUGIN_ID,
         version: PLUGIN_VERSION,
-        pluginApiVersion: '0.1.0',
+        pluginApiVersion: '0.5.0',
         styles: [
             {
                 name: 'surveyjs',

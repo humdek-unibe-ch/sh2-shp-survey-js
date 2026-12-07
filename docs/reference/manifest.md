@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-12-04 (required `file_url_secret` / `visitor_secret`; plugin API 0.4.0, request headers); 2026-12-03.
+Last verified: 2026-12-05 (plugin API 0.5.0, route `permissions` only, no host degrade); 2026-12-04 (required `file_url_secret` / `visitor_secret`; request headers); 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -14,10 +14,10 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 | --- | --- |
 | `id` | `sh2-shp-survey-js` |
 | `name` | SurveyJS |
-| `version` | 0.4.0 |
-| `pluginApiVersion` | 0.4.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers; 0.4.0 for `security.requestHeaders`). The web host loads it only with `@selfhelp/shared` 1.36.0 or newer (plugin API 0.4.0) |
+| `version` | 0.5.0 |
+| `pluginApiVersion` | 0.5.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers; 0.4.0 added `security.requestHeaders`; 0.5.0 is the breaking manifest shape: route `permissions` only, no `compatibility.core` / `compatibility.pluginApi` aliases). The web host loads it only with `@selfhelp/shared` 1.37.0 or newer |
 | `compatibility.selfhelp` | `>=0.2.0` (an open floor: the first core with the plugin API 0.3.0 record, table, file and caller doors; the plugin-API axis, not the core axis, is the breakage contract). |
-| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract) |
+| `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract: navigate, ui, requestPermission, upload, plugin storage are required; a missing one is a visible error) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
 
 It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by this v2 plugin).
@@ -26,7 +26,7 @@ It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by th
 
 - Backend bundle: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle`; migrations namespace `Humdek\SurveyJsBundle\Migrations`; Composer package `humdek/sh2-shp-survey-js`.
 - Frontend runtime: `dist/plugin.esm.js` + `dist/plugin.css` (format `esm`); dev entrypoint `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`.
-- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage; an older app degrades) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
+- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage, navigate, ui; a missing host feature is a visible error, not a silent fallback) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
 
 ## Security
 

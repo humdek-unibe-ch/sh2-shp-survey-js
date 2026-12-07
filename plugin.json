@@ -2,8 +2,8 @@
     "id": "sh2-shp-survey-js",
     "name": "SurveyJS",
     "description": "SurveyJS v3 integration for SelfHelp CMS. Provides a Mantine-themed Survey Creator (admin), a survey runtime style, and a public submission pipeline that writes into the existing data_tables / data_rows / data_cells. Includes optional GPX, Video, and rich-text custom question types.",
-    "version": "0.4.0",
-    "pluginApiVersion": "0.4.0",
+    "version": "0.5.0",
+    "pluginApiVersion": "0.5.0",
     "author": {
         "name": "Humdek, University of Bern",
         "email": "selfhelp@unibe.ch",
@@ -33,7 +33,7 @@
         "migrationsNamespace": "Humdek\\SurveyJsBundle\\Migrations",
         "composer": {
             "package": "humdek/sh2-shp-survey-js",
-            "version": "0.4.0",
+            "version": "0.5.0",
             "repository": {
                 "type": "vcs",
                 "url": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js.git"
@@ -50,7 +50,7 @@
     },
     "mobile": {
         "package": "@selfhelp/sh2-shp-survey-js-mobile",
-        "version": "0.4.0",
+        "version": "0.5.0",
         "readonly": false
     },
     "security": {
@@ -403,7 +403,7 @@
     "styles": [
         {
             "name": "surveyjs",
-            "description": "Embeds a published SurveyJS survey at runtime. Grouped under the 'Plugin: SurveyJS' style_groups row created by the plugin's migration.",
+            "description": "Embeds a published SurveyJS survey at runtime. Grouped under the 'Plugin: SurveyJS' style_groups row declared in this manifest.",
             "canHaveChildren": false,
             "capability": "frontendStyles",
             "group": "Plugin: SurveyJS",
@@ -636,7 +636,9 @@
             "methods": [
                 "POST"
             ],
-            "permission": "surveyjs.survey.create"
+            "permissions": [
+                "surveyjs.survey.create"
+            ]
         },
         {
             "name": "surveyjs_admin_get",
@@ -666,7 +668,9 @@
             "requirements": {
                 "id": "\\d+"
             },
-            "permission": "surveyjs.survey.update"
+            "permissions": [
+                "surveyjs.survey.update"
+            ]
         },
         {
             "name": "surveyjs_admin_restore",
@@ -678,7 +682,9 @@
             "requirements": {
                 "id": "\\d+"
             },
-            "permission": "surveyjs.survey.delete"
+            "permissions": [
+                "surveyjs.survey.delete"
+            ]
         },
         {
             "name": "surveyjs_admin_delete",
@@ -690,7 +696,9 @@
             "requirements": {
                 "id": "\\d+"
             },
-            "permission": "surveyjs.survey.delete"
+            "permissions": [
+                "surveyjs.survey.delete"
+            ]
         },
         {
             "name": "surveyjs_admin_draft_save",
@@ -702,7 +710,9 @@
             "requirements": {
                 "id": "\\d+"
             },
-            "permission": "surveyjs.survey.update"
+            "permissions": [
+                "surveyjs.survey.update"
+            ]
         },
         {
             "name": "surveyjs_admin_versions_create",
@@ -714,7 +724,9 @@
             "requirements": {
                 "id": "\\d+"
             },
-            "permission": "surveyjs.survey.publish"
+            "permissions": [
+                "surveyjs.survey.publish"
+            ]
         },
         {
             "name": "surveyjs_admin_versions_list",
@@ -745,7 +757,9 @@
                 "id": "\\d+",
                 "versionId": "\\d+"
             },
-            "permission": "surveyjs.survey.publish"
+            "permissions": [
+                "surveyjs.survey.publish"
+            ]
         },
         {
             "name": "surveyjs_admin_versions_get",

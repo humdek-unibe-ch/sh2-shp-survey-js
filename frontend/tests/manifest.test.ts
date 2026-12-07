@@ -123,7 +123,8 @@ describe('SurveyJS plugin.json release contract', () => {
 
     it('marks every route either public or permitted, and the participant routes public (rule 4.9)', () => {
         for (const route of manifest.apiRoutes) {
-            const permissions = route.permissions ?? (route.permission ? [route.permission] : []);
+            expect(route.permission, `${route.name} must not use retired key "permission"`).toBeUndefined();
+            const permissions = route.permissions ?? [];
             // The host refuses a route that does neither, and one that does both.
             expect(route.public === true || permissions.length > 0, route.name).toBe(true);
             expect(route.public === true && permissions.length > 0, route.name).toBe(false);
