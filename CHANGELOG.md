@@ -14,6 +14,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `plugin-certification` E2E job failed at the browser install (F445). Dev
   tooling only; nothing in the shipped plugin changes.
 
+## [0.5.0] - 2026-12-05
+
+Version **0.5.0** (breaking: plugin API `0.5.0`, no host degrade paths).
+
+Task `2026-12-04-sh1-leftovers` part 8: one shape per contract with the host.
+
+- **`pluginApiVersion` is `0.5.0`.** Every `apiRoutes` entry uses
+  `"permissions": ["…"]` only (the retired `"permission"` string is gone). The
+  vendored `docs/plugins/plugin-manifest.schema.json` matches the host schema
+  byte for byte (F413). Peer `@selfhelp/shared` is `^1.37.0`.
+- **Mobile requires the host features `compatibility.mobile` already promises**
+  (`navigate`, `ui`, `requestPermission`, `upload`, plugin storage). A missing
+  one is a visible error; there is no web-assign / Linking / in-memory guest-key
+  fallback and no `values` fallback for the typed `page`.
+- **File answers accept only the JSON pointer** from
+  `SurveyFileAnswers::toClient` (`url` inside `{key, url, …}`). A bare URL in
+  `content` and a `downloadUrl` alternate on a microphone value are refused.
+- **Frontend style import** is `runtime/SurveyRuntime` directly; the
+  `styles/SurveyJsStyle` shim is deleted.
+- **CSRF:** bare `sh_csrf` remains only for an empty instance id (local
+  single-instance / dev). A namespaced instance never falls back to the
+  unsuffixed cookie.
+- **The install migration creates only the plugin's own tables.** The style,
+  field and field-link seeding (`seedStyles()`, `seedStyleFields()`) is removed
+  from `Version20260522063620`: `plugin.json` declares those rows and the host
+  installer writes them (rule 7.8). The migration still creates and drops
+  `surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`,
+  `survey_response_drafts` and `survey_files`. The migration was edited in place
+  (before 1.0); an existing install is not touched.
+
 ## [0.4.0] - 2026-12-04
 
 Version **0.4.0** (minor: new section fields, a DB change).
