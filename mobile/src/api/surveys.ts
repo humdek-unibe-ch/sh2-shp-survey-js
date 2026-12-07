@@ -143,18 +143,27 @@ export { REASON_STARTED_ELSEWHERE } from './reasons';
  * makes and stores one, once per app run, so a guest finds their unfinished
  * survey again after the app was closed. An app without a secure random source
  * sends none at first; the server then makes it ({@link adoptGuestKey}).
- * Without device storage (an older app) the key lives for the run.
+ * Plugin storage is required (`compatibility.mobile` >= 0.4.0); there is no
+ * in-memory-only path for a host without it.
  */
 export function restoreGuestKey(host: IMobileHostServices): Promise<void> {
     guestKeyRestore ??= (async () => {
+        if (typeof host.getPluginStorage !== 'function') {
+            throw new SurveyHostError(
+                'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).',
+                500,
+                'host_storage_required',
+            );
+        }
+        const storage = host.getPluginStorage(PLUGIN_ID);
         try {
-            const stored = await host.getPluginStorage?.(PLUGIN_ID).getItem(GUEST_KEY_ITEM);
+            const stored = await storage.getItem(GUEST_KEY_ITEM);
             if (stored && /^[a-f0-9]{32}$/i.test(stored)) {
                 guestKey = stored;
                 return;
             }
         } catch {
-            // The device store failed: the key lives for this run.
+            // Read failed; try to make a fresh key below.
         }
         const made = newGuestKey();
         if (made !== null) await adoptGuestKey(host, made);
@@ -170,11 +179,14 @@ async function adoptGuestKey(host: IMobileHostServices, key: string): Promise<vo
 }
 
 async function store(host: IMobileHostServices, item: string, value: string): Promise<void> {
-    try {
-        await host.getPluginStorage?.(PLUGIN_ID).setItem(item, value);
-    } catch {
-        // The device store failed: the value lives for this run.
+    if (typeof host.getPluginStorage !== 'function') {
+        throw new SurveyHostError(
+            'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).',
+            500,
+            'host_storage_required',
+        );
     }
+    await host.getPluginStorage(PLUGIN_ID).setItem(item, value);
 }
 
 /** A random 128-bit key, or null when this app has no secure random source. */
@@ -203,8 +215,9 @@ async function openClaim(host: IMobileHostServices, ref: ISurveySectionRef, key:
     }
     claimKeyOfSection.set(ref.sectionId, key);
     if (claimTokens.has(key)) return;
+    if (typeof host.getPluginStorage !== 'function') return;
     try {
-        const stored = await host.getPluginStorage?.(PLUGIN_ID).getItem(CLAIM_ITEM + key);
+        const stored = await host.getPluginStorage(PLUGIN_ID).getItem(CLAIM_ITEM + key);
         if (stored) claimTokens.set(key, stored);
     } catch {
         // no stored token

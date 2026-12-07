@@ -6,12 +6,12 @@ SPDX-License-Identifier: MPL-2.0
  * The native frame around the survey (load error, notices):
  * its texts come from the section where the editor set them, and it is drawn
  * with the app's UI components (HeroUI, light/dark) when the app hands them
- * over (`host.ui`, C35); an older app keeps the plain look.
+ * over (`host.ui`, C35). A host without the required adapters is refused.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { frameText, hostUi } from '../../src/styles/SurveyJsStyle';
+import { frameText, hostUi, missingHostFeature } from '../../src/styles/SurveyJsStyle';
 
 const component = (): null => null;
 
@@ -32,16 +32,29 @@ describe('frame look', () => {
         apiBaseUrl: () => '',
         getAccessToken: () => null,
         request: () => Promise.resolve({ ok: true, status: 200, data: null }),
+        navigate: () => undefined,
+        requestPermission: async () => 'granted' as const,
+        upload: async () => ({ ok: true, status: 200, data: null }),
+        getPluginStorage: () => ({
+            getItem: async () => null,
+            setItem: async () => undefined,
+            removeItem: async () => undefined,
+        }),
     };
 
     it("uses the app's UI components when the app hands them over", () => {
         const ui = { MobileCard: component, MobileText: component, MobileButton: component };
         expect(hostUi({ ...base, ui } as never)).toBe(ui);
+        expect(missingHostFeature({ ...base, ui } as never)).toBeNull();
     });
 
-    it('keeps the plain look on an older app or an incomplete set', () => {
+    it('reports a missing or incomplete host instead of a silent plain look', () => {
         expect(hostUi(base as never)).toBeNull();
         expect(hostUi(null)).toBeNull();
-        expect(hostUi({ ...base, ui: { MobileCard: component, MobileText: component } } as never)).toBeNull();
+        expect(missingHostFeature(null)).toMatch(/newer SelfHelp mobile app/);
+        expect(missingHostFeature(base as never)).toMatch(/UI adapters/);
+        expect(
+            missingHostFeature({ ...base, ui: { MobileCard: component, MobileText: component } } as never),
+        ).toMatch(/UI adapters/);
     });
 });

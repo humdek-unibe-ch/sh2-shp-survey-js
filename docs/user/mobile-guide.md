@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (`sh2-shp-survey-js`), mobile renderer `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0.
-Last verified: 2026-12-01.
+Last verified: 2026-12-05.
 Source of truth: Observable product behaviour of the current build (`mobile/src/`, the WebView runtime, and the host mobile shell).
 
 This guide explains what the SurveyJS plugin does on the SelfHelp
@@ -111,7 +111,7 @@ documented limitations inside a WebView:
 | Question type / feature       | Mobile (WebView) status                                  |
 |-------------------------------|----------------------------------------------------------|
 | All standard SurveyJS types   | ✅ Full parity with web.                                  |
-| File upload                   | ✅ Files are uploaded as on web (at most 25 MB per file in the app; the survey may allow less). Needs app version 0.4.0 or newer; an older app says so in the question. |
+| File upload                   | ✅ Files are uploaded as on web (at most 25 MB per file in the app; the survey may allow less). Needs app version 0.4.0 or newer; an older app shows a clear update message. |
 | Video, GPX                    | ✅ As on web; a GPX answer shows its distance and points, without the map. |
 | Voice recording (microphone)  | ✅ The app asks for the microphone the first time. If the participant said no for good, the app opens its settings to turn it on. Needs app version 0.4.0 or newer. |
 | Rich text                     | ⚠️ A plain text box in the app (no formatting buttons); the answer is kept as on web. |

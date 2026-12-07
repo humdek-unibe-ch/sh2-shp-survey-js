@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * The optional host services of renderer 0.4.0 (C27 to C29) as the survey
+ * The required host services of renderer 0.4.0 (C27 to C29) as the survey
  * uses them: a file answer goes to the plugin's `/files` route through
  * `host.upload`; the guest key stays on the device so a guest finds an
  * unfinished survey again after the app was closed; only the app asks for the
@@ -124,36 +124,34 @@ describe('the guest key', () => {
         expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(storage.items.guest_key);
     });
 
-    it('ignores a stored value that is not a key, and lives for the run on an app without device storage', async () => {
+    it('ignores a stored value that is not a key and writes a fresh one', async () => {
         const { loadPublishedSurvey, restoreGuestKey } = await import('../../src/api/surveys');
         const storage = memoryStorage({ guest_key: 'not-a-key' });
         const { host: app, requests } = host({ getPluginStorage: () => storage });
         await restoreGuestKey(app);
         expect(storage.items.guest_key).toMatch(/^[0-9a-f]{32}$/);
 
-        vi.resetModules();
-        const fresh = await import('../../src/api/surveys');
-        const { host: oldApp, requests: oldRequests } = host();
-        await fresh.restoreGuestKey(oldApp);
-        await fresh.loadPublishedSurvey(oldApp, 'SV_1', ref);
-        expect(String(oldRequests[0]?.headers?.['X-SurveyJs-Guest-Key'])).toMatch(/^[0-9a-f]{32}$/);
-
         await loadPublishedSurvey(app, 'SV_1', ref);
         expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(storage.items.guest_key);
+    });
+
+    it('refuses a host without plugin storage instead of keeping an in-memory key', async () => {
+        const { restoreGuestKey, SurveyHostError } = await import('../../src/api/surveys');
+        const { host: oldApp } = host();
+        await expect(restoreGuestKey(oldApp)).rejects.toBeInstanceOf(SurveyHostError);
+        await expect(restoreGuestKey(oldApp)).rejects.toMatchObject({ reason: 'host_storage_required' });
     });
 });
 
 describe('the microphone', () => {
     it('is asked of the app, which alone may ask the system', async () => {
         const kinds: string[] = [];
-        const state = await permissionFor({ requestPermission: async (kind) => (kinds.push(kind), 'blocked') }, 'microphone', false);
+        const state = await permissionFor(
+            { requestPermission: async (kind) => (kinds.push(kind), 'blocked') },
+            'microphone',
+        );
         expect(state).toBe('blocked');
         expect(kinds).toEqual(['microphone']);
-    });
-
-    it('is unavailable on an older app, except in the web preview where the browser asks itself', async () => {
-        expect(await permissionFor({}, 'microphone', false)).toBe('unavailable');
-        expect(await permissionFor({}, 'microphone', true)).toBe('granted');
     });
 });
 

@@ -7,8 +7,8 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin developers and technical operators.
 Status: active.
-Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions and device storage, older apps degrade; bridge protocol 3).
-Last verified: 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
+Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.5.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions, device storage, navigate and ui — required, not degraded; bridge protocol 3).
+Last verified: 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -219,14 +219,14 @@ resolved). An older app passes only `values` (`values.language`,
 
 ## Self-contained runtime (no CDN)
 
-`vite.webview.config.ts` bundles `src/webview` (React + `survey-react-ui`
-+ `survey-core`, JS **and** CSS) and `scripts/wrap-webview-html.mjs`
+`mobile/vite.webview.config.ts` bundles `mobile/src/webview` (React + `survey-react-ui`
++ `survey-core`, JS **and** CSS) and `mobile/scripts/wrap-webview-html.mjs`
 inlines everything into one HTML string at
-`src/webview/generated/runtimeHtml.ts`. `npm run build` runs
+`mobile/src/webview/generated/runtimeHtml.ts`. `npm run build` runs
 `build:webview` before `tsup`, so the published `dist` always carries the
 real runtime. The built `runtimeHtml.ts` (about 2.8 MB) is committed, so
 rebuild it with `npm run build:webview` after changing anything under
-`src/webview/` and commit it with the change.
+`mobile/src/webview/` and commit it with the change.
 
 The HTML ships a strict CSP (`connect-src 'none'`) so the runtime
 cannot reach the network — every authenticated call goes through the
@@ -246,8 +246,8 @@ Enforced in the shell + transports and covered by tests:
   `IMobileHostServices.navigate` (renderer >= 0.3.0): an internal CMS target
   routes through the app router and an explicit external URL leaves the app,
   correct in BOTH the native app and the live-preview iframe. The decision is
-  the pure, tested `chooseRedirectAction()`; on a host older than 0.3.0 the
-  plugin degrades (external opens, web falls back to a same-window assign);
+  the pure, tested `chooseRedirectAction()`; a host without `navigate` is a
+  visible error (no Linking or web-assign fallback);
 - only typed bridge messages matching the expected shape are accepted;
   everything else is dropped (`__tests__/bridge/messages.test.ts`).
 
@@ -258,8 +258,8 @@ Enforced in the shell + transports and covered by tests:
   host-navigation capability; `0.4.0` uploads, permission requests and the
   plugins' device storage). The plugin sets `compatibility.mobile` to
   `>=0.4.0` in `plugin.json` and keeps `reactNative` / `expoSdk` ranges. The
-  code feature-detects `navigate`, `upload`, `requestPermission` and
-  `getPluginStorage` and degrades without them. Note the pre-1.0 caret
+  code requires `navigate`, `ui`, `upload`, `requestPermission` and
+  `getPluginStorage`; a missing one is a visible error. Note the pre-1.0 caret
   pitfall: `^0.4.0` matches only `0.4.x`, so a later renderer would be
   excluded — use the open-ended `>=0.4.0`.
 - Bump the version together in `plugin.json` (`version`,

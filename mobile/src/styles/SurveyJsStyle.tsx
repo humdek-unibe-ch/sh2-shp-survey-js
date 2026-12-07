@@ -19,7 +19,8 @@ SPDX-License-Identifier: MPL-2.0
  *     `SUBMIT_RESULT` / `UPLOAD_RESULT` / `SESSION_EXPIRED`);
  *   - asks the app for the microphone or camera (`REQUEST_PERMISSION`,
  *     `OPEN_APP_SETTINGS`) and keeps the guest key on the device, through the
- *     optional host services of renderer 0.4.0 (C27 to C29), feature-detected;
+ *     host services required by `compatibility.mobile` >= 0.4.0 (C27 to C29);
+ *     a missing host feature is a visible error, never a silent fallback;
  *   - sizes the WebView from `RESIZE`, handles `REQUEST_REDIRECT`, and renders
  *     the loading / error / retry / session-expired chrome around it.
  *
@@ -28,7 +29,7 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { getMobileHostServices } from '@selfhelp/shared/plugin-sdk';
 import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
@@ -64,7 +65,7 @@ import {
     type ISurveyTexts,
 } from './section';
 
-/** The typed page the host passes (`IPluginStylePage` of plugin API 0.3); an older app passes only `values`. */
+/** The typed page the host passes (`IPluginStylePage` of plugin API 0.3). */
 interface ISurveyHostPage {
     id: number | null;
     locale?: string | null;
@@ -73,8 +74,7 @@ interface ISurveyHostPage {
 
 /**
  * The parts of the app's UI adapters (`host.ui`, C35) the native frame uses.
- * The published `@selfhelp/shared` this package compiles against predates the
- * member, so it is typed here; an app without it passes nothing.
+ * Required by `compatibility.mobile` >= 0.4.0.
  */
 export interface ISurveyHostUi {
     MobileCard: React.ComponentType<{ children?: React.ReactNode; className?: string }>;
@@ -93,13 +93,39 @@ export interface ISurveyHostUi {
 }
 
 /**
- * The host's UI adapters when it hands the three the frame needs, else null so
- * the frame keeps its plain React Native rendering (an older app). Exported for
- * the tests.
+ * The host's UI adapters when it hands the three the frame needs, else null.
+ * Exported for the tests. A missing set is a visible error in the style.
  */
 export function hostUi(host: IMobileHostServices | null): ISurveyHostUi | null {
-    const ui = (host as { ui?: Partial<ISurveyHostUi> } | null)?.ui;
+    const ui = host?.ui as Partial<ISurveyHostUi> | undefined;
     return ui?.MobileCard && ui.MobileText && ui.MobileButton ? (ui as ISurveyHostUi) : null;
+}
+
+/**
+ * Why this host cannot run the survey. `compatibility.mobile` >= 0.4.0 already
+ * promises navigate, ui, requestPermission, upload and plugin storage; a missing
+ * one is reported, never degraded around. Exported for the tests.
+ */
+export function missingHostFeature(host: IMobileHostServices | null): string | null {
+    if (host === null) {
+        return 'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.';
+    }
+    if (typeof host.navigate !== 'function') {
+        return 'SurveyJS needs host navigation (update the SelfHelp mobile app).';
+    }
+    if (hostUi(host) === null) {
+        return 'SurveyJS needs the app UI adapters (update the SelfHelp mobile app).';
+    }
+    if (typeof host.requestPermission !== 'function') {
+        return 'SurveyJS needs host permission requests (update the SelfHelp mobile app).';
+    }
+    if (typeof host.upload !== 'function') {
+        return 'SurveyJS needs host file uploads (update the SelfHelp mobile app).';
+    }
+    if (typeof host.getPluginStorage !== 'function') {
+        return 'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).';
+    }
+    return null;
 }
 
 export interface ISurveyJsStyleProps {
@@ -132,34 +158,25 @@ export function isAllowedWebViewUrl(url: string): boolean {
 /** How a survey's in-content redirect (`REQUEST_REDIRECT`) is performed. */
 export type TRedirectAction =
     | { kind: 'host'; target: string; external: boolean }
-    | { kind: 'external'; target: string }
-    | { kind: 'web-assign'; target: string }
-    | { kind: 'unsupported'; target: string };
+    | { kind: 'missing-navigate'; target: string };
 
 /**
  * Decide how to honour a survey redirect. Pure + exported so the routing is
  * unit-tested without rendering the WebView shell.
  *
- * Priority is host-owned navigation (renderer >= 0.3.0): the host owns the
- * router, so it routes an internal CMS target through the app's navigation stack
- * and leaves the app only for an explicit external URL — correct in BOTH the
- * native app and the web-export live preview, where the plugin doing its own
- * `location.assign` would navigate (and break) the embedded preview iframe
- * instead of the app. Feature-detected, so on a host that predates `navigate` we
- * degrade: external URLs still open, web falls back to a same-window assign
- * (the legacy "weird preview redirect"), and an internal target on a native
- * legacy host is unsupported (the completion screen stays visible).
+ * Host-owned navigation only (`compatibility.mobile` >= 0.4.0): the host owns
+ * the router, so it routes an internal CMS target through the app's navigation
+ * stack and leaves the app only for an explicit external URL — correct in BOTH
+ * the native app and the web-export live preview. A host without `navigate` is
+ * reported as missing; there is no web-assign or Linking fallback.
  */
 export function chooseRedirectAction(
     hasHostNavigate: boolean,
-    isWeb: boolean,
     target: string,
     external: boolean,
 ): TRedirectAction {
     if (hasHostNavigate) return { kind: 'host', target, external };
-    if (external) return { kind: 'external', target };
-    if (isWeb) return { kind: 'web-assign', target };
-    return { kind: 'unsupported', target };
+    return { kind: 'missing-navigate', target };
 }
 
 /**
@@ -178,16 +195,14 @@ export const HOST_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
  * The answer to the runtime's permission request. Only the app asks the
- * system (C28); an app without the service cannot, except the web preview,
- * where the browser asks itself. Exported for the tests.
+ * system (C28). `requestPermission` is required; callers check
+ * {@link missingHostFeature} first. Exported for the tests.
  */
 export async function permissionFor(
-    host: Pick<IMobileHostServices, 'requestPermission'>,
+    host: Required<Pick<IMobileHostServices, 'requestPermission'>>,
     kind: 'microphone' | 'camera',
-    isWeb: boolean,
 ): Promise<TBridgePermissionState> {
-    if (host.requestPermission) return host.requestPermission(kind);
-    return isWeb ? 'granted' : 'unavailable';
+    return host.requestPermission(kind);
 }
 
 function loadTransport(): React.ComponentType<IWebViewTransportProps> {
@@ -212,24 +227,24 @@ function extractDraftData(payload: Record<string, unknown>): Record<string, unkn
     return {};
 }
 
-export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): React.ReactElement | null {
+export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyleProps): React.ReactElement | null {
     const surveyKey = useMemo(() => extractSurveyId(section), [section]);
-    // Every call names its page and section (rule 7.7). The host passes the typed
-    // page (id, language, light/dark mode); an older app only the `values`.
-    const pageId = page?.id ?? Number(values?.page_id);
+    // Every call names its page and section (rule 7.7). The typed `page` is required.
+    const pageId = page?.id ?? null;
     const sectionId = Number(section?.id);
     const ref = useMemo<ISurveySectionRef | null>(
-        () => (pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
+        () => (pageId !== null && pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
         [pageId, sectionId],
     );
     const texts = useMemo(() => buildTextsFromSection(section), [section]);
-    const surveyLocale = surveyLocaleOf(page ? page.locale : values?.language);
+    const surveyLocale = surveyLocaleOf(page?.locale);
     const surveyLocaleRef = useRef(surveyLocale);
     surveyLocaleRef.current = surveyLocale;
-    const colorScheme: TColorScheme = (page?.colorScheme ?? values?.color_scheme) === 'dark' ? 'dark' : 'light';
+    const colorScheme: TColorScheme = page?.colorScheme === 'dark' ? 'dark' : 'light';
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
+    const hostGap = useMemo(() => missingHostFeature(host), [host]);
     const ui = useMemo(() => hostUi(host), [host]);
     const html = useMemo(() => runtimeHtmlFor(host?.apiBaseUrl() ?? null), [host]);
 
@@ -255,38 +270,17 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
     const handleRedirect = useCallback((target: string, external: boolean): void => {
         const action = chooseRedirectAction(
             host !== null && typeof host.navigate === 'function',
-            Platform.OS === 'web',
             target,
             external,
         );
-        switch (action.kind) {
-            case 'host':
-                // Preferred path (renderer >= 0.3.0): the host owns the router, so
-                // it routes an internal CMS target through the app's navigation
-                // stack and leaves the app only for an explicit external URL —
-                // correct in BOTH the native app and the web-export live preview.
-                if (host && host.navigate) host.navigate(action.target, action.external);
-                return;
-            case 'external':
-                void Linking.openURL(action.target);
-                return;
-            case 'web-assign': {
-                // Legacy fallback on web when the host predates `navigate`: a raw
-                // same-window assign. In the live preview this navigates the
-                // embedded iframe (the "weird redirect"); only reached on a host
-                // older than renderer 0.3.0.
-                const location = (globalThis as { location?: { assign?: (t: string) => void } }).location;
-                if (location && typeof location.assign === 'function') location.assign(action.target);
-                return;
-            }
-            case 'unsupported':
-                // Internal CMS-keyword navigation on native needs the host router,
-                // which a host older than renderer 0.3.0 did not expose.
-                console.warn(
-                    `[surveyjs] internal redirect "${action.target}" is not supported on this host; staying on completion.`,
-                );
-                return;
+        if (action.kind === 'host' && host?.navigate) {
+            host.navigate(action.target, action.external);
+            return;
         }
+        setState({
+            kind: 'error',
+            message: `SurveyJS needs host navigation to open "${action.target}". Please update the SelfHelp mobile app.`,
+        });
     }, [host]);
 
     const onIntent = useCallback(
@@ -302,7 +296,7 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                         theme: colorSchemeRef.current,
                         locale: surveyLocaleRef.current,
                         apiBaseUrl: host.apiBaseUrl(),
-                        uploadMaxBytes: host.upload ? HOST_UPLOAD_MAX_BYTES : 0,
+                        uploadMaxBytes: HOST_UPLOAD_MAX_BYTES,
                     });
                     return;
                 case 'LOAD_SURVEY':
@@ -391,10 +385,6 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                     return;
                 case 'UPLOAD_FILE': {
                     const { requestId } = message;
-                    if (!host.upload) {
-                        post({ source: BRIDGE_SOURCE, type: 'UPLOAD_RESULT', requestId, ok: false, message: 'File uploads need a newer version of the app.' });
-                        return;
-                    }
                     try {
                         // The server takes files only for a response saved at least once.
                         await saveProgress(host, surveyKey, ref, {
@@ -402,7 +392,7 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                             pageNo: message.pageNo,
                             payload: { data: message.data, triggerType: 'updated', locale: message.locale ?? null },
                         });
-                        const file = await uploadSurveyFile({ upload: host.upload.bind(host) }, surveyKey, ref, message);
+                        const file = await uploadSurveyFile({ upload: host.upload!.bind(host) }, surveyKey, ref, message);
                         post({ source: BRIDGE_SOURCE, type: 'UPLOAD_RESULT', requestId, ok: true, file });
                     } catch (err) {
                         if (err instanceof SurveyHostError && err.sessionExpired) {
@@ -421,9 +411,10 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
                     return;
                 }
                 case 'REQUEST_PERMISSION': {
-                    const state = await permissionFor(host, message.kind, Platform.OS === 'web').catch(
-                        (): TBridgePermissionState => 'denied',
-                    );
+                    const state = await permissionFor(
+                        { requestPermission: host.requestPermission! },
+                        message.kind,
+                    ).catch((): TBridgePermissionState => 'denied');
                     post({ source: BRIDGE_SOURCE, type: 'PERMISSION_RESULT', requestId: message.requestId, state });
                     return;
                 }
@@ -496,12 +487,21 @@ export function SurveyJsStyle({ section, values, page }: ISurveyJsStyleProps): R
             <Notice ui={ui} tone="warning" text="The SurveyJS section is missing a selected survey." />
         );
     }
-    if (!host) {
+    if (hostGap !== null) {
         return (
             <Notice
                 ui={ui}
                 tone="warning"
-                text={frameText(texts.appUpdateRequired, 'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.')}
+                text={frameText(texts.appUpdateRequired, hostGap)}
+            />
+        );
+    }
+    if (!page || pageId === null || pageId <= 0 || !ref) {
+        return (
+            <Notice
+                ui={ui}
+                tone="warning"
+                text="SurveyJS needs the typed page from the host (id, locale, colour scheme)."
             />
         );
     }
