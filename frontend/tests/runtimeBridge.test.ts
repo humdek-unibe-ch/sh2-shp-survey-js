@@ -61,6 +61,15 @@ describe('survey file bridge', () => {
         expect(callback).toHaveBeenCalledWith('success', '/api/plugins/sh2-shp-survey-js/files?k=1');
     });
 
+    it('refuses a bare URL in content (only the JSON pointer from toClient is accepted)', () => {
+        const { model, fire } = fakeModel();
+        registerCustomQuestionRuntime(model, { surveyKey: 'SV_1', responseIdProvider: () => 'R_1', uploadFile: vi.fn() });
+        const callback = vi.fn();
+        fire('onDownloadFile', { content: '/api/plugins/sh2-shp-survey-js/files?k=1', callback });
+
+        expect(callback).toHaveBeenCalledWith('error');
+    });
+
     it('uploads every file question, also one the survey set to keep the file in the answer', async () => {
         const { Model } = await import('survey-core');
         const model = new Model({ elements: [{ type: 'file', name: 'photo' }, { type: 'file', name: 'scan', storeDataAsText: true }, { type: 'text', name: 'note' }] });

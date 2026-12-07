@@ -150,12 +150,14 @@ export function registerCustomQuestionRuntime(
     });
 
     model.onDownloadFile.add((_sender, options) => {
-        // `content` is the pointer `{key, url, ...}` as JSON (or, from older answers, a URL).
-        const value = options.content as string | { url?: string; content?: string } | undefined;
-        let url = typeof value === 'string' ? value : value?.url ?? value?.content;
-        if (typeof url === 'string' && url.startsWith('{')) {
+        // `content` is the JSON pointer `{key, url, filename, mimeType}` from
+        // SurveyFileAnswers::toClient; a bare URL is not accepted.
+        const value = options.content;
+        let url: string | undefined;
+        if (typeof value === 'string' && value.startsWith('{')) {
             try {
-                url = (JSON.parse(url) as { url?: string }).url;
+                const parsed = JSON.parse(value) as { url?: unknown };
+                url = typeof parsed.url === 'string' ? parsed.url : undefined;
             } catch {
                 url = undefined;
             }

@@ -72,13 +72,14 @@ function numberOrNull(value: unknown): number | null {
 }
 
 /**
- * One file of an answer: a SurveyJS file entry `{name, type, content}` (content is
- * the JSON pointer `{key, url, filename, mimeType}`, or a plain link from older
- * answers) or a gpx / microphone value `{url, filename, mimeType}`.
+ * One file of an answer: a SurveyJS file entry `{name, type, content}` where
+ * `content` is the JSON pointer `{key, url, filename, mimeType}` from
+ * SurveyFileAnswers::toClient, or a gpx / microphone value `{url, filename, mimeType}`.
+ * A bare URL in `content` is not accepted.
  */
 function toFile(entry: Record<string, unknown>): IMediaFile | null {
     const pointer = parsePointer(entry.content);
-    const link = pointer?.url ?? (typeof entry.content === 'string' ? entry.content : entry.url);
+    const link = pointer?.url ?? entry.url;
     const name = text(entry.name) || text(entry.filename) || text(pointer?.filename);
     const href = safeFileUrl(link);
     if (name === '' && href === null) return null;

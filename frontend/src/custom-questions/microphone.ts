@@ -213,8 +213,8 @@ export async function mountMicrophoneQuestion(
         btnRecord.disabled = question.readOnly;
     });
 
-    const initial = question.value as { url?: string; downloadUrl?: string; durationMs?: number } | null | undefined;
-    const initialUrl = initial?.downloadUrl ?? initial?.url;
+    const initial = question.value as { url?: string; durationMs?: number } | null | undefined;
+    const initialUrl = initial?.url;
     if (initialUrl) {
         showRecording(initialUrl);
         status.textContent = question.readOnly ? '' : text('recorded', { time: clock(Number(initial?.durationMs ?? 0)) });

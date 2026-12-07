@@ -59,11 +59,21 @@ describe('answers of the file, voice and GPX questions as list items', () => {
     });
 
     it('skips rows without an answer and falls back on the row position for the label', () => {
-        const items = buildMediaItems('photo', [{ other: 1 }, { photo: [] }, { photo: null }, { photo: [{ name: 'x.png', content: LINK }] }]);
+        const items = buildMediaItems('photo', [
+            { other: 1 },
+            { photo: [] },
+            { photo: null },
+            { photo: [{ name: 'x.png', type: 'image/png', content: JSON.stringify({ key: 'k', url: LINK, filename: 'x.png', mimeType: 'image/png' }) }] },
+        ]);
 
         expect(items).toHaveLength(1);
         expect(items[0]?.label).toBe('Answer 4');
         expect(items[0]?.files[0]?.href).toBe(LINK);
+    });
+
+    it('refuses a bare URL in file content (only the JSON pointer from toClient is accepted)', () => {
+        const items = buildMediaItems('photo', [{ photo: [{ name: 'x.png', content: LINK }] }]);
+        expect(items[0]?.files[0]?.href).toBeNull();
     });
 
     it('never links to anything but the plugin file path, so a typed-in URL cannot become a link', () => {
@@ -109,7 +119,21 @@ describe('list drawn into the dashboard card', () => {
 
     it('previews an image at 160 px that opens the file, and gives any other file an icon', () => {
         const container = document.createElement('div');
-        renderMediaList(container, buildMediaItems('photo', [photoRow, { photo: [{ name: 'qa-app.txt', type: 'text/plain', content: LINK }] }]));
+        renderMediaList(
+            container,
+            buildMediaItems('photo', [
+                photoRow,
+                {
+                    photo: [
+                        {
+                            name: 'qa-app.txt',
+                            type: 'text/plain',
+                            content: JSON.stringify({ key: 'k3', url: LINK, filename: 'qa-app.txt', mimeType: 'text/plain' }),
+                        },
+                    ],
+                },
+            ]),
+        );
 
         const images = container.querySelectorAll('img');
         expect(images).toHaveLength(1);
