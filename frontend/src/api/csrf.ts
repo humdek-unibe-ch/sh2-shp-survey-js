@@ -23,9 +23,9 @@ SPDX-License-Identifier: MPL-2.0
  * it found no cookie, sent no `X-CSRF-Token`, and EVERY survey mutation —
  * admin create/update/save-draft/publish AND public submit/upload — failed
  * with `403 CSRF validation failed` (surveys could not be created or
- * submitted). This helper derives the same per-instance name the host uses,
- * falls back to the un-suffixed cookie for plain dev checkouts (empty
- * suffix), and finally scans the jar so a present token is never missed.
+ * submitted). This helper derives the same per-instance name the host uses.
+ * An empty instance id (plain local checkout) still uses bare `sh_csrf`; a
+ * namespaced instance never falls back to the unsuffixed cookie.
  */
 
 const CSRF_COOKIE_BASE = 'sh_csrf';
@@ -84,13 +84,15 @@ function scanCsrfCookie(): string | null {
  */
 export function readCsrfToken(): string | null {
   if (typeof document === 'undefined') return null;
-  // 1. Exact per-instance name the host set (`sh_csrf_<id>`, or `sh_csrf` in dev).
-  const exact = readCookie(`${CSRF_COOKIE_BASE}${instanceCookieSuffix()}`);
+  const suffix = instanceCookieSuffix();
+  // Exact per-instance name the host set (`sh_csrf_<id>`, or bare `sh_csrf`
+  // when the instance id is empty — that is the supported single-instance /
+  // local-dev cookie, not a legacy path).
+  const exact = readCookie(`${CSRF_COOKIE_BASE}${suffix}`);
   if (exact) return exact;
-  // 2. Un-suffixed cookie (dev / single-instance / legacy).
-  const legacy = readCookie(CSRF_COOKIE_BASE);
-  if (legacy) return legacy;
-  // 3. Any `sh_csrf*` cookie present.
+  // When an instance id is set, only the namespaced cookie is accepted.
+  if (suffix !== '') return null;
+  // Dev without `data-sh-instance`: any `sh_csrf*` still in the jar.
   return scanCsrfCookie();
 }
 

@@ -45,13 +45,16 @@ describe('csrf cookie helper', () => {
     expect(csrfHeaders()).toEqual({ 'X-CSRF-Token': 'nstoken' });
   });
 
-  it('prefers the namespaced token over a stale un-suffixed one (the original CSRF bug)', () => {
-    // The old helper matched `sh_csrf=` first and sent the legacy/stale token,
-    // so the BFF rejected the request with 403 "CSRF validation failed".
+  it('prefers the namespaced token and never falls back to a bare cookie when an instance id is set', () => {
     document.documentElement.dataset.shInstance = 'website1';
     document.cookie = 'sh_csrf=stale-legacy; path=/';
     document.cookie = 'sh_csrf_website1=correct-token; path=/';
     expect(readCsrfToken()).toBe('correct-token');
+
+    clearAllCookies();
+    document.documentElement.dataset.shInstance = 'website1';
+    document.cookie = 'sh_csrf=stale-only; path=/';
+    expect(readCsrfToken()).toBeNull();
   });
 
   it('sanitises the instance id the same way the host does', () => {
