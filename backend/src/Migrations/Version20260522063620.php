@@ -12,15 +12,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * SurveyJS plugin — single consolidated install migration.
- *
- * The plugin is still pre-release, so fresh installs use this one
- * migration to register the complete schema + CMS surface in one
- * shot. Previously this work was split across three Doctrine
- * migrations (`Version20260522063620`, `Version20260525200000`,
- * `Version20260525200500`); the latter two have been folded into
- * this file so install / uninstall always sees a single matching
- * pair of up / down statements.
+ * SurveyJS plugin — install migration: the plugin's own tables only.
  *
  * Plugin-owned tables:
  *   - `surveys`                   survey aggregate root + draft columns.
@@ -31,275 +23,34 @@ use Doctrine\Migrations\AbstractMigration;
  *   - `survey_response_drafts`    cross-device per-page autosave drafts.
  *   - `survey_files`              private file uploads (GPX / mic / image).
  *
- * CMS registration:
- *   - `style_groups` row "Plugin: SurveyJS" so the plugin's styles
- *     show up in their own bucket of the Add-Section modal,
- *   - `field_types` rows (`select-survey-js`, `select-survey-js-theme`)
- *     consumed by the section-field editor,
- *   - the full legacy plugin field set seeded as plugin-owned `fields`,
- *   - `surveyjs` and `gpxMap` rows in `styles`, both stamped with
- *     `id_plugins`,
- *   - `rel_fields_styles` links wiring every field to its style,
- *   - eight plugin permissions stamped with `id_plugins` and linked
- *     to the host `admin` role via `rel_permissions_roles`.
+ * Nothing is written to core catalogue tables here (rule 7.8): the style
+ * group, field types, fields, styles and their field links, permissions,
+ * lookups and API routes are declared in `plugin.json` and written by the
+ * host (`PluginCatalogueSynchronizer`, `PluginApiRouteSynchronizer`).
  *
  * All names follow host AGENTS.md DB rules: plural lowercase_snake_case
  * tables, `id_<plural_target_table>` foreign keys,
  * `pk_/fk_/idx_/uq_<table>_<column>` constraint names.
  *
- * `down()` deletes only rows it owns (matched by `id_plugins` on
- * shared CMS rows or by the seeded names) and drops only the six
- * plugin-owned tables. Existing core data is untouched.
+ * `down()` drops only the plugin-owned tables. Existing core data is
+ * untouched.
  */
 final class Version20260522063620 extends AbstractMigration
 {
-    private const PLUGIN_ID = 'sh2-shp-survey-js';
-
-    private const STYLE_GROUP_NAME = 'Plugin: SurveyJS';
-
-    /** @var array<int, array{name: string, description: string}> */
-    private const PERMISSIONS = [
-        ['name' => 'surveyjs.surveys.manage',           'description' => 'Create, edit, publish, delete surveys.'],
-        ['name' => 'surveyjs.surveys.view-responses',   'description' => 'View survey responses + dashboard.'],
-        ['name' => 'surveyjs.surveys.export-pdf',       'description' => 'Export survey responses as PDF.'],
-        ['name' => 'surveyjs.surveys.delete-responses', 'description' => 'Delete individual survey responses (admin only).'],
-        ['name' => 'surveyjs.surveys.export-csv',       'description' => 'Export survey responses as CSV.'],
-        ['name' => 'surveyjs.surveys.export-xlsx',      'description' => 'Export survey responses as Excel (XLSX).'],
-        ['name' => 'surveyjs.surveys.export-json',      'description' => 'Export survey responses as JSON.'],
-        ['name' => 'surveyjs.surveys.upload-files',     'description' => 'Upload files (GPX / microphone / image) attached to public survey submissions.'],
-    ];
-
-    /** @var array<int, array{name: string, position: int}> */
-    private const FIELD_TYPES = [
-        ['name' => 'select-survey-js',       'position' => 8],
-        ['name' => 'select-survey-js-theme', 'position' => 8],
-    ];
-
-    /**
-     * Plugin-owned fields seeded as `id_plugins`-stamped rows.
-     *
-     * `display=0` = internal (not translatable). `display=1` = external
-     * (translatable, surfaced in the Mantine field editor with locale
-     * awareness — used for the markdown labels shown to end users).
-     *
-     * `config` is a JSON blob baked into `fields.config`. Static select
-     * options live there; the dynamic SurveyJS selector is handled by
-     * the host field renderer through the `select-survey-js` field type.
-     *
-     * @var array<int, array{name: string, type: string, display: int, config: ?array}>
-     */
-    private const FIELDS = [
-        ['name' => 'survey-js', 'type' => 'select-survey-js', 'display' => 0, 'config' => null],
-        [
-            'name'    => 'survey-js-theme',
-            'type'    => 'select',
-            'display' => 0,
-            'config'  => [
-                'searchable' => false,
-                'clearable'  => false,
-                'options'    => [
-                    ['value' => 'default',       'text' => 'Default'],
-                    ['value' => 'modern',        'text' => 'Modern'],
-                    ['value' => 'high-contrast', 'text' => 'High contrast'],
-                ],
-            ],
-        ],
-        ['name' => 'restart_on_refresh',      'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'once_per_user',           'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'once_per_schedule',       'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'save_pdf',                'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'close_modal_at_end',      'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'url_params',              'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'start_time',              'type' => 'time',            'display' => 0, 'config' => null],
-        ['name' => 'end_time',                'type' => 'time',            'display' => 0, 'config' => null],
-        ['name' => 'redirect_at_end',         'type' => 'text',            'display' => 0, 'config' => null],
-        ['name' => 'auto_save_interval',      'type' => 'number',          'display' => 0, 'config' => null],
-        ['name' => 'label_survey_done',       'type' => 'markdown-inline', 'display' => 1, 'config' => null],
-        ['name' => 'label_survey_not_active', 'type' => 'markdown-inline', 'display' => 1, 'config' => null],
-        ['name' => 'timeout',                 'type' => 'number',          'display' => 0, 'config' => null],
-        ['name' => 'dynamic_replacement',     'type' => 'json',            'display' => 0, 'config' => null],
-        ['name' => 'own_entries_only',        'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'allow_anonymous',         'type' => 'checkbox',        'display' => 0, 'config' => null],
-        ['name' => 'sample_points',           'type' => 'json',            'display' => 0, 'config' => null],
-    ];
-
-    /** @var array<int, array{name: string, description: string}> */
-    private const STYLES = [
-        ['name' => 'surveyjs', 'description' => 'Embeds a published SurveyJS survey at runtime.'],
-        ['name' => 'gpxMap',   'description' => 'Standalone Leaflet-based map renderer for a GPX answer field.'],
-    ];
-
-    /**
-     * Per-style field bindings + help text. The first entry per style
-     * is the "owner" of the survey selector; the rest configure
-     * runtime behaviour. Field rows whose name is in
-     * {@see self::FIELDS} are plugin-owned; `css`, `css_mobile` and
-     * `condition` are reused from the host catalogue.
-     *
-     * @var array<int, array{
-     *     style: string,
-     *     field: string,
-     *     default: ?string,
-     *     help: string,
-     *     hidden: int,
-     *     title: ?string
-     * }>
-     */
-    private const STYLE_FIELDS = [
-        // surveyjs
-        [
-            'style' => 'surveyjs', 'field' => 'survey-js', 'default' => '',
-            'help'  => 'Select the SurveyJS survey to render on this section. The section stores the survey id and the runtime resolves the published survey key automatically.',
-            'hidden' => 0, 'title' => 'Survey',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'survey-js-theme', 'default' => 'default',
-            'help'  => 'Select a SurveyJS theme from the drop-down list. Themes come from the `surveyJsTheme` lookup.',
-            'hidden' => 0, 'title' => 'Theme',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'restart_on_refresh', 'default' => '0',
-            'help'  => 'If checked the survey is restarted on every page refresh.',
-            'hidden' => 0, 'title' => 'Restart on Refresh',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'once_per_schedule', 'default' => '0',
-            'help'  => 'If checked the survey can be done at most once per active schedule window. Ignored when `once_per_user` is checked.',
-            'hidden' => 0, 'title' => 'Once Per Schedule',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'once_per_user', 'default' => '0',
-            'help'  => 'If checked the survey can be done only once per user. Overrides `once_per_schedule`.',
-            'hidden' => 0, 'title' => 'Once Per User',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'save_pdf', 'default' => '0',
-            'help'  => 'If checked, the user can download the completed survey as a PDF.',
-            'hidden' => 0, 'title' => 'Save as PDF',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'start_time', 'default' => '00:00',
-            'help'  => 'Start time when the survey becomes available.',
-            'hidden' => 0, 'title' => 'Start Time',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'end_time', 'default' => '00:00',
-            'help'  => 'End time when the survey is no longer available.',
-            'hidden' => 0, 'title' => 'End Time',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'label_survey_done', 'default' => null,
-            'help'  => 'Markdown shown when the survey is already completed and `once_per_*` blocks a re-run.',
-            'hidden' => 0, 'title' => 'Label — Survey Done',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'label_survey_not_active', 'default' => null,
-            'help'  => 'Markdown shown when the survey is outside its `start_time` / `end_time` window.',
-            'hidden' => 0, 'title' => 'Label — Survey Not Active',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'close_modal_at_end', 'default' => '0',
-            'help'  => '`Mobile only` — if selected the modal hosting the survey closes once the survey is completed.',
-            'hidden' => 0, 'title' => 'Close Modal At End',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'redirect_at_end', 'default' => null,
-            'help'  => 'Redirect to this URL once the survey is submitted.',
-            'hidden' => 0, 'title' => 'Redirect At End',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'auto_save_interval', 'default' => '0',
-            'help'  => 'If higher than 0, the runtime auto-saves the survey every N seconds.',
-            'hidden' => 0, 'title' => 'Auto-Save Interval (s)',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'url_params', 'default' => '0',
-            'help'  => 'If enabled, query-string parameters are passed into the survey (e.g. `?par1=2&par2=3`).',
-            'hidden' => 0, 'title' => 'URL Parameters',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'timeout', 'default' => '0',
-            'help'  => 'Survey expires after N minutes from when the participant started it. Set to 0 to disable.',
-            'hidden' => 0, 'title' => 'Timeout (minutes)',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'dynamic_replacement', 'default' => null,
-            'help'  => 'JSON map of `{{var}}` tokens to replace inside the survey definition at render time. Only declared tokens are substituted.',
-            'hidden' => 0, 'title' => 'Dynamic Replacement',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'own_entries_only', 'default' => '0',
-            'help'  => 'When enabled, only the participant who originally submitted a response can resume / edit it.',
-            'hidden' => 0, 'title' => 'Own Entries Only',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'allow_anonymous', 'default' => '1',
-            'help'  => 'When enabled, the survey may be submitted by unauthenticated visitors. Once-per-user is then enforced by the signed visitor cookie.',
-            'hidden' => 0, 'title' => 'Allow Anonymous',
-        ],
-        // host-shared fields reused at the bottom of every style
-        [
-            'style' => 'surveyjs', 'field' => 'condition', 'default' => null,
-            'help'  => 'Optional JSON-Logic condition. The style is rendered only when the condition resolves to true.',
-            'hidden' => 0, 'title' => 'Condition',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'css', 'default' => null,
-            'help'  => 'CSS classes appended to the root element on web.',
-            'hidden' => 0, 'title' => 'CSS',
-        ],
-        [
-            'style' => 'surveyjs', 'field' => 'css_mobile', 'default' => null,
-            'help'  => 'CSS classes appended to the root element on mobile.',
-            'hidden' => 0, 'title' => 'CSS (Mobile)',
-        ],
-
-        // gpxMap
-        [
-            'style' => 'gpxMap', 'field' => 'sample_points', 'default' => null,
-            'help'  => 'Inline GPX sample points or a reference to a GPX answer field (`{{question_name}}`). Renders the polyline on the Leaflet map.',
-            'hidden' => 0, 'title' => 'Sample Points',
-        ],
-        [
-            'style' => 'gpxMap', 'field' => 'css', 'default' => null,
-            'help'  => 'CSS classes appended to the map container on web.',
-            'hidden' => 0, 'title' => 'CSS',
-        ],
-        [
-            'style' => 'gpxMap', 'field' => 'css_mobile', 'default' => null,
-            'help'  => 'CSS classes appended to the map container on mobile.',
-            'hidden' => 0, 'title' => 'CSS (Mobile)',
-        ],
-        [
-            'style' => 'gpxMap', 'field' => 'condition', 'default' => null,
-            'help'  => 'Optional JSON-Logic condition. The map renders only when the condition resolves to true.',
-            'hidden' => 0, 'title' => 'Condition',
-        ],
-    ];
-
     public function getDescription(): string
     {
-        return 'sh2-shp-survey-js consolidated install — schema (surveys, survey_versions, survey_runs, survey_answer_links, survey_response_drafts, survey_files) + style group, styles, fields, field types, field-style links, permissions linked to admin role.';
+        return 'sh2-shp-survey-js install — plugin-owned tables (surveys, survey_versions, survey_runs, survey_answer_links, survey_response_drafts, survey_files).';
     }
 
     public function up(Schema $schema): void
     {
         $this->createPluginTables();
-        $this->seedStyleGroup();
-        $this->seedFieldTypes();
-        $this->seedPermissions();
-        $this->stampPermissions();
-        $this->linkPermissionsToAdminRole();
-        $this->seedThemeLookups();
-        $this->seedFields();
-        $this->seedStyles();
-        $this->seedStyleFields();
     }
 
     public function down(Schema $schema): void
     {
-        // Only the plugin's own tables: the styles, fields, permissions and
-        // lookups are core rows, which the host removes by `id_plugins` on purge.
+        // Only the plugin's own tables: the catalogue rows are core rows,
+        // which the host removes by `id_plugins` on uninstall and purge.
         $this->addSql('DROP TABLE IF EXISTS survey_files');
         $this->addSql('DROP TABLE IF EXISTS survey_response_drafts');
         $this->addSql('ALTER TABLE surveys DROP FOREIGN KEY fk_surveys_current_survey_versions');
@@ -455,155 +206,5 @@ final class Version20260522063620 extends AbstractMigration
                     FOREIGN KEY (id_survey_response_drafts) REFERENCES survey_response_drafts (id) ON DELETE SET NULL
             ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
         SQL);
-    }
-
-    private function seedStyleGroup(): void
-    {
-        // Position 900 keeps the plugin group at the bottom of the
-        // Add-Section picker, after the host built-in groups (which
-        // top out around position 110 in the legacy seed dump).
-        $this->addSql(
-            'INSERT INTO style_groups (name, description, position) '
-            . 'VALUES (:name, :description, :position) '
-            . 'ON DUPLICATE KEY UPDATE description = VALUES(description), position = VALUES(position)',
-            [
-                'name'        => self::STYLE_GROUP_NAME,
-                'description' => 'Styles contributed by the SurveyJS plugin (sh2-shp-survey-js). Place a `surveyjs` section to embed a published survey.',
-                'position'    => 900,
-            ],
-        );
-    }
-
-    private function seedFieldTypes(): void
-    {
-        foreach (self::FIELD_TYPES as $ft) {
-            $this->addSql(
-                'INSERT IGNORE INTO field_types (name, position) VALUES (:name, :position)',
-                ['name' => $ft['name'], 'position' => $ft['position']],
-            );
-        }
-    }
-
-    private function seedPermissions(): void
-    {
-        foreach (self::PERMISSIONS as $perm) {
-            $this->addSql(
-                'INSERT INTO permissions (name, description) VALUES (:name, :description) '
-                . 'ON DUPLICATE KEY UPDATE description = VALUES(description)',
-                ['name' => $perm['name'], 'description' => $perm['description']],
-            );
-        }
-    }
-
-    /**
-     * Stamp the seeded permissions with the plugin's `id_plugins` so the
-     * host PluginPurger removes them on uninstall.
-     */
-    private function stampPermissions(): void
-    {
-        foreach (self::PERMISSIONS as $perm) {
-            $this->addSql(
-                'UPDATE permissions p '
-                . 'INNER JOIN plugins pl ON pl.plugin_id = :plugin_id '
-                . 'SET p.id_plugins = pl.id '
-                . 'WHERE p.name = :name',
-                ['plugin_id' => self::PLUGIN_ID, 'name' => $perm['name']],
-            );
-        }
-    }
-
-    private function linkPermissionsToAdminRole(): void
-    {
-        foreach (self::PERMISSIONS as $perm) {
-            $this->addSql(
-                'INSERT IGNORE INTO rel_permissions_roles (id_permissions, id_roles) '
-                . 'SELECT p.id, r.id FROM permissions p, roles r '
-                . 'WHERE p.name = :perm AND r.name = :role',
-                ['perm' => $perm['name'], 'role' => 'admin'],
-            );
-        }
-    }
-
-    private function seedThemeLookups(): void
-    {
-        $entries = [
-            ['code' => 'default',       'value' => 'Default',       'description' => 'Mantine-bridged default theme.'],
-            ['code' => 'modern',        'value' => 'Modern',        'description' => null],
-            ['code' => 'high-contrast', 'value' => 'High contrast', 'description' => null],
-        ];
-        foreach ($entries as $entry) {
-            $this->addSql(
-                "INSERT INTO lookups (type_code, lookup_code, lookup_value, lookup_description) "
-                . "VALUES ('surveyJsTheme', :code, :value, :description) "
-                . 'ON DUPLICATE KEY UPDATE lookup_value = VALUES(lookup_value), lookup_description = VALUES(lookup_description)',
-                ['code' => $entry['code'], 'value' => $entry['value'], 'description' => $entry['description']],
-            );
-        }
-    }
-
-    private function seedFields(): void
-    {
-        foreach (self::FIELDS as $field) {
-            // INSERT … SELECT pattern resolves both `id_field_types`
-            // (from the seeded type name) and `id_plugins` (from the
-            // host `plugins` row PluginInstaller created before this
-            // migration) atomically — no PHP-side state needed.
-            $configJson = $field['config'] !== null
-                ? json_encode($field['config'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
-                : null;
-
-            $this->addSql(
-                'INSERT IGNORE INTO fields (name, id_field_types, display, config, id_plugins) '
-                . 'SELECT :name, ft.id, :display, :config, pl.id '
-                . 'FROM field_types ft, plugins pl '
-                . 'WHERE ft.name = :type AND pl.plugin_id = :plugin_id',
-                [
-                    'name'      => $field['name'],
-                    'type'      => $field['type'],
-                    'display'   => $field['display'],
-                    'config'    => $configJson,
-                    'plugin_id' => self::PLUGIN_ID,
-                ],
-            );
-        }
-    }
-
-    private function seedStyles(): void
-    {
-        foreach (self::STYLES as $style) {
-            $this->addSql(
-                'INSERT IGNORE INTO styles (name, id_style_groups, can_have_children, description, id_plugins) '
-                . 'SELECT :name, sg.id, 0, :description, pl.id '
-                . 'FROM style_groups sg, plugins pl '
-                . 'WHERE sg.name = :group_name AND pl.plugin_id = :plugin_id',
-                [
-                    'name'        => $style['name'],
-                    'description' => $style['description'],
-                    'group_name'  => self::STYLE_GROUP_NAME,
-                    'plugin_id'   => self::PLUGIN_ID,
-                ],
-            );
-        }
-    }
-
-    private function seedStyleFields(): void
-    {
-        foreach (self::STYLE_FIELDS as $link) {
-            $this->addSql(
-                'INSERT IGNORE INTO rel_fields_styles '
-                . '(id_styles, id_fields, default_value, help, disabled, hidden, title) '
-                . 'SELECT s.id, f.id, :default_value, :help, 0, :hidden, :title '
-                . 'FROM styles s, fields f '
-                . 'WHERE s.name = :style AND f.name = :field',
-                [
-                    'style'         => $link['style'],
-                    'field'         => $link['field'],
-                    'default_value' => $link['default'],
-                    'help'          => $link['help'],
-                    'hidden'        => $link['hidden'],
-                    'title'         => $link['title'],
-                ],
-            );
-        }
     }
 }
