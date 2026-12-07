@@ -849,8 +849,7 @@ function extractFieldString(section: TPluginStyleSection | undefined, key: strin
     return null;
 }
 
-// keep the export so the legacy import in `index.ts` still wires up
-// the same component while the file is named `SurveyJsStyle.tsx`.
+/** Style entry name used by `definePlugin({ styles })`. */
 export const SurveyJsStyle = SurveyRuntime;
 
 // Re-export the runtime license header constant so an integration test

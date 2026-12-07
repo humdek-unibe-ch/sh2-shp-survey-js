@@ -43,7 +43,7 @@ import './admin/dashboard/dashboard.css';
 import { definePlugin } from '@selfhelp/shared/plugin-sdk';
 import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
 
-import { SurveyJsStyle } from './styles/SurveyJsStyle';
+import { SurveyJsStyle } from './runtime/SurveyRuntime';
 import { GpxMapStyle } from './styles/GpxMapStyle';
 import { SurveyAdminPage } from './admin/SurveyAdminPage';
 import { SurveyJsSurveySelectField } from './field-renderers/SurveyJsSurveySelectField';
