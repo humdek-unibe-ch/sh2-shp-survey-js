@@ -1,0 +1,183 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Plugin backend layer rules (rule 7.22 / 1.4b). Existing breaks live in
+# deptrac.baseline.yaml (F578) and only shrink. Never add a new break to the
+# baseline: fix it. Unconstrained Humdek\SurveyJsBundle\ folders
+# (EventSubscriber, Migrations, Exception, DependencyInjection, Resources,
+# the bundle root class) sit in Infrastructure: they are not checked as
+# Controllers/Services/Repositories/Entities.
+#
+# From App\ the plugin may use only PluginApi (plugins.md section 2a).
+# Everything else under App\ is HostInternal.
+
+imports:
+  - deptrac.baseline.yaml
+
+deptrac:
+  paths:
+    - ./backend/src
+  exclude_files:
+    - '#.*Test\.php$#'
+    - '#Migrations#'
+  ignore_uncovered_internal_classes: true
+
+  layers:
+    - name: Controller
+      collectors:
+        - type: classLike
+          value: ^Humdek\\SurveyJsBundle\\Controller\\
+
+    - name: Service
+      collectors:
+        - type: classLike
+          value: ^Humdek\\SurveyJsBundle\\Service\\
+
+    - name: Repository
+      collectors:
+        - type: classLike
+          value: ^Humdek\\SurveyJsBundle\\Repository\\
+
+    # Entity may name its repositoryClass in the Doctrine mapping attribute;
+    # that is not a runtime call (rule 1.4b).
+    - name: Entity
+      collectors:
+        - type: classLike
+          value: ^Humdek\\SurveyJsBundle\\Entity\\
+
+    - name: Persistence
+      collectors:
+        - type: classLike
+          value: ^Doctrine\\ORM\\EntityManagerInterface$
+        - type: classLike
+          value: ^Doctrine\\ORM\\QueryBuilder$
+        - type: classLike
+          value: ^Doctrine\\DBAL\\Connection$
+        - type: classLike
+          value: ^Doctrine\\DBAL\\Query\\QueryBuilder$
+        - type: classLike
+          value: ^Doctrine\\Persistence\\ManagerRegistry$
+
+    - name: HttpStatus
+      collectors:
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\Response$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\File\\UploadedFile$
+
+    - name: HttpRequest
+      collectors:
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\Request$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\RequestStack$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\JsonResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\BinaryFileResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\StreamedResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\ResponseHeaderBag$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpKernel\\
+
+    # Host plugin API (plugins.md 2a): every plugin layer may use it.
+    - name: PluginApi
+      collectors:
+        - type: classLike
+          value: ^App\\Plugin\\
+        - type: classLike
+          value: ^App\\Service\\Cache\\Core\\CacheService$
+        - type: classLike
+          value: ^App\\Service\\CMS\\DataQuery\\
+        - type: classLike
+          value: ^App\\Service\\CMS\\Effective\\PublicSectionAccessService$
+        - type: classLike
+          value: ^App\\Service\\CMS\\Effective\\PublicSectionScope$
+        - type: classLike
+          value: ^App\\Service\\Core\\InterpolationService$
+        - type: classLike
+          value: ^App\\Service\\Core\\ApiResponseFormatter$
+
+    # Every other App\ class: forbidden for the plugin.
+    - name: HostInternal
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^App\\
+          must_not:
+            - type: layer
+              value: PluginApi
+
+    - name: Infrastructure
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^Humdek\\SurveyJsBundle\\
+          must_not:
+            - type: layer
+              value: Controller
+            - type: layer
+              value: Service
+            - type: layer
+              value: Repository
+            - type: layer
+              value: Entity
+
+    # Composer require packages and Doctrine mapping helpers. Persistence and
+    # HTTP layers are carved out so those rules stay enforceable.
+    - name: Vendor
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^(Symfony|Doctrine|Psr|JsonSchema|Composer)\\
+          must_not:
+            - type: layer
+              value: Persistence
+            - type: layer
+              value: HttpStatus
+            - type: layer
+              value: HttpRequest
+
+  ruleset:
+    Controller:
+      - Service
+      - Entity
+      - HttpStatus
+      - HttpRequest
+      - PluginApi
+      - Infrastructure
+      - Vendor
+    Service:
+      - Service
+      - Repository
+      - Entity
+      - Persistence
+      - HttpStatus
+      - PluginApi
+      - Infrastructure
+      - Vendor
+    Repository:
+      - Entity
+      - Persistence
+      - Vendor
+      - Infrastructure
+    Entity:
+      - Entity
+      - Repository
+      - Vendor
+    Infrastructure:
+      - Controller
+      - Service
+      - Repository
+      - Entity
+      - Persistence
+      - HttpStatus
+      - HttpRequest
+      - PluginApi
+      - Infrastructure
+      - Vendor

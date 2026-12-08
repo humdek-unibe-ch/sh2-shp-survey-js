@@ -1,0 +1,24 @@
+deptrac:
+  skip_violations:
+    Humdek\SurveyJsBundle\Controller\Api\V1\SurveysAdminController:
+      - App\Exception\ServiceException
+      - Humdek\SurveyJsBundle\Repository\SurveyRepository
+    Humdek\SurveyJsBundle\Controller\Api\V1\SurveysPublicController:
+      - App\Exception\ServiceException
+      - Humdek\SurveyJsBundle\Repository\SurveyRepository
+    Humdek\SurveyJsBundle\Entity\Survey:
+      - Humdek\SurveyJsBundle\Service\SurveyVersion
+    Humdek\SurveyJsBundle\Service\SurveyClaim:
+      - Symfony\Component\HttpFoundation\Request
+    Humdek\SurveyJsBundle\Service\SurveyJsApi:
+      - Symfony\Component\HttpFoundation\JsonResponse
+      - Symfony\Component\HttpFoundation\Request
+    Humdek\SurveyJsBundle\Service\SurveyResponseStore:
+      - App\Exception\ServiceException
+    Humdek\SurveyJsBundle\Service\SurveySectionResolver:
+      - App\Exception\ServiceException
+      - Symfony\Component\HttpFoundation\Request
+    Humdek\SurveyJsBundle\Service\SurveyService:
+      - App\Exception\ServiceException
+    Humdek\SurveyJsBundle\Service\VisitorIdResolver:
+      - Symfony\Component\HttpFoundation\Request
