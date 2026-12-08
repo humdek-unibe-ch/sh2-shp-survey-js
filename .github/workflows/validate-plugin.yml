@@ -17,10 +17,11 @@
 #      tables the migrations leave in place (no orphan ownership): every
 #      migration in order, a CREATE TABLE adds a table and a DROP TABLE
 #      removes it; the `down()` methods are not counted.
-#   4. Backend (Symfony bundle): `composer install`, PHPStan, PHPUnit if
-#      tests exist.
-#   5. Frontend npm package: `npm ci`, type-check, `npm run build`.
-#   6. Mobile npm package: same as frontend.
+#   4. Backend (Symfony bundle): `composer install`, PHPStan, Deptrac
+#      (`composer deptrac`), PHPUnit if tests exist.
+#   5. Frontend npm package: type-check, ESLint layer rules
+#      (`npm run lint -- --max-warnings=0`), tests, build.
+#   6. Mobile npm package: same as frontend (plus its own ESLint).
 #   7. Host-singleton policy: the plugin must NOT pin React, React DOM,
 #      `@selfhelp/shared`, `@mantine/core`, or `@tanstack/react-query`
 #      under `dependencies` (only under `peerDependencies`).
@@ -231,6 +232,9 @@ jobs:
       - name: PHPStan
         run: vendor/bin/phpstan analyse --no-progress -c backend/phpstan.neon.dist --memory-limit=1G
 
+      - name: Deptrac (layer rules)
+        run: composer deptrac
+
       - name: PHPUnit (if tests exist)
         run: |
           if [ -d backend/tests ] && [ -n "$(find backend/tests -name '*.php' -print -quit)" ]; then
@@ -307,6 +311,10 @@ jobs:
       - name: Type-check
         working-directory: frontend
         run: npm run typecheck
+
+      - name: ESLint (layer rules)
+        working-directory: frontend
+        run: npm run lint -- --max-warnings=0
 
       - name: Unit tests (Vitest)
         working-directory: frontend
@@ -397,6 +405,10 @@ jobs:
       - name: Type-check
         working-directory: mobile
         run: npm run typecheck
+
+      - name: ESLint (layer rules)
+        working-directory: mobile
+        run: npm run lint -- --max-warnings=0
 
       - name: Unit tests (Vitest) — renderer parity + registration snapshot
         working-directory: mobile
