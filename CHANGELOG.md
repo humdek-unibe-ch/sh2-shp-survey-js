@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Structure checks (task `2026-12-07-structure-checks`).** Backend Deptrac
+  (`composer deptrac`, `deptrac.yaml` / `deptrac.baseline.yaml`, F578 baseline)
+  after PHPStan in `validate-plugin`. Frontend and mobile ESLint layer rules
+  (`eslint` + `typescript-eslint` + `@eslint/js` as dev dependencies;
+  `npm run lint -- --max-warnings=0`) after Type-check in those jobs. Tooling
+  only; no product behaviour change.
+
 ### Fixed
 - **Certification runs again on GitHub's Ubuntu 26.04 runners.** The frontend
   dev dependency `@playwright/test` moves from 1.60 to `^1.65.2`; Playwright

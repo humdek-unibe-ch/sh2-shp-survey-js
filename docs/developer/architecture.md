@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
+Last verified: 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
@@ -70,6 +70,20 @@ The bundle depends on host contracts, not concrete host services:
 - The plugin API doors of `App\Plugin\` (plugins.md section 2a, host hooks C3, C14, C19, C20, C31 to C33): `PluginResourceServiceInterface`, `PluginSettingsInterface`, `PluginRecordWriterInterface`, `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`; and the read side of `App\Service\CMS\DataQuery\DataQueryEngine` (rule 2.7). A response is therefore an ordinary data row: actions, audit, cache, history and user cleanup work with no plugin code.
 - For the public routes, the plugin API's public-section helpers (plugins.md section 2a, decided 2026-11-30): `PublicSectionAccessService` and `PublicSectionScope` (the page and section check of rule 7.7), `InterpolationService` (section texts) and `ApiResponseFormatter` (the response envelope). The plugin uses nothing else of the host; `backend/stubs/host-events.php` lists exactly these classes.
 - Placing a survey in a section: the core checks the editor may view the survey from the style's `resourceFields` (C8); the plugin has no hook of its own. Where a survey is used comes from the core (C7, `api.resources.usage`).
+
+## Structure rules and checks
+
+The plugin follows the same layers as the core (rule 7.22). Backend layers inside `Humdek\SurveyJsBundle\` (`Controller`, `Service`, `Repository`, `Entity`) match rule 1.4b: controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository (naming `repositoryClass` in the Doctrine mapping is not a call). From `App\` the plugin may use only the host plugin API (plugins.md section 2a; host docs: `sh-selfhelp_backend/docs/plugins/developer-guide.md` “Structure rules” and the list in plugins.md): everything under `App\Plugin\`, `CacheService`, `DataQueryEngine` and its value objects, `PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, and `ApiResponseFormatter`. Every other `App\` class is `HostInternal` and fails the check.
+
+Run from the repository root:
+
+```
+composer deptrac
+```
+
+Config: `deptrac.yaml` (paths `backend/src/`). Today's breaks sit in `deptrac.baseline.yaml` (F578) and only shrink — never add a new break; fix it. The baseline covers: `App\Exception\ServiceException` (HostInternal) in five classes; two controllers depending on `SurveyRepository`; `Entity\Survey` naming `SurveyVersion`; four services holding `Request` / `JsonResponse`. Unconstrained folders (`EventSubscriber`, `Migrations`, `Exception`, `DependencyInjection`, Resources, the bundle root) sit in an `Infrastructure` layer and are not checked as Controllers/Services/Repositories/Entities. CI runs `composer deptrac` after PHPStan in `.github/workflows/validate-plugin.yml` (job `backend`).
+
+Frontend layer rules: host packages only from `@selfhelp/shared/plugin-sdk`; `fetch` / default `axios` only in `frontend/src/api/**`. Config `frontend/eslint.config.mjs`, gate `npm run lint -- --max-warnings=0` in `frontend/`. Exception (F578): `frontend/src/index.ts` (licence health-check `fetch`). Mobile: see [mobile-architecture.md](mobile-architecture.md).
 
 ## Frontend package
 
