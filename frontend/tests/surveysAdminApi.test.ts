@@ -4,7 +4,7 @@ SPDX-License-Identifier: MPL-2.0
 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { publishVersion, saveDraft, SurveyApiError } from '../src/api/surveys-admin';
+import { probeLicenseHealth, publishVersion, saveDraft, SurveyApiError } from '../src/api/surveys-admin';
 
 function reply(status: number, body: unknown): void {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
@@ -38,5 +38,16 @@ describe('admin API refusals', () => {
         const error = await saveDraft(3, { definition: { pages: [] } }).catch((err: unknown) => err);
 
         expect(error).toMatchObject({ status: 500, reason: null, message: 'Something broke.' });
+    });
+
+    it('probes the licence health endpoint with include credentials', async () => {
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { configured: true } }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(probeLicenseHealth()).resolves.toEqual({ status: 'ok' });
+        expect(fetchMock).toHaveBeenCalledWith('/api/admin/plugins/sh2-shp-survey-js/license-key', {
+            credentials: 'include',
+            headers: { Accept: 'application/json' },
+        });
     });
 });

@@ -70,7 +70,6 @@ export default tseslint.config(
     },
   },
   // Network + SDK again outside src/api/** (tests excluded).
-  // F578: licence health check fetch in src/index.ts.
   {
     name: 'surveyjs-plugin/layers-network',
     files: ['src/**/*.{ts,tsx}'],
@@ -79,7 +78,6 @@ export default tseslint.config(
       '**/__tests__/**',
       '**/*.test.{ts,tsx}',
       '**/tests/**',
-      'src/index.ts',
     ],
     languageOptions: tsParser,
     rules: {

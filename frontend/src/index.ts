@@ -43,6 +43,7 @@ import './admin/dashboard/dashboard.css';
 import { definePlugin } from '@selfhelp/shared/plugin-sdk';
 import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
 
+import { probeLicenseHealth } from './api/surveys-admin';
 import { SurveyJsStyle } from './runtime/SurveyRuntime';
 import { GpxMapStyle } from './styles/GpxMapStyle';
 import { SurveyAdminPage } from './admin/SurveyAdminPage';
@@ -163,33 +164,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 key: 'surveyjs.license',
                 label: 'SurveyJS license configured',
                 severity: 'warning',
-                run: async () => {
-                    try {
-                        const res = await fetch(
-                            `/api/admin/plugins/${PLUGIN_ID}/license-key`,
-                            {
-                                credentials: 'include',
-                                headers: { Accept: 'application/json' },
-                            },
-                        );
-                        if (!res.ok) {
-                            return { status: 'warn', detail: 'License endpoint not reachable.' };
-                        }
-                        const body = (await res.json()) as { data?: { configured?: boolean } };
-                        if (body.data?.configured) {
-                            return { status: 'ok' };
-                        }
-                        return {
-                            status: 'warn',
-                            detail: 'No SURVEYJS_LICENSE_KEY set; running unlicensed.',
-                        };
-                    } catch (err) {
-                        return {
-                            status: 'warn',
-                            detail: `License health check failed: ${(err as Error).message}`,
-                        };
-                    }
-                },
+                run: () => probeLicenseHealth(),
             },
         ],
     });

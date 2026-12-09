@@ -230,6 +230,38 @@ export async function fetchLicenseKey(): Promise<{ licenseKey: string | null; co
     return asJson<{ licenseKey: string | null; configured: boolean }>(res);
 }
 
+/**
+ * Licence health-check probe for the plugin registration. Same URL and
+ * credentials as {@link fetchLicenseKey}, but returns a status instead of
+ * throwing so the host health panel can show a warning.
+ */
+export async function probeLicenseHealth(): Promise<
+    { status: 'ok' } | { status: 'warn'; detail: string }
+> {
+    try {
+        const res = await fetch(`${BASE}/license-key`, {
+            credentials: 'include',
+            headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+            return { status: 'warn', detail: 'License endpoint not reachable.' };
+        }
+        const body = (await res.json()) as { data?: { configured?: boolean } };
+        if (body.data?.configured) {
+            return { status: 'ok' };
+        }
+        return {
+            status: 'warn',
+            detail: 'No SURVEYJS_LICENSE_KEY set; running unlicensed.',
+        };
+    } catch (err) {
+        return {
+            status: 'warn',
+            detail: `License health check failed: ${(err as Error).message}`,
+        };
+    }
+}
+
 export async function updateSurvey(
     id: number,
     body: { name?: string; themeCode?: string | null; archived?: boolean },
