@@ -83,10 +83,13 @@ deptrac:
           value: ^Symfony\\Component\\HttpKernel\\
 
     # Host plugin API (plugins.md 2a): every plugin layer may use it.
+    # ServiceException: plugins.md 2a, decided 2026-12-08 (announced with 0.6.0).
     - name: PluginApi
       collectors:
         - type: classLike
           value: ^App\\Plugin\\
+        - type: classLike
+          value: ^App\\Exception\\ServiceException$
         - type: classLike
           value: ^App\\Service\\Cache\\Core\\CacheService$
         - type: classLike
