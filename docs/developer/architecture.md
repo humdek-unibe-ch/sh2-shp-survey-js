@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
+Last verified: 2026-12-08 (architecture cleanup part 4: empty Deptrac baseline, `ServiceException` in PluginApi, request context, F588 path prefixes); 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
@@ -73,7 +73,9 @@ The bundle depends on host contracts, not concrete host services:
 
 ## Structure rules and checks
 
-The plugin follows the same layers as the core (rule 7.22). Backend layers inside `Humdek\SurveyJsBundle\` (`Controller`, `Service`, `Repository`, `Entity`) match rule 1.4b: controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository (naming `repositoryClass` in the Doctrine mapping is not a call). From `App\` the plugin may use only the host plugin API (plugins.md section 2a; host docs: `sh-selfhelp_backend/docs/plugins/developer-guide.md` “Structure rules” and the list in plugins.md): everything under `App\Plugin\`, `CacheService`, `DataQueryEngine` and its value objects, `PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, and `ApiResponseFormatter`. Every other `App\` class is `HostInternal` and fails the check.
+The plugin follows the same layers as the core (rule 7.22). Backend layers inside `Humdek\SurveyJsBundle\` (`Controller`, `Service`, `Repository`, `Entity`) match rule 1.4b: controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository (naming `repositoryClass` in the Doctrine mapping is not a call). From `App\` the plugin may use only the host plugin API (plugins.md section 2a; host docs: `sh-selfhelp_backend/docs/plugins/developer-guide.md` “Structure rules” and the list in plugins.md): everything under `App\Plugin\`, `App\Exception\ServiceException` (decided 2026-12-08; announced with plugin API 0.6.0), `CacheService`, `DataQueryEngine` and its value objects, `PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, and `ApiResponseFormatter`. Every other `App\` class is `HostInternal` and fails the check.
+
+Request facts for services come from `Http\SurveyJsRequestContext` (Infrastructure): guest-key header, visitor cookie, claim token, section params, body content. Controllers answer through `Http\SurveyJsReplies` (wraps `ApiResponseFormatter`). `SurveyJsApi` only validates request schemas. The survey entity stores the published revision and definition as plain fields; `SurveyVersion::of($survey)` builds the value object in the service layer.
 
 Run from the repository root:
 
@@ -81,9 +83,9 @@ Run from the repository root:
 composer deptrac
 ```
 
-Config: `deptrac.yaml` (paths `backend/src/`). Today's breaks sit in `deptrac.baseline.yaml` (F578) and only shrink — never add a new break; fix it. The baseline covers: `App\Exception\ServiceException` (HostInternal) in five classes; two controllers depending on `SurveyRepository`; `Entity\Survey` naming `SurveyVersion`; four services holding `Request` / `JsonResponse`. Unconstrained folders (`EventSubscriber`, `Migrations`, `Exception`, `DependencyInjection`, Resources, the bundle root) sit in an `Infrastructure` layer and are not checked as Controllers/Services/Repositories/Entities. CI runs `composer deptrac` after PHPStan in `.github/workflows/validate-plugin.yml` (job `backend`).
+Config: `deptrac.yaml` (paths `backend/src/`). `deptrac.baseline.yaml` is empty (F578 fixed in task `2026-12-08-architecture-cleanup` part 4) — never add a skip; fix the break. Unconstrained folders (`Http`, `EventSubscriber`, `Migrations`, `Exception`, `DependencyInjection`, Resources, the bundle root) sit in an `Infrastructure` layer and are not checked as Controllers/Services/Repositories/Entities. CI runs `composer deptrac` after PHPStan in `.github/workflows/validate-plugin.yml` (job `backend`).
 
-Frontend layer rules: host packages only from `@selfhelp/shared/plugin-sdk`; `fetch` / default `axios` only in `frontend/src/api/**`. Config `frontend/eslint.config.mjs`, gate `npm run lint -- --max-warnings=0` in `frontend/`. Exception (F578): `frontend/src/index.ts` (licence health-check `fetch`). Mobile: see [mobile-architecture.md](mobile-architecture.md).
+Frontend layer rules: host packages only from `@selfhelp/shared/plugin-sdk`; `fetch` / default `axios` only in `frontend/src/api/**` (licence health check: `probeLicenseHealth` in `frontend/src/api/surveys-admin.ts`). Config `frontend/eslint.config.mjs`, gate `npm run lint -- --max-warnings=0` in `frontend/`. Exception list empty. Mobile: see [mobile-architecture.md](mobile-architecture.md).
 
 ## Frontend package
 
@@ -98,11 +100,11 @@ The npm package's entry point (`src/index.ts`) returns an `IPluginRegistration` 
 
 SurveyJS modules (`survey-core`, `survey-react-ui`, `survey-creator-react`) are declared as `peerDependencies` and imported through dynamic `import()` inside the style/admin components, so the host shell only pays for them when the SurveyJS plugin is actively rendering something.
 
-The look comes from one stylesheet, `src/theme/mantine-adapter.css`. SurveyJS 3 is styled through design tokens (CSS variables starting with `--sjs2-`), set on `.sjs-theme-overrides`, the class SurveyJS puts on the root of every survey and of the Creator. The adapter points those tokens at Mantine's variables (`--mantine-*`) and copies no value, so the site's primary colour, radius, font and light or dark mode restyle the survey, the Creator and the dashboard with no plugin code. No theme is applied in JavaScript. The few things tokens cannot express are targeted rules at the end of the file. `src/theme/surveyDefaults.ts` holds the one model default that belongs to the look: a question's error is shown under its field.
+The look comes from one stylesheet, `frontend/src/theme/mantine-adapter.css`. SurveyJS 3 is styled through design tokens (CSS variables starting with `--sjs2-`), set on `.sjs-theme-overrides`, the class SurveyJS puts on the root of every survey and of the Creator. The adapter points those tokens at Mantine's variables (`--mantine-*`) and copies no value, so the site's primary colour, radius, font and light or dark mode restyle the survey, the Creator and the dashboard with no plugin code. No theme is applied in JavaScript. The few things tokens cannot express are targeted rules at the end of the file. `frontend/src/theme/surveyDefaults.ts` holds the one model default that belongs to the look: a question's error is shown under its field.
 
 **Language.** The survey follows the page's language. On web the runtime takes the host's `page.locale` (the typed `page` the host passes to the style) and uses its language part (`de-CH` becomes `de`, `surveyLocaleOf` in `runtime/surveyLocale.ts`); a switch by the participant changes the running survey. The survey shows its translations for that language, else its default texts. SurveyJS's own words (Next, Complete, the required-field message) are registered for German, French and Italian (`runtime/surveyLocales.ts`); English ships with `survey-core`. The Creator shows its Translation tab and loads every language SurveyJS ships (`survey-core/i18n`), so an author adds any language and translates every text of the survey there.
 
-**Custom questions.** The video, GPX, voice recording (microphone) and rich-text questions live in `src/custom-questions/`. They mount inside the question's content area (SurveyJS keeps the title and padding) and draw their buttons as SurveyJS `sd-action` buttons. Their labels and hints (`recordText`, `stopText`, `chooseFileText`, the video's `requiredWatchMessage`, ...) are localizable question properties registered by `addAuthorTexts()` in `texts.ts` with English defaults: the author translates them in the Translation tab, and an empty text shows the English default. Status and error lines are English. The same code runs in the app's WebView.
+**Custom questions.** The video, GPX, voice recording (microphone) and rich-text questions live in `frontend/src/custom-questions/`. They mount inside the question's content area (SurveyJS keeps the title and padding) and draw their buttons as SurveyJS `sd-action` buttons. Their labels and hints (`recordText`, `stopText`, `chooseFileText`, the video's `requiredWatchMessage`, ...) are localizable question properties registered by `addAuthorTexts()` in `texts.ts` with English defaults: the author translates them in the Translation tab, and an empty text shows the English default. Status and error lines are English. The same code runs in the app's WebView.
 
 ### Admin screens
 
@@ -123,7 +125,7 @@ The plugin lists no responses and exports nothing: that is the core Data screen 
 
 **Look.** A plugin may import only `@selfhelp/shared/plugin-sdk` from the host, not its components. `admin/ui/AdminUi.tsx` and `admin/ui/admin-ui.css` rebuild the host's `PageHeader`, `ModalWrapper`, `EmptyState` and admin table with the same Mantine props; keep them in step with the host.
 
-To work on the look, run `npm --prefix frontend run dev:theme` and open `http://localhost:5175`. The page shows every question type next to real Mantine controls and needs no SelfHelp host. URL parameters fix a state: `scheme=light|dark`, `primary=<mantine colour>`, `page=<number>`, `single=1`, `errors=1`, `view=creator`. `tests/mantineAdapter.test.ts` fails when a SurveyJS or Mantine update renames a variable the adapter uses.
+To work on the look, run `npm --prefix frontend run dev:theme` and open `http://localhost:5175`. The page shows every question type next to real Mantine controls and needs no SelfHelp host. URL parameters fix a state: `scheme=light|dark`, `primary=<mantine colour>`, `page=<number>`, `single=1`, `errors=1`, `view=creator`. `frontend/tests/mantineAdapter.test.ts` fails when a SurveyJS or Mantine update renames a variable the adapter uses.
 
 ## Survey versioning workflow
 
@@ -323,6 +325,7 @@ sh2-shp-survey-js/
 │   │                SurveyAnswerNormalizer, SurveyJsHtmlSanitizer, SurveyJsRealtimePublisher,
 │   │                SurveyJsApi, SurveyJsHealthCheck, SurveyJsLicense, SurveyParticipantVersion,
 │   │                SurveyFileAnswers, SignedFileUrlService, …}.php
+│   ├── src/Http/{SurveyJsRequestContext, SurveyJsReplies}.php
 │   ├── stubs/host-events.php   (PHPStan stubs of the host's plugin API, for the plugin-only CI)
 │   ├── src/Controller/Api/V1/{SurveysAdmin, SurveysPublic, SurveysLicense}Controller.php
 │   ├── src/EventSubscriber/{SurveyJsStyleRegistry, SurveyJsLookupRegistry, SurveyJsRealtimeTopic,

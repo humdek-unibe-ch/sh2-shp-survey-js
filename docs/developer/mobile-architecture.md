@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers and technical operators.
 Status: active.
 Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.5.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions, device storage, navigate and ui — required, not degraded; bridge protocol 3).
-Last verified: 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
+Last verified: 2026-12-08 (architecture cleanup part 4: ESLint exception list empty; `stripHtmlToText` from plugin-sdk); 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -26,7 +26,7 @@ never sees the access token.
 
 ## Structure rules (lint)
 
-Rule 7.22 / 7.13: host packages come only from `@selfhelp/shared/plugin-sdk`; requests go only through the host services bridge — no `fetch` and no `axios` anywhere under `mobile/src/` (tests excluded). Config: `mobile/eslint.config.mjs`. Gate: `npm run lint -- --max-warnings=0` in `mobile/` (also a blocking step of `validate-plugin` after Type-check). Generated WebView HTML (`src/webview/generated/**`) is ignored. Exception list (F578, only shrinks): `mobile/src/runtime/lifecycle.ts` imports `stripHtmlToText` from `@selfhelp/shared` (not the SDK path). A new break is fixed, not added to the list.
+Rule 7.22 / 7.13: host packages come only from `@selfhelp/shared/plugin-sdk`; requests go only through the host services bridge — no `fetch` and no `axios` anywhere under `mobile/src/` (tests excluded). Config: `mobile/eslint.config.mjs`. Gate: `npm run lint -- --max-warnings=0` in `mobile/` (also a blocking step of `validate-plugin` after Type-check). Generated WebView HTML (`src/webview/generated/**`) is ignored. Exception list empty (F578 fixed in task `2026-12-08-architecture-cleanup` part 4: `lifecycle.ts` imports `stripHtmlToText` from `@selfhelp/shared/plugin-sdk`). A new break is fixed, not exempted.
 
 ## Components
 

@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Changed (refactor, task `2026-12-08-architecture-cleanup`, part 4):** plugin
+  layer breaks cleared. `ServiceException` is in the Deptrac `PluginApi` layer;
+  controllers call `SurveyService` (not the repository); `Survey` entity no
+  longer builds `SurveyVersion`; services take plain request values via
+  `Http\SurveyJsRequestContext` and never build `JsonResponse` (`SurveyJsApi`
+  validates schemas only; controllers answer through `Http\SurveyJsReplies` /
+  `ApiResponseFormatter`); Deptrac baseline empty; frontend licence health
+  check goes through `frontend/src/api/`; mobile `stripHtmlToText` from
+  `@selfhelp/shared/plugin-sdk`. No behaviour change.
+
 ### Added
 - **Structure checks (task `2026-12-07-structure-checks`).** Backend Deptrac
   (`composer deptrac`, `deptrac.yaml` / `deptrac.baseline.yaml`, F578 baseline)
