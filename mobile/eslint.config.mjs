@@ -69,14 +69,12 @@ export default tseslint.config(
     },
   },
   // Host package imports: only @selfhelp/shared/plugin-sdk; no axios.
-  // F578: stripHtmlToText from @selfhelp/shared (not plugin-sdk) in lifecycle.ts.
   {
     name: 'surveyjs-plugin-mobile/layers-sdk',
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
       '**/__tests__/**',
       '**/*.test.{ts,tsx}',
-      'src/runtime/lifecycle.ts',
     ],
     languageOptions: tsParser,
     rules: {

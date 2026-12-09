@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  * them on the client.
  */
 
-import { stripHtmlToText } from '@selfhelp/shared';
+import { stripHtmlToText } from '@selfhelp/shared/plugin-sdk';
 
 /** SurveyJS keeps the comment of an "Other" choice under `<question><commentSuffix>`
  * (default `-Comment`). Every answer key is a column of the core data table, which
