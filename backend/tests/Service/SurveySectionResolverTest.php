@@ -20,7 +20,6 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Service\SurveySectionResolver;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\Request;
 
 /**
  * A public survey call names its page and section; the settings that limit
@@ -58,13 +57,16 @@ final class SurveySectionResolverTest extends TestCase
             'label_survey_done' => [1 => 'Done', 3 => 'Fertig'],
             'label_survey_not_active' => [1 => 'Closed'],
         ];
-        $request = Request::create('/x', 'POST', ['page_id' => '7', 'section_id' => '5', 'language_id' => '3'], [], [], [], json_encode([
+        $params = [
+            'page_id' => '7',
+            'section_id' => '5',
+            'language_id' => '3',
             'oncePerUser' => false,
             'allowAnonymous' => false,
             'config' => ['oncePerUser' => false],
-        ]) ?: null);
+        ];
 
-        $settings = $this->resolver()->resolve($request, new Survey('Test', 'SV_TEST'));
+        $settings = $this->resolver()->resolve($params, new Survey('Test', 'SV_TEST'));
 
         self::assertTrue($settings->oncePerUser, 'the request cannot switch a limit off');
         self::assertTrue($settings->allowAnonymous, 'an empty allow_anonymous means open, as before');
@@ -83,11 +85,10 @@ final class SurveySectionResolverTest extends TestCase
     {
         // The core drops `record` on save; keying rows by it would never find a row again.
         $this->fields = ['survey_id' => [1 => 'SV_TEST'], 'update_based_on' => [1 => 'record']];
-        $request = Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']);
-        self::assertNull($this->resolver()->resolve($request, new Survey('Test', 'SV_TEST'))->updateBasedOn);
+        self::assertNull($this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'))->updateBasedOn);
 
         $this->fields['update_based_on'] = [1 => 'visit'];
-        self::assertSame('visit', $this->resolver()->resolve($request, new Survey('Test', 'SV_TEST'))->updateBasedOn);
+        self::assertSame('visit', $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'))->updateBasedOn);
     }
 
     public function testASignedInParticipantsOwnTimezoneWins(): void
@@ -95,7 +96,7 @@ final class SurveySectionResolverTest extends TestCase
         $this->fields = ['survey_id' => [1 => 'SV_TEST']];
         $this->timezone = 'America/New_York';
 
-        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
+        $settings = $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
 
         self::assertSame('America/New_York', $settings->timezone->getName());
     }
@@ -106,7 +107,7 @@ final class SurveySectionResolverTest extends TestCase
 
         foreach ([[], ['page_id' => '7'], ['page_id' => '0', 'section_id' => '5'], ['page_id' => 'x', 'section_id' => '5']] as $query) {
             try {
-                $this->resolver()->resolve(Request::create('/x', 'GET', $query), new Survey('Test', 'SV_TEST'));
+                $this->resolver()->resolve($query, new Survey('Test', 'SV_TEST'));
                 self::fail('A call must name its page and section.');
             } catch (ServiceException $e) {
                 self::assertSame(400, $e->getCode());
@@ -118,7 +119,7 @@ final class SurveySectionResolverTest extends TestCase
     {
         $this->fields = ['survey-js' => [1 => 'SV_TEST']];
 
-        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
+        $settings = $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
 
         self::assertTrue($settings->allowAnonymous, 'the section resolves through the old field name');
     }
@@ -127,7 +128,7 @@ final class SurveySectionResolverTest extends TestCase
     {
         $this->fields = ['survey_id' => [1 => '42']];
 
-        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), $this->surveyWithId(42));
+        $settings = $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], $this->surveyWithId(42));
 
         self::assertTrue($settings->allowAnonymous, 'the section resolves through the survey id');
     }
@@ -138,14 +139,14 @@ final class SurveySectionResolverTest extends TestCase
 
         $this->expectException(ServiceException::class);
         $this->expectExceptionMessage('another survey');
-        $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), $this->surveyWithId(42));
+        $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], $this->surveyWithId(42));
     }
 
     public function testAPagePublishedBeforeTheIdStillShowsItsSurvey(): void
     {
         $this->fields = ['survey_js' => [1 => 'SV_TEST']];
 
-        $settings = $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
+        $settings = $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
 
         self::assertTrue($settings->allowAnonymous, 'the section resolves through the field name of 0.3');
     }
@@ -156,7 +157,7 @@ final class SurveySectionResolverTest extends TestCase
 
         $this->expectException(ServiceException::class);
         $this->expectExceptionMessage('another survey');
-        $this->resolver()->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5']), new Survey('Test', 'SV_TEST'));
+        $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
     }
 
     public function testThePageSectionAndPreviewGoToTheCoreAccessCheck(): void
@@ -165,7 +166,7 @@ final class SurveySectionResolverTest extends TestCase
         $access = $this->createMock(PublicSectionAccessService::class);
         $access->expects(self::once())->method('forSection')->with(7, 5, 'surveyjs', true)->willReturn($this->scope());
 
-        $this->resolver($access)->resolve(Request::create('/x', 'GET', ['page_id' => '7', 'section_id' => '5', 'preview' => '1']), new Survey('Test', 'SV_TEST'));
+        $this->resolver($access)->resolve(['page_id' => '7', 'section_id' => '5', 'preview' => '1'], new Survey('Test', 'SV_TEST'));
     }
 
     private function surveyWithId(int $id): Survey

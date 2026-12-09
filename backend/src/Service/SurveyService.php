@@ -38,6 +38,40 @@ final class SurveyService
     ) {
     }
 
+    /** A survey that is not deleted. */
+    public function findLive(int $id): ?Survey
+    {
+        return $this->surveys->findLive($id);
+    }
+
+    /** A survey by id, deleted ones included (restore). */
+    public function find(int $id): ?Survey
+    {
+        return $this->surveys->find($id);
+    }
+
+    /** A survey that is not deleted, by its public key. */
+    public function findOneBySurveyId(string $surveyId): ?Survey
+    {
+        return $this->surveys->findOneBySurveyId($surveyId);
+    }
+
+    /**
+     * Every survey that is not deleted (or only the deleted ones), last changed first.
+     *
+     * @return Survey[]
+     */
+    public function findAllNewestFirst(bool $deleted = false): array
+    {
+        return $this->surveys->findAllNewestFirst($deleted);
+    }
+
+    /** By numeric id a section stores, or by the public key (sections saved before 0.4.0). */
+    public function resolveByKey(string $key): ?Survey
+    {
+        return ctype_digit($key) ? $this->findLive((int) $key) : $this->findOneBySurveyId($key);
+    }
+
     /**
      * @param array<string, mixed> $definition
      */
@@ -85,7 +119,7 @@ final class SurveyService
 
     public function publishDraft(Survey $survey, ?int $userId): SurveyVersion
     {
-        $definition = $this->normaliseDefinition($survey->getDraftDefinition() ?? $survey->getCurrentVersion()?->getDefinition() ?? []);
+        $definition = $this->normaliseDefinition($survey->getDraftDefinition() ?? $survey->getPublishedDefinition() ?? []);
 
         // Issue #56: a question.name is the immutable storage key. Once a
         // survey has completed responses, renaming/removing an answered
@@ -96,7 +130,7 @@ final class SurveyService
 
         return $this->em->wrapInTransaction(function () use ($survey, $definition, $userId): SurveyVersion {
             $version = new SurveyVersion($survey, $this->history->record($survey, $definition), $definition, $userId);
-            $survey->setCurrentVersion($version);
+            $survey->setPublishedLiveCopy($version->getRevision(), $version->getDefinition());
             $this->em->flush();
 
             $this->realtime->surveyVersionPublished($survey, $version, $userId);
@@ -114,7 +148,7 @@ final class SurveyService
         $this->assertNoRenamedAnsweredQuestions($survey, $definition);
         $this->assertStorableQuestionNames($definition);
 
-        $survey->setCurrentVersion($version);
+        $survey->setPublishedLiveCopy($version->getRevision(), $version->getDefinition());
         $survey->setDraftDefinition($version->getDefinition(), $userId);
         $this->em->flush();
         $this->realtime->surveyVersionPublished($survey, $version, $userId);
@@ -175,8 +209,8 @@ final class SurveyService
      */
     private function assertNoRenamedAnsweredQuestions(Survey $survey, array $newDefinition): void
     {
-        $current = $survey->getCurrentVersion();
-        if ($current === null) {
+        $currentDefinition = $survey->getPublishedDefinition();
+        if ($currentDefinition === null) {
             return;
         }
         // A question has stored answers when the survey's data table has its
@@ -187,7 +221,7 @@ final class SurveyService
             return;
         }
 
-        $oldNames = $this->collectQuestionNames($current->getDefinition());
+        $oldNames = $this->collectQuestionNames($currentDefinition);
         $newNames = $this->collectQuestionNames($newDefinition);
         $removed = array_values(array_intersect(
             array_diff(array_map('strval', array_keys($oldNames)), array_map('strval', array_keys($newNames))),

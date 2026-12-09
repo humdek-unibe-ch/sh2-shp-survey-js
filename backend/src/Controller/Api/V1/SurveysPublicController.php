@@ -14,7 +14,6 @@ use App\Plugin\Data\PluginRecordFilesInterface;
 use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Exception\SurveyFileException;
 use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
-use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Service\SignedFileUrlService;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyClaim;
@@ -31,7 +30,10 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Humdek\SurveyJsBundle\Http\SurveyJsReplies;
+use Humdek\SurveyJsBundle\Http\SurveyJsRequestContext;
 use Humdek\SurveyJsBundle\Service\SurveyJsApi;
+use Humdek\SurveyJsBundle\Service\SurveyService;
 
 /**
  * Public Surveys API used by the runtime `surveyjs` style.
@@ -64,8 +66,10 @@ final class SurveysPublicController
 
     public function __construct(
         private readonly SurveyJsLicense $license,
-        private readonly SurveyRepository $surveys,
+        private readonly SurveyService $surveys,
+        private readonly SurveyJsReplies $replies,
         private readonly SurveyJsApi $api,
+        private readonly SurveyJsRequestContext $requestContext,
         private readonly SurveyResponseService $responseService,
         private readonly SurveyResponseDraftService $draftService,
         private readonly SignedFileUrlService $signedUrls,
@@ -83,35 +87,35 @@ final class SurveysPublicController
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        if ($survey->getCurrentVersion() === null) {
-            return $this->api->failure('No published version.', 404);
+        if ($survey->getPublishedVersion() === null) {
+            return $this->replies->failure('No published version.', 404);
         }
 
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
 
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $visitorId = $this->visitor->ensureVisitorId($request, $response);
+        $visitorId = $this->visitor->ensureVisitorId($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $guestKey = VisitorIdResolver::hashOf($visitorId);
-        $newGuestKey = $userId === null && $this->visitor->resolveFromRequest($request) === null ? $visitorId : null;
+        $newGuestKey = $userId === null && $this->visitor->resolve($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie()) === null ? $visitorId : null;
 
         $alreadyLocked = $this->checkLockoutStatus($survey, $userId, $guestKey, $settings);
-        $rowKey = $settings->rowKey($this->readUrlParams($request));
+        $rowKey = $settings->rowKey($this->requestContext->extraParams());
         // A signed-in participant keeps the version they started on (C19). On the first open with `auto_session_key` the
         // link has no code yet: the response it gets is a new one.
         $version = $rowKey !== null || $settings->autoSessionKey
             ? $this->participantVersion->forLinkCode($survey, $userId, $rowKey !== null ? $this->responseStore->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]) : null)
             : $this->participantVersion->for($survey, $userId);
         if ($version === null) {
-            return $this->api->failure('No published version.', 404);
+            return $this->replies->failure('No published version.', 404);
         }
         // With a link code the answers open with the claim token, which the client looks up by `claimKey`: the progress call tells.
-        $existingDraft = $rowKey === null ? $this->draftService->resume($survey, $userId, $guestKey, null, null, SurveyClaim::fromRequest($request)) : null;
+        $existingDraft = $rowKey === null ? $this->draftService->resume($survey, $userId, $guestKey, null, null, SurveyClaim::fromToken($this->requestContext->claimToken())) : null;
         $completed = $this->responseStore->findLatestFinished($survey, $userId, $guestKey);
 
         $payload = [
@@ -121,7 +125,7 @@ final class SurveysPublicController
                 'themeCode' => $survey->getThemeCode(),
                 'revision' => $version->getRevision(),
                 'definition' => $this->sections->interpolate($settings, $version->getDefinition()),
-                'extraParams' => $settings->urlParams ? $this->readUrlParams($request) : [],
+                'extraParams' => $settings->urlParams ? $this->requestContext->extraParams() : [],
                 'runtimeConfig' => [
                     'restartOnRefresh' => $settings->restartOnRefresh,
                     'autoSaveIntervalSeconds' => $settings->autoSaveIntervalSeconds,
@@ -161,7 +165,7 @@ final class SurveysPublicController
         if ($licenseKey !== null) {
             $response->headers->set('X-SurveyJs-License-Key', $licenseKey);
         }
-        $this->api->success($payload['data'], 200, $response);
+        $this->replies->success($payload['data'], 200, $response);
         $response->setPrivate();
         $response->headers->addCacheControlDirective('no-store');
         return $response;
@@ -171,20 +175,20 @@ final class SurveysPublicController
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $invalid = $this->api->invalid($request, 'requests/public_submit');
+        $invalid = $this->replies->invalid($this->api->validationErrors($request->getContent(), 'requests/public_submit'));
         if ($invalid !== null) {
             return $invalid;
         }
         $body = $this->decode($request);
         $answers = is_array($body['answers'] ?? null) ? $body['answers'] : null;
         if (!is_array($answers)) {
-            return $this->api->failure('answers required.', 422);
+            return $this->replies->failure('answers required.', 422);
         }
         // From the client only which response this is and where the
         // participant stands; every limit comes from the section.
@@ -192,7 +196,7 @@ final class SurveysPublicController
         $editMode = (bool) ($client['editMode'] ?? false);
         $progress = is_array($client['progress'] ?? null) ? $client['progress'] : [];
         if (!$editMode && $settings->isOutsideWindow()) {
-            return $this->api->failure('The survey is not open now.', 409, SurveySubmissionRejectedException::REASON_NOT_ACTIVE);
+            return $this->replies->failure('The survey is not open now.', 409, SurveySubmissionRejectedException::REASON_NOT_ACTIVE);
         }
         $window = $settings->limitWindow();
         $enforce = [
@@ -206,9 +210,9 @@ final class SurveysPublicController
         ];
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
-        $claim = SurveyClaim::fromRequest($request);
-        $rowKey = $settings->rowKey($this->readUrlParams($request));
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
+        $claim = SurveyClaim::fromToken($this->requestContext->claimToken());
+        $rowKey = $settings->rowKey($this->requestContext->extraParams());
         $language = is_string($progress['locale'] ?? null) && $progress['locale'] !== '' ? $progress['locale'] : null;
 
         try {
@@ -220,10 +224,10 @@ final class SurveysPublicController
                 SurveySubmissionRejectedException::REASON_EDIT_NOT_FOUND => 404,
                 default => 409,
             };
-            return $this->api->failure($e->getMessage(), $status, $e->reason, $response);
+            return $this->replies->failure($e->getMessage(), $status, $e->reason, $response);
         }
 
-        return $this->api->success([
+        return $this->replies->success([
             'recordId' => $record->recordId,
             'responseId' => $record->responseId,
             'submittedAt' => $record->lastChangedAt?->format(DATE_ATOM),
@@ -235,15 +239,15 @@ final class SurveysPublicController
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $responseId = $request->query->get('responseId');
         try {
             $draft = $this->draftService->resume(
@@ -251,67 +255,67 @@ final class SurveysPublicController
                 $userId,
                 $guestKey,
                 is_string($responseId) ? $responseId : null,
-                $settings->rowKey($this->readUrlParams($request)),
-                SurveyClaim::fromRequest($request),
+                $settings->rowKey($this->requestContext->extraParams()),
+                SurveyClaim::fromToken($this->requestContext->claimToken()),
             );
         } catch (SurveySubmissionRejectedException $e) {
-            return $this->api->failure($e->getMessage(), 409, $e->reason, $response);
+            return $this->replies->failure($e->getMessage(), 409, $e->reason, $response);
         }
-        return $this->api->success($draft !== null ? $this->draftPayload($draft) : null, 200, $response);
+        return $this->replies->success($draft !== null ? $this->draftPayload($draft) : null, 200, $response);
     }
 
     public function progressPut(string $key, Request $request): Response
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
-        $invalid = $this->api->invalid($request, 'requests/public_progress');
+        $invalid = $this->replies->invalid($this->api->validationErrors($request->getContent(), 'requests/public_progress'));
         if ($invalid !== null) {
             return $invalid;
         }
         $body = $this->decode($request);
         $payload = is_array($body['payload'] ?? null) ? $body['payload'] : null;
         if (!is_array($payload)) {
-            return $this->api->failure('payload required.', 422);
+            return $this->replies->failure('payload required.', 422);
         }
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $responseId = is_string($body['responseId'] ?? null) ? $body['responseId'] : null;
         $pageNo = (int) ($body['pageNo'] ?? 0);
         $answers = is_array($payload['data'] ?? null) ? $payload['data'] : [];
-        $claim = SurveyClaim::fromRequest($request);
-        $rowKey = $settings->rowKey($this->readUrlParams($request));
+        $claim = SurveyClaim::fromToken($this->requestContext->claimToken());
+        $rowKey = $settings->rowKey($this->requestContext->extraParams());
         $language = is_string($payload['locale'] ?? null) && $payload['locale'] !== '' ? $payload['locale'] : null;
 
         try {
             $draft = $this->draftService->save($survey, $responseId, $userId, $guestKey, $answers, $pageNo, $language, $rowKey, $settings->scope, $claim);
         } catch (SurveySubmissionRejectedException $e) {
-            return $this->api->failure($e->getMessage(), 409, $e->reason, $response);
+            return $this->replies->failure($e->getMessage(), 409, $e->reason, $response);
         } catch (\DomainException $e) {
-            return $this->api->failure($e->getMessage(), 403, null, $response);
+            return $this->replies->failure($e->getMessage(), 403, null, $response);
         }
-        return $this->api->success([...$this->draftPayload($draft), 'claim' => self::claimPayload($survey, $claim, $rowKey)], 200, $response);
+        return $this->replies->success([...$this->draftPayload($draft), 'claim' => self::claimPayload($survey, $claim, $rowKey)], 200, $response);
     }
 
     public function progressDelete(string $key, Request $request): Response
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
         $userId = $this->access->userId();
-        $response = $this->api->success(['deleted' => true]);
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
+        $response = $this->replies->success(['deleted' => true]);
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $responseId = $request->query->get('responseId');
         try {
             $draft = $this->draftService->resume(
@@ -319,11 +323,11 @@ final class SurveysPublicController
                 $userId,
                 $guestKey,
                 is_string($responseId) ? $responseId : null,
-                $settings->rowKey($this->readUrlParams($request)),
-                SurveyClaim::fromRequest($request),
+                $settings->rowKey($this->requestContext->extraParams()),
+                SurveyClaim::fromToken($this->requestContext->claimToken()),
             );
         } catch (SurveySubmissionRejectedException $e) {
-            return $this->api->failure($e->getMessage(), 409, $e->reason, $response);
+            return $this->replies->failure($e->getMessage(), 409, $e->reason, $response);
         }
         if ($draft !== null) {
             $this->draftService->discard($survey, $draft);
@@ -335,24 +339,24 @@ final class SurveysPublicController
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $responseId = $request->query->get('responseId') ?? $request->query->get('record_id');
         if (!is_string($responseId) || $responseId === '') {
-            return $this->api->failure('responseId required.', 422, null, $response);
+            return $this->replies->failure('responseId required.', 422, null, $response);
         }
         $record = $this->responseStore->findByResponseId($survey, $responseId);
-        if ($record === null || !$record->isFinished() || !$record->belongsTo($userId, $guestKey, SurveyClaim::fromRequest($request))) {
-            return $this->api->failure('Not found.', 404, null, $response);
+        if ($record === null || !$record->isFinished() || !$record->belongsTo($userId, $guestKey, SurveyClaim::fromToken($this->requestContext->claimToken()))) {
+            return $this->replies->failure('Not found.', 404, null, $response);
         }
-        return $this->api->success([
+        return $this->replies->success([
                 'responseId' => $record->responseId,
                 'submittedAt' => $record->lastChangedAt?->format(DATE_ATOM),
                 'answers' => $this->fileAnswers->answersToClient($record->answers),
@@ -363,23 +367,23 @@ final class SurveysPublicController
     {
         $survey = $this->resolveSurvey($key);
         if (!$survey instanceof Survey || $survey->isArchived()) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
-        $settings = $this->gate($request, $survey);
+        $settings = $this->gate($survey);
         if ($settings instanceof JsonResponse) {
             return $settings;
         }
         $userId = $this->access->userId();
         $response = new JsonResponse();
-        $guestKey = $this->visitor->guestKeyHash($request, $response);
+        $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
         $responseId = (string) $request->request->get('responseId', '');
         $questionName = (string) $request->request->get('questionName', '');
         if ($responseId === '' || $questionName === '') {
-            return $this->api->failure('responseId + questionName required.', 422, null, $response);
+            return $this->replies->failure('responseId + questionName required.', 422, null, $response);
         }
         $uploaded = $request->files->get('file');
         if ($uploaded === null) {
-            return $this->api->failure('file required.', 422, null, $response);
+            return $this->replies->failure('file required.', 422, null, $response);
         }
 
         // Files belong to a response saved at least once, of the caller (or
@@ -387,20 +391,20 @@ final class SurveysPublicController
         // can add files to another participant's response.
         $record = $this->responseStore->findByResponseId($survey, $responseId);
         if ($record === null) {
-            return $this->api->failure('Cannot upload before starting the survey. Save the first page before uploading files.', 403, SurveyFileException::REASON_FORBIDDEN, $response);
+            return $this->replies->failure('Cannot upload before starting the survey. Save the first page before uploading files.', 403, SurveyFileException::REASON_FORBIDDEN, $response);
         }
-        if (!$record->belongsTo($userId, $guestKey, SurveyClaim::fromRequest($request)) && !$this->access->canOnResponses($survey, SurveyAccessService::UPDATE)) {
-            return $this->api->failure('You do not own this response.', 403, SurveyFileException::REASON_FORBIDDEN, $response);
+        if (!$record->belongsTo($userId, $guestKey, SurveyClaim::fromToken($this->requestContext->claimToken())) && !$this->access->canOnResponses($survey, SurveyAccessService::UPDATE)) {
+            return $this->replies->failure('You do not own this response.', 403, SurveyFileException::REASON_FORBIDDEN, $response);
         }
 
         try {
             $key = $this->responseStore->storeUpload($survey, $record, $uploaded, $questionName, $userId);
         } catch (ServiceException $e) {
             $status = $e->getCode() >= 400 && $e->getCode() < 500 ? 422 : 500;
-            return $this->api->failure($e->getMessage(), $status, SurveyFileException::REASON_INVALID, $response);
+            return $this->replies->failure($e->getMessage(), $status, SurveyFileException::REASON_INVALID, $response);
         }
 
-        return $this->api->success([
+        return $this->replies->success([
             'key' => $key,
             'filename' => (string) ($uploaded->getClientOriginalName() ?: $this->files->nameOf($key)),
             'mimeType' => (string) ($uploaded->getClientMimeType() ?: 'application/octet-stream'),
@@ -419,39 +423,22 @@ final class SurveysPublicController
         $signature = $request->query->get(SignedFileUrlService::QUERY_SIGNATURE);
         $expires = (int) $request->query->get(SignedFileUrlService::QUERY_EXPIRES);
         if (!is_string($key) || !is_string($signature) || $expires <= 0) {
-            return $this->api->failure('Not found.', 404);
+            return $this->replies->failure('Not found.', 404);
         }
         try {
             $this->signedUrls->verify($key, $expires, $signature);
         } catch (SurveyFileException $e) {
-            return $this->api->failure($e->getMessage(), 403, $e->reason);
+            return $this->replies->failure($e->getMessage(), 403, $e->reason);
         }
         // The core's delivery rules for form files: markup is only downloaded, everything is sandboxed, nothing cached.
         $download = $this->files->download(SurveyAccessService::PLUGIN_ID, $key);
         if ($download === null) {
-            return $this->api->failure('File missing on disk.', 410, SurveyFileException::REASON_NOT_FOUND);
+            return $this->replies->failure('File missing on disk.', 410, SurveyFileException::REASON_NOT_FOUND);
         }
 
         return $download;
     }
 
-    /**
-     * The page's URL parameters as survey variables `extra_param_<name>`
-     * (the names the legacy plugin used), for a section with `url_params`.
-     *
-     * @return array<string, scalar>
-     */
-    private function readUrlParams(Request $request): array
-    {
-        $rawParams = $request->query->all('extraParams');
-        $out = [];
-        foreach ($rawParams as $key => $value) {
-            if (is_string($key) && $key !== '' && is_scalar($value)) {
-                $out['extra_param_' . $key] = $value;
-            }
-        }
-        return $out;
-    }
 
     /**
      * Why the participant may not answer again (once per user, or once in
@@ -491,16 +478,16 @@ final class SurveysPublicController
      * The section this call is made for, after the core access check, or the
      * error reply. A guest is refused when the section needs a login.
      */
-    private function gate(Request $request, Survey $survey): SurveySectionSettings|JsonResponse
+    private function gate(Survey $survey): SurveySectionSettings|JsonResponse
     {
         try {
-            $settings = $this->sections->resolve($request, $survey);
+            $settings = $this->sections->resolve($this->requestContext->sectionParams(), $survey);
         } catch (ServiceException $e) {
             $status = $e->getCode() >= 400 && $e->getCode() < 500 ? $e->getCode() : 400;
-            return $this->api->failure($e->getMessage(), $status);
+            return $this->replies->failure($e->getMessage(), $status);
         }
         if (!$settings->allowAnonymous && $this->access->userId() === null) {
-            return $this->api->failure('This survey needs a login.', 401, SurveySubmissionRejectedException::REASON_AUTH_REQUIRED);
+            return $this->replies->failure('This survey needs a login.', 401, SurveySubmissionRejectedException::REASON_AUTH_REQUIRED);
         }
 
         return $settings;
@@ -535,7 +522,7 @@ final class SurveysPublicController
     /** The survey a client names: by the id a section stores, or by its public key (sections saved before 0.4.0). */
     private function resolveSurvey(string $key): ?Survey
     {
-        return ctype_digit($key) ? $this->surveys->findLive((int) $key) : $this->surveys->findOneBySurveyId($key);
+        return $this->surveys->resolveByKey($key);
     }
 
     /**

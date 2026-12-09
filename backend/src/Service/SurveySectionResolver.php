@@ -15,7 +15,6 @@ use App\Service\CMS\Effective\PublicSectionAccessService;
 use App\Service\CMS\Effective\PublicSectionScope;
 use App\Service\Core\InterpolationService;
 use Humdek\SurveyJsBundle\Entity\Survey;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,6 +23,10 @@ use Symfony\Component\HttpFoundation\Response;
  * This resolver lets the core decide whether the caller may use that section
  * (H4, rule 7.7) and reads the section's settings from the published page, so
  * a participant's limits never come from the request.
+ *
+ * Callers pass the merged section parameters as a plain array (from
+ * {@see \Humdek\SurveyJsBundle\Http\SurveyJsRequestContext::sectionParams()}),
+ * never the HTTP request object.
  */
 class SurveySectionResolver
 {
@@ -61,12 +64,13 @@ class SurveySectionResolver
     }
 
     /**
+     * @param array<string, mixed> $params page_id, section_id, language_id, preview, route
+     *
      * @throws ServiceException 400 page or section missing, or the section shows another survey;
      *                          403/404 from the core access check
      */
-    public function resolve(Request $request, Survey $survey): SurveySectionSettings
+    public function resolve(array $params, Survey $survey): SurveySectionSettings
     {
-        $params = self::params($request);
         $pageId = self::positiveInt($params['page_id'] ?? null);
         $sectionId = self::positiveInt($params['section_id'] ?? null);
         if ($pageId === null || $sectionId === null) {
@@ -138,30 +142,6 @@ class SurveySectionResolver
     private function timezone(): \DateTimeZone
     {
         return $this->caller->timezone();
-    }
-
-    /**
-     * Query parameters for a read; the JSON body or the multipart form for a write.
-     *
-     * @return array<string, mixed>
-     */
-    private static function params(Request $request): array
-    {
-        $params = $request->query->all();
-        if ($request->request->count() > 0) {
-            $params = [...$params, ...$request->request->all()];
-        }
-        $content = $request->getContent();
-        if ($content !== '' && str_starts_with(ltrim($content), '{')) {
-            $decoded = json_decode($content, true);
-            if (is_array($decoded)) {
-                foreach ($decoded as $key => $value) {
-                    $params[(string) $key] = $value;
-                }
-            }
-        }
-
-        return $params;
     }
 
     /**

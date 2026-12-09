@@ -9,16 +9,15 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Tests\Service;
 
 use App\Service\Core\ApiResponseFormatter;
+use Humdek\SurveyJsBundle\Http\SurveyJsReplies;
 use Humdek\SurveyJsBundle\Service\SurveyJsApi;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 
 /**
- * The plugin's replies are the standard SelfHelp envelope and its write
- * requests are checked against the JSON Schemas it ships (rule 1.4). The
- * core formatter is mocked to a minimal envelope.
+ * Schema validation stays on SurveyJsApi; controllers answer through
+ * SurveyJsReplies + ApiResponseFormatter (rule 1.4 / 7.22).
  */
 #[AllowMockObjectsWithoutExpectations]
 final class SurveyJsApiTest extends TestCase
@@ -28,7 +27,7 @@ final class SurveyJsApiTest extends TestCase
 
     public function testARefusalCarriesItsReasonAsData(): void
     {
-        $reply = $this->api()->failure('Already answered.', 409, 'already_submitted_once');
+        $reply = $this->replies()->failure('Already answered.', 409, 'already_submitted_once');
 
         self::assertSame(409, $reply->getStatusCode());
         self::assertSame(['reason' => 'already_submitted_once'], $this->errors[0]['data']);
@@ -39,7 +38,7 @@ final class SurveyJsApiTest extends TestCase
         $response = new JsonResponse();
         $response->headers->set('X-SurveyJs-License-Key', 'kept');
 
-        $reply = $this->api()->success(['responseId' => 'R_1'], 201, $response);
+        $reply = $this->replies()->success(['responseId' => 'R_1'], 201, $response);
 
         self::assertSame($response, $reply, 'headers set on it (the guest cookie, the licence) stay');
         self::assertSame(201, $reply->getStatusCode());
@@ -49,22 +48,35 @@ final class SurveyJsApiTest extends TestCase
 
     public function testAValidSubmitPassesItsSchema(): void
     {
-        self::assertNull($this->api()->invalid($this->json(['answers' => (object) [], 'enforce' => ['responseId' => 'R_1', 'editMode' => false, 'progress' => ['pageNo' => 2, 'locale' => 'de', 'meta' => ['ua' => 'x']]]]), 'requests/public_submit'));
+        $body = (string) json_encode([
+            'answers' => (object) [],
+            'enforce' => [
+                'responseId' => 'R_1',
+                'editMode' => false,
+                'progress' => ['pageNo' => 2, 'locale' => 'de', 'meta' => ['ua' => 'x']],
+            ],
+        ]);
+        self::assertNull($this->api()->validationErrors($body, 'requests/public_submit'));
     }
 
     public function testASubmitWithoutAnswersOrWithUnknownFieldsIsRefused(): void
     {
         foreach ([[], ['answers' => 'yes'], ['answers' => (object) [], 'oncePerUser' => false]] as $body) {
-            $reply = $this->api()->invalid($this->json($body), 'requests/public_submit');
-            self::assertNotNull($reply, (string) json_encode($body));
-            self::assertSame(400, $reply->getStatusCode());
+            $errors = $this->api()->validationErrors(
+                (string) json_encode($body === [] ? (object) [] : $body),
+                'requests/public_submit',
+            );
+            self::assertNotNull($errors, (string) json_encode($body));
+            $reply = $this->replies()->invalid($errors);
+            self::assertSame(400, $reply?->getStatusCode());
         }
         self::assertNotEmpty($this->errors[0]['validation']);
     }
 
     public function testABodyThatIsNotJsonIsRefused(): void
     {
-        $reply = $this->api()->invalid(Request::create('/x', 'POST', [], [], [], [], '{not json'), 'requests/public_progress');
+        $errors = $this->api()->validationErrors('{not json', 'requests/public_progress');
+        $reply = $this->replies()->invalid($errors);
 
         self::assertSame(400, $reply?->getStatusCode());
         self::assertSame('The request body is not JSON.', $this->errors[0]['error']);
@@ -81,6 +93,11 @@ final class SurveyJsApiTest extends TestCase
 
     private function api(): SurveyJsApi
     {
+        return new SurveyJsApi();
+    }
+
+    private function replies(): SurveyJsReplies
+    {
         $formatter = $this->createMock(ApiResponseFormatter::class);
         $formatter->method('formatSuccess')->willReturnCallback(
             static fn (mixed $data = null, ?string $schema = null, int $status = 200): JsonResponse => new JsonResponse(['data' => $data], $status),
@@ -92,14 +109,6 @@ final class SurveyJsApiTest extends TestCase
             },
         );
 
-        return new SurveyJsApi($formatter);
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     */
-    private function json(array $body): Request
-    {
-        return Request::create('/x', 'POST', [], [], [], [], (string) json_encode($body === [] ? (object) [] : $body));
+        return new SurveyJsReplies($formatter);
     }
 }

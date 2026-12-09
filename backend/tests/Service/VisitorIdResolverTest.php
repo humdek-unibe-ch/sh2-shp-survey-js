@@ -11,7 +11,6 @@ namespace Humdek\SurveyJsBundle\Tests\Service;
 use Humdek\SurveyJsBundle\Service\VisitorIdResolver;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,10 +30,7 @@ final class VisitorIdResolverTest extends TestCase
         $minted = $resolver->mintVisitorId();
         $cookie = $resolver->issueCookie($minted);
 
-        $request = new Request();
-        $request->cookies->set(VisitorIdResolver::COOKIE_NAME, $cookie?->getValue());
-
-        $resolved = $resolver->resolveFromRequest($request);
+        $resolved = $resolver->resolve(null, $cookie?->getValue());
         self::assertSame($minted, $resolved);
     }
 
@@ -44,19 +40,15 @@ final class VisitorIdResolverTest extends TestCase
         $minted = $resolver->mintVisitorId();
         $cookie = $resolver->issueCookie($minted);
 
-        $request = new Request();
-        $request->cookies->set(VisitorIdResolver::COOKIE_NAME, $cookie?->getValue() . 'tamper');
-
-        self::assertNull($resolver->resolveFromRequest($request));
+        self::assertNull($resolver->resolve(null, ($cookie?->getValue() ?? '') . 'tamper'));
     }
 
     public function testEnsureVisitorIdMintsAndAttachesCookieWhenMissing(): void
     {
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => 'test-secret']));
-        $request = new Request();
         $response = new Response();
 
-        $id = $resolver->ensureVisitorId($request, $response);
+        $id = $resolver->ensureVisitorId(null, null, $response);
         self::assertNotEmpty($id);
 
         $sent = $response->headers->getCookies()[0] ?? null;
@@ -70,29 +62,25 @@ final class VisitorIdResolverTest extends TestCase
         // runtime sends the key it keeps itself; the same browser stays the
         // same guest across requests.
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => 'test-secret']));
-        $request = new Request();
-        $request->headers->set(VisitorIdResolver::HEADER_NAME, '0123456789abcdef0123456789abcdef');
         $response = new Response();
 
-        self::assertSame('0123456789ABCDEF0123456789ABCDEF', $resolver->ensureVisitorId($request, $response));
+        self::assertSame('0123456789ABCDEF0123456789ABCDEF', $resolver->ensureVisitorId('0123456789abcdef0123456789abcdef', null, $response));
         self::assertSame([], $response->headers->getCookies(), 'no cookie is minted when the header names the guest');
     }
 
-    /** A URL ends up in logs: a guest key in the query names nobody. */
-    public function testAGuestKeyInTheUrlIsNeverRead(): void
+    /** A URL ends up in logs: a guest key in the query names nobody (controller never passes it). */
+    public function testAGuestKeyOnlyInTheQueryIsNeverPassedAsHeader(): void
     {
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => 'test-secret']));
 
-        self::assertNull($resolver->resolveFromRequest(new Request(['guest_key' => 'abcdefabcdefabcdefabcdefabcdefab'])));
+        self::assertNull($resolver->resolve(null, null));
     }
 
     public function testAMalformedGuestKeyHeaderIsIgnored(): void
     {
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => 'test-secret']));
         foreach (['short', str_repeat('z', 32), '0123456789abcdef0123456789abcdef00'] as $value) {
-            $request = new Request();
-            $request->headers->set(VisitorIdResolver::HEADER_NAME, $value);
-            self::assertNull($resolver->resolveFromRequest($request), $value);
+            self::assertNull($resolver->resolve($value, null), $value);
         }
     }
 
@@ -103,20 +91,19 @@ final class VisitorIdResolverTest extends TestCase
         $minted = $signer->mintVisitorId();
         $cookie = $signer->issueCookie($minted);
 
-        $request = new Request();
-        $request->cookies->set(VisitorIdResolver::COOKIE_NAME, $cookie?->getValue());
-        self::assertNull($verifier->resolveFromRequest($request));
+        self::assertNull($verifier->resolve(null, $cookie?->getValue()));
     }
 
     public function testWithoutTheSecretNoCookieIsIssuedOrAccepted(): void
     {
         $resolver = new VisitorIdResolver(FakeSettings::with(['visitor_secret' => null]));
         $response = new Response();
-        self::assertNotSame('', $resolver->ensureVisitorId(new Request(), $response));
+        self::assertNotSame('', $resolver->ensureVisitorId(null, null, $response));
         self::assertSame([], $response->headers->getCookies());
 
-        $request = new Request();
-        $request->cookies->set(VisitorIdResolver::COOKIE_NAME, 'ID.' . substr(hash_hmac('sha256', 'ID', ''), 0, 32));
-        self::assertNull($resolver->resolveFromRequest($request), 'a cookie signed with an empty secret is forged');
+        self::assertNull(
+            $resolver->resolve(null, 'ID.' . substr(hash_hmac('sha256', 'ID', ''), 0, 32)),
+            'a cookie signed with an empty secret is forged',
+        );
     }
 }

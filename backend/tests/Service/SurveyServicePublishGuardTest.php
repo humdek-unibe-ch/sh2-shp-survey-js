@@ -218,7 +218,7 @@ final class SurveyServicePublishGuardTest extends TestCase
 
         $this->buildService(completedRuns: 3)->restoreVersion($survey, 1, null);
 
-        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'v1 is current again');
+        self::assertSame(1, $survey->getPublishedVersion(), 'v1 is current again');
     }
 
     public function testRestoringAVersionRunsThePublishGuards(): void
@@ -233,7 +233,7 @@ final class SurveyServicePublishGuardTest extends TestCase
         } catch (\DomainException $e) {
             self::assertSame(422, $e->getCode());
         }
-        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'the version participants get is unchanged');
+        self::assertSame(1, $survey->getPublishedVersion(), 'the version participants get is unchanged');
     }
 
     public function testRestoringAVersionTheSurveyDoesNotHaveIsNotFound(): void
@@ -306,7 +306,7 @@ final class SurveyServicePublishGuardTest extends TestCase
     private function publishedIn(Survey $survey, SurveyVersion $version): void
     {
         self::assertSame($version->getRevision(), $this->history->record($survey, $version->getDefinition()));
-        $survey->setCurrentVersion($version);
+        $survey->setPublishedLiveCopy($version->getRevision(), $version->getDefinition());
     }
 
     private function setEntityId(object $entity, int $id): void

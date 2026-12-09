@@ -231,9 +231,9 @@ final class SurveyResponseDraftServiceTest extends TestCase
     private function survey(): Survey
     {
         $survey = new Survey('Test', 'SV_TEST');
-        $survey->setCurrentVersion(new SurveyVersion($survey, 1, ['pages' => [['name' => 'p1', 'elements' => [
+        $survey->setPublishedLiveCopy(1, ['pages' => [['name' => 'p1', 'elements' => [
             ['type' => 'text', 'name' => 'q1', 'title' => 'First'],
-        ]]]], null));
+        ]]]]);
         return $survey;
     }
 

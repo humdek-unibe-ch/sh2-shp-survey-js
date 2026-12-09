@@ -32,7 +32,7 @@ final class SurveyServiceDeleteTest extends TestCase
         $survey = new Survey('qa-delete', 'SV_QA0000000000DEL', []);
         (new \ReflectionProperty(Survey::class, 'id'))->setValue($survey, 12);
         $history = new SurveyHistory(new FakeJournal());
-        $survey->setCurrentVersion(new SurveyVersion($survey, $history->record($survey, ['title' => 'a']), ['title' => 'a']));
+        $survey->setPublishedLiveCopy($history->record($survey, ['title' => 'a']), ['title' => 'a']);
         $tables = $this->createMock(PluginDataTableInterface::class);
         $tables->method('findId')->willReturn(77);
         $tables->expects(self::once())->method('delete')->with('sh2-shp-survey-js', 'sh2_surveyjs_sv_qa0000000000del');
@@ -44,7 +44,7 @@ final class SurveyServiceDeleteTest extends TestCase
 
         $service->restore($survey);
         self::assertFalse($survey->isDeleted());
-        self::assertSame(1, $survey->getCurrentVersion()?->getRevision(), 'participants get the version they had');
+        self::assertSame(1, $survey->getPublishedVersion(), 'participants get the version they had');
         self::assertSame(['title' => 'a'], $history->find($survey, 1)?->getDefinition());
     }
 

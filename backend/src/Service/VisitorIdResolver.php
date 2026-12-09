@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace Humdek\SurveyJsBundle\Service;
 
 use Symfony\Component\HttpFoundation\Cookie;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,6 +25,10 @@ use Symfony\Component\HttpFoundation\Response;
  * participant. The "Anonymous + once-per-user" risk note documents
  * this trade-off. Surveys that require guaranteed unique participation
  * MUST also require authentication.
+ *
+ * Callers pass the guest-key header and cookie value as plain strings
+ * (from {@see \Humdek\SurveyJsBundle\Http\SurveyJsRequestContext}), never
+ * the HTTP request object.
  */
 final class VisitorIdResolver
 {
@@ -40,12 +43,12 @@ final class VisitorIdResolver
     }
 
     /**
-     * Returns the verified visitor id from the request, or `null` when
-     * the cookie is absent / corrupted. A missing / invalid cookie is
+     * Returns the verified visitor id from the guest-key header or cookie, or
+     * `null` when both are absent / corrupted. A missing / invalid value is
      * NOT a hard error — the caller should mint a fresh id with
      * {@see issueCookie()} and attach it to the response.
      */
-    public function resolveFromRequest(Request $request): ?string
+    public function resolve(?string $guestKeyHeader, ?string $cookieValue): ?string
     {
         // The web runtime sends its guest key as a header: the BFF drops
         // every cookie the backend sets, so the cookie never reaches a
@@ -54,16 +57,14 @@ final class VisitorIdResolver
         // The mobile app sends the header too, also from a browser (Expo web,
         // the CMS mobile preview): the host lets it through CORS because the
         // manifest declares it. A key in the URL is never read.
-        $key = $request->headers->get(self::HEADER_NAME);
-        if (is_string($key) && preg_match('/^[A-Fa-f0-9]{32}$/', $key) === 1) {
-            return strtoupper($key);
+        if (is_string($guestKeyHeader) && preg_match('/^[A-Fa-f0-9]{32}$/', $guestKeyHeader) === 1) {
+            return strtoupper($guestKeyHeader);
         }
 
-        $cookie = $request->cookies->get(self::COOKIE_NAME);
-        if (!is_string($cookie) || $cookie === '') {
+        if (!is_string($cookieValue) || $cookieValue === '') {
             return null;
         }
-        $parts = explode('.', $cookie, 2);
+        $parts = explode('.', $cookieValue, 2);
         if (count($parts) !== 2) {
             return null;
         }
@@ -107,13 +108,13 @@ final class VisitorIdResolver
     }
 
     /**
-     * Resolves the visitor id from the request or, if none exists,
+     * Resolves the visitor id from the header/cookie or, if none exists,
      * mints a fresh one and attaches the cookie to the supplied
      * response. Always returns a non-empty id.
      */
-    public function ensureVisitorId(Request $request, ?Response $response = null): string
+    public function ensureVisitorId(?string $guestKeyHeader, ?string $cookieValue, ?Response $response = null): string
     {
-        $existing = $this->resolveFromRequest($request);
+        $existing = $this->resolve($guestKeyHeader, $cookieValue);
         if ($existing !== null) {
             return $existing;
         }
@@ -129,9 +130,9 @@ final class VisitorIdResolver
      * compared, so nobody who reads the answers can act as the guest. The key
      * is a random 128-bit value, so a plain hash is enough.
      */
-    public function guestKeyHash(Request $request, Response $response): string
+    public function guestKeyHash(?string $guestKeyHeader, ?string $cookieValue, Response $response): string
     {
-        return self::hashOf($this->ensureVisitorId($request, $response));
+        return self::hashOf($this->ensureVisitorId($guestKeyHeader, $cookieValue, $response));
     }
 
     public static function hashOf(string $visitorId): string

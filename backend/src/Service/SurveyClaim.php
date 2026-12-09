@@ -8,8 +8,6 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Service;
 
-use Symfony\Component\HttpFoundation\Request;
-
 /**
  * The secret that makes a guest the owner of a response opened by a link code
  * (`auto_session_key`, `update_based_on`). The code names the row and travels
@@ -35,11 +33,10 @@ final class SurveyClaim
     {
     }
 
-    public static function fromRequest(Request $request): self
+    /** Builds from the claim-token header value (already shape-checked by the request context). */
+    public static function fromToken(?string $token): self
     {
-        $token = $request->headers->get(self::HEADER_NAME);
-
-        return new self(is_string($token) && preg_match('/^[a-f0-9]{64}$/', $token) === 1 ? $token : null);
+        return new self($token);
     }
 
     /**
