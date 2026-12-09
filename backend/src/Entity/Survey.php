@@ -11,7 +11,6 @@ namespace Humdek\SurveyJsBundle\Entity;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
-use Humdek\SurveyJsBundle\Service\SurveyVersion;
 
 /**
  * A survey owned by the plugin: its draft and the live copy of its published
@@ -19,6 +18,10 @@ use Humdek\SurveyJsBundle\Service\SurveyVersion;
  * ({@see \Humdek\SurveyJsBundle\Service\SurveyHistory}). Its responses are
  * rows of the core data table `sh2_surveyjs_<survey id>`. A deleted survey is
  * only marked and can be restored.
+ *
+ * The published revision number and definition live here as plain fields; a
+ * {@see \Humdek\SurveyJsBundle\Service\SurveyVersion} value is built by the
+ * service layer ({@see \Humdek\SurveyJsBundle\Service\SurveyVersion::of()}).
  */
 #[ORM\Entity(repositoryClass: SurveyRepository::class)]
 #[ORM\Table(name: 'surveys')]
@@ -133,17 +136,29 @@ class Survey
         return $this;
     }
 
-    /** The version participants get, from the live copy; null while unpublished. Its date and author are in the history. */
-    public function getCurrentVersion(): ?SurveyVersion
+    /** The published revision participants get; null while unpublished. */
+    public function getPublishedVersion(): ?int
     {
-        return $this->publishedVersion === null ? null : new SurveyVersion($this, $this->publishedVersion, $this->publishedDefinition ?? []);
+        return $this->publishedVersion;
     }
 
-    public function setCurrentVersion(SurveyVersion $version): self
+    /** @return array<string, mixed>|null the live SurveyJS JSON, or null while unpublished */
+    public function getPublishedDefinition(): ?array
     {
-        $this->publishedVersion = $version->getRevision();
-        $this->publishedDefinition = $version->getDefinition();
+        return $this->publishedDefinition;
+    }
+
+    /**
+     * Writes the live copy participants get (revision + definition).
+     *
+     * @param array<string, mixed> $definition
+     */
+    public function setPublishedLiveCopy(int $revision, array $definition): self
+    {
+        $this->publishedVersion = $revision;
+        $this->publishedDefinition = $definition;
         $this->touch();
+
         return $this;
     }
 

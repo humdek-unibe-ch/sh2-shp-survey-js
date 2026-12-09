@@ -33,7 +33,7 @@ final class SurveyDashboardService
             'surveyId' => $survey->getSurveyId(),
             'completedResponses' => $this->responses->list($survey, 0, 1, true)['total'],
             'totalResponses' => $this->responses->list($survey, 0, 1)['total'],
-            'currentVersionRevision' => $survey->getCurrentVersion()?->getRevision(),
+            'currentVersionRevision' => $survey->getPublishedVersion(),
         ];
     }
 
@@ -59,7 +59,7 @@ final class SurveyDashboardService
 
         return [
             'surveyId' => $survey->getSurveyId(),
-            'definition' => $survey->getCurrentVersion()?->getDefinition() ?? ['pages' => []],
+            'definition' => $survey->getPublishedDefinition() ?? ['pages' => []],
             'rows' => $rows,
         ];
     }

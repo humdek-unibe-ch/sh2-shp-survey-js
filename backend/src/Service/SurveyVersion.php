@@ -30,6 +30,14 @@ final class SurveyVersion
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    /** The live published version from the survey's copy, or null while unpublished. */
+    public static function of(Survey $survey): ?self
+    {
+        $revision = $survey->getPublishedVersion();
+
+        return $revision === null ? null : new self($survey, $revision, $survey->getPublishedDefinition() ?? []);
+    }
+
     public function getSurvey(): Survey
     {
         return $this->survey;

@@ -55,7 +55,7 @@ final class SurveyParticipantVersionTest extends TestCase
         (new \ReflectionProperty(Survey::class, 'id'))->setValue($survey, 12);
         $history = new SurveyHistory(new FakeJournal());
         foreach (['v1', 'v2', 'v3'] as $title) {
-            $survey->setCurrentVersion(new SurveyVersion($survey, $history->record($survey, ['title' => $title]), ['title' => $title]));
+            $survey->setPublishedLiveCopy($history->record($survey, ['title' => $title]), ['title' => $title]);
         }
         $resources = $this->createStub(PluginResourceServiceInterface::class);
         $resources->method('pinnedVersion')->willReturn($pinned);

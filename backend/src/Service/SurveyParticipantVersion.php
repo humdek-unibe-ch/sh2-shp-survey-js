@@ -31,7 +31,7 @@ final class SurveyParticipantVersion
 
     public function for(Survey $survey, ?int $userId): ?SurveyVersion
     {
-        $current = $survey->getCurrentVersion();
+        $current = SurveyVersion::of($survey);
         $surveyId = $survey->getId();
         if ($userId === null || $current === null || $surveyId === null) {
             return $current;
@@ -54,7 +54,7 @@ final class SurveyParticipantVersion
      */
     public function forLinkCode(Survey $survey, ?int $userId, ?SurveyResponseRecord $row): ?SurveyVersion
     {
-        $current = $survey->getCurrentVersion();
+        $current = SurveyVersion::of($survey);
 
         return $userId === null || $current === null ? $current : $this->versionOr($current, $survey, $row?->revision);
     }

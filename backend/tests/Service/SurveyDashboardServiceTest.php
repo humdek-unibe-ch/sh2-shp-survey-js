@@ -56,7 +56,7 @@ final class SurveyDashboardServiceTest extends TestCase
         $results = $service->buildResults($survey);
 
         self::assertSame('SV_TEST', $results['surveyId']);
-        self::assertSame($survey->getCurrentVersion()?->getDefinition(), $results['definition']);
+        self::assertSame($survey->getPublishedDefinition(), $results['definition']);
         self::assertCount(2, $results['rows']);
         $row = $results['rows'][0];
         self::assertSame(2, $row['record_id']);
@@ -84,7 +84,7 @@ final class SurveyDashboardServiceTest extends TestCase
         $survey = new Survey('Test', 'SV_TEST');
         $ref = new \ReflectionProperty(Survey::class, 'id');
         $ref->setValue($survey, 1);
-        $survey->setCurrentVersion(new SurveyVersion($survey, 1, ['pages' => [['name' => 'p1', 'elements' => []]]], null));
+        $survey->setPublishedLiveCopy(1, ['pages' => [['name' => 'p1', 'elements' => []]]]);
         return $survey;
     }
 
