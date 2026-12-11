@@ -3,7 +3,7 @@
 Audience: Non-technical users, admins, and operators.
 Status: active.
 Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-01.
+Last verified: 2026-12-10 (the plugin's default texts are system texts); 2026-12-01.
 Source of truth: Observable product behavior of the current build.
 
 This guide walks an editor through everything they can do with the
@@ -271,6 +271,15 @@ participant always knows when their answers were not sent.
 | Success Title / Success Message | After submitting (the same fields as a core form). |
 | Button - New Response | After submitting, a button to answer again. Never shown with once per user or once per schedule. |
 | Error Title / Error Message | When the answers could not be sent (empty: a default text). |
+
+The default texts ("Your answers could not be sent", "Survey unavailable",
+"This survey was already started on another device ...", "Save as PDF" and
+the plugin's other messages) are the plugin's own texts. They follow the
+visitor's language: translate them once for every survey on the **System
+texts** or **Translations** screen, where they are listed under
+`sh2-shp-survey-js` (for example `sh2-shp-survey-js.runtime.unavailable` on
+web, `sh2-shp-survey-js.mobile.unavailable` in the app). A text set on the
+section still wins.
 
 ---
 
