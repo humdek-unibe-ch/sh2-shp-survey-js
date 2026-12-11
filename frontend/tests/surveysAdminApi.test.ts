@@ -16,7 +16,7 @@ describe('admin API refusals', () => {
     });
 
     it('tells a draft saved by someone else apart, so the editor offers load or overwrite', async () => {
-        reply(409, { error: 'Draft has changed since it was loaded.', data: { reason: 'draft_conflict' } });
+        reply(409, { error: 'draft_conflict', message: 'Draft has changed since it was loaded.', data: { reason: 'draft_conflict' } });
 
         const error = await saveDraft(3, { definition: { pages: [] } }).catch((err: unknown) => err);
 
@@ -25,7 +25,11 @@ describe('admin API refusals', () => {
     });
 
     it('reports a refused publish of a renamed answered question with its own reason, not as a conflict', async () => {
-        reply(409, { error: 'Cannot publish: question name(s) "mood" already have stored responses…', data: { reason: 'answered_question_renamed' } });
+        reply(409, {
+            error: 'answered_question_renamed',
+            message: 'Cannot publish: question name(s) "mood" already have stored responses…',
+            data: { reason: 'answered_question_renamed' },
+        });
 
         const error = await publishVersion(3, { definition: { pages: [] } }).catch((err: unknown) => err);
 
@@ -33,11 +37,19 @@ describe('admin API refusals', () => {
     });
 
     it('has no reason when the server gives none', async () => {
-        reply(500, { error: 'Something broke.' });
+        reply(500, { error: 'internal_error', message: 'Something broke.' });
 
         const error = await saveDraft(3, { definition: { pages: [] } }).catch((err: unknown) => err);
 
         expect(error).toMatchObject({ status: 500, reason: null, message: 'Something broke.' });
+    });
+
+    it('shows the text of a refusal, never its code', async () => {
+        reply(404, { error: 'not_found', data: null });
+
+        const error = await saveDraft(3, { definition: { pages: [] } }).catch((err: unknown) => err);
+
+        expect(error).toMatchObject({ status: 404, message: 'HTTP 404' });
     });
 
     it('probes the licence health endpoint with include credentials', async () => {

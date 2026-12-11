@@ -98,11 +98,13 @@ export class SurveyApiError extends Error {
 }
 
 async function asJson<T>(res: Response): Promise<T> {
-    const body = (await res.json().catch(() => ({}))) as { data?: T; error?: string };
+    // `error` is the code a client branches on; `message` is the text an admin reads.
+    const body = (await res.json().catch(() => ({}))) as { data?: T; message?: string };
     if (!res.ok) {
         const data = body.data as { reason?: unknown } | null | undefined;
         const reason = typeof data?.reason === 'string' ? data.reason : null;
-        throw new SurveyApiError(body.error ?? `HTTP ${res.status}`, res.status, reason);
+        const message = typeof body.message === 'string' && body.message !== '' ? body.message : `HTTP ${res.status}`;
+        throw new SurveyApiError(message, res.status, reason);
     }
     if (body.data === undefined) {
         throw new Error('Response missing data envelope.');

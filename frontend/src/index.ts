@@ -59,7 +59,7 @@ export const PLUGIN_ID = 'sh2-shp-survey-js';
  * for every release; the publish script (`scripts/publish-to-registry.mjs`)
  * already enforces the same alignment server-side.
  */
-export const PLUGIN_VERSION = '0.5.0';
+export const PLUGIN_VERSION = '0.6.0';
 
 /**
  * Called by `PluginRuntime.registerOne()`. The runtime captures the
@@ -75,7 +75,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
     return definePlugin({
         id: PLUGIN_ID,
         version: PLUGIN_VERSION,
-        pluginApiVersion: '0.5.0',
+        pluginApiVersion: '0.6.0',
         styles: [
             {
                 name: 'surveyjs',

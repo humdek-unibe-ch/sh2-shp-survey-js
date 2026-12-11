@@ -232,7 +232,10 @@ export function SurveyRuntime({
                 setBridge(b);
             } catch (err) {
                 if (!cancelled) {
-                    setLifecycle({ kind: 'error', message: `SurveyJS runtime failed to load: ${(err as Error).message}` });
+                    setLifecycle({
+                        kind: 'error',
+                        message: runtimeText('runtime.load_failed', 'SurveyJS runtime failed to load: {{detail}}', { detail: (err as Error).message }),
+                    });
                 }
             }
         })();
@@ -278,7 +281,10 @@ export function SurveyRuntime({
                     setLifecycle({ kind: 'login-required' });
                     return;
                 }
-                setLifecycle({ kind: 'error', message: `Survey not available: ${err.message}` });
+                setLifecycle({
+                    kind: 'error',
+                    message: runtimeText('runtime.not_available', 'Survey not available: {{detail}}', { detail: err.message }),
+                });
             });
         return () => {
             cancelled = true;
@@ -517,22 +523,15 @@ export function SurveyRuntime({
     if (!surveyIdentifier) {
         return (
             <StateFrame>
-                <Alert color="yellow" title="Configuration error">
-                    The SurveyJS style is missing a selected survey on this section.
+                <Alert color="yellow" title={runtimeText('runtime.config_error_title', 'Configuration error')}>
+                    {runtimeText('runtime.survey_missing', 'The SurveyJS style is missing a selected survey on this section.')}
                 </Alert>
             </StateFrame>
         );
     }
 
     if (lifecycle.kind === 'error') {
-        const loadErrorTitle = stateMessageHtml(texts.loadError);
-        return (
-            <StateFrame>
-                <Alert color="red" role="alert" title={loadErrorTitle ? <MessageHtml html={loadErrorTitle} /> : 'Survey unavailable'}>
-                    {lifecycle.message}
-                </Alert>
-            </StateFrame>
-        );
+        return <SurveyUnavailable loadError={texts.loadError} message={lifecycle.message} />;
     }
 
     // These lifecycle states intentionally render before the generic
@@ -550,7 +549,10 @@ export function SurveyRuntime({
     }
 
     if (lifecycle.kind === 'started-elsewhere') {
-        return renderInfoBlock(stateMessageHtml(texts.startedElsewhere) !== null ? texts.startedElsewhere : STARTED_ELSEWHERE_TEXT, 'orange');
+        return renderInfoBlock(
+            stateMessageHtml(texts.startedElsewhere) !== null ? texts.startedElsewhere : runtimeText('runtime.started_elsewhere', STARTED_ELSEWHERE_TEXT),
+            'orange',
+        );
     }
 
     if (lifecycle.kind === 'timed-out') {
@@ -560,8 +562,11 @@ export function SurveyRuntime({
     if (lifecycle.kind === 'submit-failed') {
         return (
             <StateFrame>
-                <Alert color="red" role="alert" title={texts.errorTitle ?? 'Your answers could not be sent'}>
-                    <MessageHtml html={stateMessageHtml(texts.error) ?? 'Please try again later. Your answers so far are kept on this device.'} />
+                <Alert color="red" role="alert" title={texts.errorTitle ?? runtimeText('runtime.submit_failed_title', 'Your answers could not be sent')}>
+                    <MessageHtml
+                        html={stateMessageHtml(texts.error)
+                            ?? runtimeText('runtime.submit_failed_text', 'Please try again later. Your answers so far are kept on this device.')}
+                    />
                 </Alert>
             </StateFrame>
         );
@@ -622,8 +627,38 @@ function StateFrame({ children }: { children: React.ReactNode }): React.ReactEle
     return <Box py="md">{children}</Box>;
 }
 
-function MessageHtml({ html }: { html: string }): React.ReactElement {
-    return <Box dangerouslySetInnerHTML={{ __html: html }} />;
+/** CMS or user HTML, drawn only through the host sanitizer (SDK rule); without the host nothing is drawn. */
+export function MessageHtml({ html }: { html: string }): React.ReactElement {
+    const sanitize = getPluginApi()?.sanitizeHtml;
+    return <Box dangerouslySetInnerHTML={{ __html: sanitize ? sanitize(html, 'inline') : '' }} />;
+}
+
+/** The load error: the section's title, else the plugin's text; the reason below it. */
+export function SurveyUnavailable({ loadError, message }: { loadError: string | null; message: string }): React.ReactElement {
+    const title = stateMessageHtml(loadError);
+    return (
+        <StateFrame>
+            <Alert color="red" role="alert" title={title ? <MessageHtml html={title} /> : runtimeText('runtime.unavailable', 'Survey unavailable')}>
+                {message}
+            </Alert>
+        </StateFrame>
+    );
+}
+
+/**
+ * The plugin's text `key` (manifest `texts`) in the visitor's language from the
+ * host; `english` (its shipped default) when there is no host or the host does
+ * not know the text yet (it answers with the key).
+ */
+export function runtimeText(key: string, english: string, params?: Readonly<Record<string, string | number>>): string {
+    const api = getPluginApi();
+    const value = typeof api?.text === 'function' ? api.text(key, params) : '';
+    if (value !== '' && value !== key) {
+        return value;
+    }
+    return params === undefined
+        ? english
+        : english.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
 }
 
 /** A step's message instead of the survey; nothing when the section leaves its text empty. */
@@ -646,7 +681,7 @@ function renderBusy(label: string | null): React.ReactElement {
     return (
         <StateFrame>
             <Stack align="center" gap="xs" role="status" aria-busy="true">
-                <Loader size="md" aria-label={label ?? 'Loading'} />
+                <Loader size="md" aria-label={label ?? runtimeText('runtime.loading', 'Loading')} />
                 {label && <Text>{label}</Text>}
             </Stack>
         </StateFrame>
@@ -791,7 +826,7 @@ function registerSavePdfButton(
     // browser print dialog, which lets the user "Save as PDF" too.
     model.addNavigationItem({
         id: 'sh2-save-pdf',
-        title: 'Save as PDF',
+        title: runtimeText('runtime.save_pdf', 'Save as PDF'),
         action: () => {
             void exportSurveyAsPdf(model, bridge, readRuntimeLicenseKey());
         },

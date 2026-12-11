@@ -37,10 +37,13 @@ export interface IRuntimeFileBridge {
     fileUrl?: (url: string) => string | null;
 }
 
-/** The server's reason for a refused upload (wrong type, too large, not your response), shown to the participant. */
+/**
+ * The server's text for a refused upload (wrong type, too large, not your response), shown to the participant:
+ * the envelope's `message`; its `error` is a code and never shown.
+ */
 export function uploadErrorMessage(error: unknown): string {
-    const body = (error as { body?: { error?: unknown } } | null)?.body;
-    return typeof body?.error === 'string' && body.error !== '' ? body.error : 'The file could not be uploaded.';
+    const body = (error as { body?: { message?: unknown } } | null)?.body;
+    return typeof body?.message === 'string' && body.message !== '' ? body.message : 'The file could not be uploaded.';
 }
 
 /**

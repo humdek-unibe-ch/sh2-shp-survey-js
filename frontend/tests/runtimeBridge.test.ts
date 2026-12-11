@@ -43,7 +43,9 @@ describe('survey file bridge', () => {
 
     it('tells the participant why an upload was refused', async () => {
         const { model, fire } = fakeModel();
-        const refused = Object.assign(new Error('HTTP 422'), { body: { error: 'File type not allowed. Allowed types: jpg, png' } });
+        const refused = Object.assign(new Error('HTTP 422'), {
+            body: { error: 'file_invalid', message: 'File type not allowed. Allowed types: jpg, png' },
+        });
         registerCustomQuestionRuntime(model, { surveyKey: 'SV_1', responseIdProvider: () => 'R_1', uploadFile: () => Promise.reject(refused) });
         const callback = vi.fn();
         fire('onUploadFiles', { files: [new File(['MZ'], 'run.exe')], name: 'photo', callback });
