@@ -7,6 +7,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Version **0.6.0** (breaking: plugin API `0.6.0`, `@selfhelp/shared` `^1.38.0`).
+
+Task `2026-12-04-text-store` part 7: the plugin's texts through the host.
+
+### Changed (breaking)
+- Requires SelfHelp core 0.3.0 (plugin API 0.6.0).
+- **`pluginApiVersion` is `0.6.0`.** `plugin.json` declares 32 `texts`
+  (`format: text`): 10 `runtime.*` for the web runtime, 22 `mobile.*` for the
+  app shell and its WebView, each with its English `default`. The host prefixes
+  the plugin id; administrators translate them on the System texts and
+  Translations screens. The vendored `docs/plugins/plugin-manifest.schema.json`
+  matches the host schema byte for byte. Peer `@selfhelp/shared` is `^1.38.0`.
+- **The runtime's own messages follow the visitor's language.** The web runtime
+  reads them through `api.text()` (`runtimeText` in `runtime/SurveyRuntime.tsx`),
+  the app through the optional `host.text()` with the full key; a text set on
+  the section still wins, and without a host text the English default shows.
+  The WebView keeps no English text of its own: the shell posts every text in
+  `INIT`.
+- **Section HTML is drawn only through the host's sanitizer (F221).** The web
+  runtime's `MessageHtml` renders `api.sanitizeHtml(html, 'inline')`; without
+  the host it draws nothing.
+- **Every error answer carries a code in `error` and its text in `message`.**
+  `SurveyJsReplies::failure($error, $message, $status, $reason)` (for example
+  `not_found`, `body_not_json`, `request_invalid`; a refusal with a
+  `data.reason` uses it as its code) and `SurveyJsReplies::refused()` for a
+  caught `ServiceException` (its code and catalogue key). The plugin's own
+  `ServiceException`s use `withText`: `too_many_uploads`, `section_required`,
+  `section_other_survey`. The admin screens and the upload questions show
+  `message`, never `error`; `data.reason` is unchanged.
+
 ### Changed
 - **Changed (refactor, task `2026-12-08-architecture-cleanup`, part 4):** plugin
   layer breaks cleared. `ServiceException` is in the Deptrac `PluginApi` layer;
