@@ -104,6 +104,7 @@ export function SurveyWebviewApp(): React.ReactElement {
     const localeRef = useRef<string | null>(null);
     const colorSchemeRef = useRef<TColorScheme>('light');
     const loadedRef = useRef<TSurveyLoaded | null>(null);
+    const textsRef = useRef<ISurveyTexts | null>(null);
 
     useEffect(() => {
         const bridge = createRuntimeBridge((message) => handleHostMessage(message));
@@ -137,6 +138,7 @@ export function SurveyWebviewApp(): React.ReactElement {
     function handleHostMessage(message: THostToWebviewMessage): void {
         switch (message.type) {
             case 'INIT':
+                textsRef.current = message.texts;
                 setTexts(message.texts);
                 localeRef.current = message.locale;
                 colorSchemeRef.current = message.theme ?? 'light';
@@ -225,17 +227,17 @@ export function SurveyWebviewApp(): React.ReactElement {
             responseIdProvider: () => controller.ensureResponseId(),
             uploadFile: (questionName, file) => {
                 const calls = hostCallsRef.current;
-                if (!calls) return Promise.reject(new Error('The app is not ready.'));
+                if (!calls) return Promise.reject(new Error(textsRef.current?.appNotReady ?? ''));
                 const progress = {
                     responseId: controller.ensureResponseId(),
                     pageNo: nextModel.currentPageNo,
                     data: nextModel.data as Record<string, unknown>,
                     locale: nextModel.locale,
                 };
-                // `body.error` is where the shared code reads the server's reason.
+                // `body.message` is where the shared code reads the server's text.
                 return calls.upload(progress, questionName, file).catch((error: unknown) => {
-                    const message = error instanceof Error ? error.message : 'The file could not be uploaded.';
-                    throw Object.assign(new Error(message), { body: { error: message } });
+                    const message = error instanceof Error && error.message !== '' ? error.message : textsRef.current?.uploadFailed ?? '';
+                    throw Object.assign(new Error(message), { body: { message } });
                 });
             },
             beforeRecording: askForMicrophone,
@@ -308,9 +310,9 @@ function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, o
     switch (lifecycle) {
         case 'booting':
         case 'loading':
-            return <Busy label={text(texts?.loading)} />;
+            return <Busy label={text(texts?.loading)} hiddenLabel={texts?.loadingLabel ?? ''} />;
         case 'submitting':
-            return <Busy label={text(texts?.submitting)} hiddenLabel="Sending" />;
+            return <Busy label={text(texts?.submitting)} hiddenLabel={texts?.sendingLabel ?? ''} />;
         case 'submitted': {
             const title = text(texts?.successTitle);
             const message = sectionHtml(texts?.success);
@@ -336,23 +338,23 @@ function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, o
             return (
                 <div className="sh2-survey-status sh2-survey-status--error" role="alert">
                     <div className="sh2-survey-status__title">
-                        {text(texts?.errorTitle) ?? 'Your answers could not be sent'}
+                        {text(texts?.errorTitle)}
                     </div>
-                    <MessageHtml html={sectionHtml(texts?.error) ?? 'Please try again later.'} onLinkClick={onLinkClick} />
+                    <MessageHtml html={sectionHtml(texts?.error) ?? sectionHtml(texts?.submitFailedText) ?? ''} onLinkClick={onLinkClick} />
                 </div>
             );
         case 'locked':
             return <Message html={sectionHtml(texts?.done)} onLinkClick={onLinkClick} />;
         case 'started-elsewhere':
-            return <Message html={sectionHtml(texts?.startedElsewhere) ?? 'This survey was already started on another device or by someone else. To continue, open it where it was started.'} onLinkClick={onLinkClick} />;
+            return <Message html={sectionHtml(texts?.startedElsewhere)} onLinkClick={onLinkClick} />;
         case 'not-active':
             return <Message html={sectionHtml(texts?.notActive)} onLinkClick={onLinkClick} />;
         case 'timed-out':
             return <Message html={sectionHtml(texts?.timeout)} onLinkClick={onLinkClick} />;
         case 'session-expired':
-            return <PlainMessage text="Your session has expired. Please reopen this page to continue." />;
+            return <PlainMessage text={texts?.sessionExpiredReopen ?? ''} />;
         case 'error':
-            return <PlainMessage text={statusText ?? 'The survey could not be displayed.'} />;
+            return <PlainMessage text={statusText ?? texts?.notDisplayed ?? ''} />;
         default:
             return null;
     }
@@ -387,7 +389,7 @@ function PlainMessage({ text }: { text: string }): React.ReactElement {
 }
 
 /** The spinner, with the section's text under it when there is one. */
-function Busy({ label, hiddenLabel = 'Loading' }: { label: string | null; hiddenLabel?: string }): React.ReactElement {
+function Busy({ label, hiddenLabel }: { label: string | null; hiddenLabel: string }): React.ReactElement {
     return (
         <div className="sh2-survey-status" role="status" aria-live="polite" aria-busy="true">
             <span className="sh2-survey-spinner" aria-hidden="true" />

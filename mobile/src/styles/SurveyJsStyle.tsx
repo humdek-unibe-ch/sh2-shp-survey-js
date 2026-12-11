@@ -58,12 +58,7 @@ import { runtimeHtmlFor } from '../webview/htmlAsset';
 import type { IWebViewTransportProps } from './transport/contract';
 import { sectionText } from '../runtime/lifecycle';
 import { surveyLocaleOf } from '../../../frontend/src/runtime/surveyLocale';
-import {
-    buildTextsFromSection,
-    extractSurveyId,
-    type ISectionLike,
-    type ISurveyTexts,
-} from './section';
+import { buildSurveyTexts, extractSurveyId, hostText, type ISectionLike } from './section';
 
 /** The typed page the host passes (`IPluginStylePage` of plugin API 0.3). */
 interface ISurveyHostPage {
@@ -107,24 +102,12 @@ export function hostUi(host: IMobileHostServices | null): ISurveyHostUi | null {
  * one is reported, never degraded around. Exported for the tests.
  */
 export function missingHostFeature(host: IMobileHostServices | null): string | null {
-    if (host === null) {
-        return 'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.';
-    }
-    if (typeof host.navigate !== 'function') {
-        return 'SurveyJS needs host navigation (update the SelfHelp mobile app).';
-    }
-    if (hostUi(host) === null) {
-        return 'SurveyJS needs the app UI adapters (update the SelfHelp mobile app).';
-    }
-    if (typeof host.requestPermission !== 'function') {
-        return 'SurveyJS needs host permission requests (update the SelfHelp mobile app).';
-    }
-    if (typeof host.upload !== 'function') {
-        return 'SurveyJS needs host file uploads (update the SelfHelp mobile app).';
-    }
-    if (typeof host.getPluginStorage !== 'function') {
-        return 'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).';
-    }
+    if (host === null) return hostText(null, 'mobile.needs_newer_app');
+    if (typeof host.navigate !== 'function') return hostText(host, 'mobile.needs_navigation');
+    if (hostUi(host) === null) return hostText(host, 'mobile.needs_ui_adapters');
+    if (typeof host.requestPermission !== 'function') return hostText(host, 'mobile.needs_permissions');
+    if (typeof host.upload !== 'function') return hostText(host, 'mobile.needs_uploads');
+    if (typeof host.getPluginStorage !== 'function') return hostText(host, 'mobile.needs_storage');
     return null;
 }
 
@@ -236,7 +219,6 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
         () => (pageId !== null && pageId > 0 && sectionId > 0 ? { pageId, sectionId } : null),
         [pageId, sectionId],
     );
-    const texts = useMemo(() => buildTextsFromSection(section), [section]);
     const surveyLocale = surveyLocaleOf(page?.locale);
     const surveyLocaleRef = useRef(surveyLocale);
     surveyLocaleRef.current = surveyLocale;
@@ -244,6 +226,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const host = useMemo<IMobileHostServices | null>(() => getMobileHostServices(), []);
+    const texts = useMemo(() => buildSurveyTexts(section, host), [section, host]);
     const hostGap = useMemo(() => missingHostFeature(host), [host]);
     const ui = useMemo(() => hostUi(host), [host]);
     const html = useMemo(() => runtimeHtmlFor(host?.apiBaseUrl() ?? null), [host]);
@@ -279,7 +262,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
         }
         setState({
             kind: 'error',
-            message: `SurveyJS needs host navigation to open "${action.target}". Please update the SelfHelp mobile app.`,
+            message: hostText(host, 'mobile.needs_navigation_to', { target: action.target }),
         });
     }, [host]);
 
@@ -375,7 +358,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
                             type: 'SUBMIT_RESULT',
                             ok: false,
                             reason,
-                            message: err instanceof Error ? err.message : 'Submission failed.',
+                            message: err instanceof Error ? err.message : hostText(host, 'mobile.submission_failed'),
                         });
                     }
                     return;
@@ -405,7 +388,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
                             type: 'UPLOAD_RESULT',
                             requestId,
                             ok: false,
-                            message: err instanceof Error ? err.message : 'The file could not be uploaded.',
+                            message: err instanceof Error ? err.message : texts.uploadFailed,
                         });
                     }
                     return;
@@ -484,7 +467,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
 
     if (!surveyKey) {
         return (
-            <Notice ui={ui} tone="warning" text="The SurveyJS section is missing a selected survey." />
+            <Notice ui={ui} tone="warning" text={hostText(host, 'mobile.survey_missing')} />
         );
     }
     if (hostGap !== null) {
@@ -501,7 +484,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
             <Notice
                 ui={ui}
                 tone="warning"
-                text="SurveyJS needs the typed page from the host (id, locale, colour scheme)."
+                text={hostText(host, 'mobile.needs_page')}
             />
         );
     }
@@ -515,7 +498,7 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
             <Notice
                 ui={ui}
                 tone="neutral"
-                text={frameText(texts.sessionExpired, 'Your session has expired. Please sign in again to continue.')}
+                text={frameText(texts.sessionExpired, hostText(host, 'mobile.session_expired'))}
             />
         );
     }
@@ -523,9 +506,9 @@ export function SurveyJsStyle({ section, values: _values, page }: ISurveyJsStyle
         return (
             <SurveyErrorBox
                 ui={ui}
-                title={frameText(texts.loadError, 'Survey unavailable')}
+                title={frameText(texts.loadError, hostText(host, 'mobile.unavailable'))}
                 message={state.message}
-                retryLabel={frameText(texts.retry, 'Retry')}
+                retryLabel={frameText(texts.retry, hostText(host, 'mobile.retry'))}
                 onRetry={retry}
             />
         );
