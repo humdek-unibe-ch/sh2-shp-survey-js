@@ -39,8 +39,8 @@ const manifest = JSON.parse(
     apiRoutes: Array<{ name: string; path: string; methods: string[]; public?: boolean; permission?: string; permissions?: string[] }>;
 };
 
-/** The first core with the plugin data doors this version uses (plugin API 0.3.0). */
-const CURRENT_CORE = '0.2.0';
+/** The first core with the texts and the error contract this version uses (plugin API 0.6.0). */
+const CURRENT_CORE = '0.3.0';
 
 interface Semver { major: number; minor: number; patch: number; pre?: string }
 
@@ -90,8 +90,9 @@ describe('SurveyJS plugin.json release contract', () => {
 
     it('resolves against the current 0.x core version scheme (not legacy 8.x/1.x)', () => {
         expect(satisfies(CURRENT_CORE, manifest.compatibility.selfhelp)).toBe(true);
-        // A later core patch still resolves; a core without the doors does not.
-        expect(satisfies('0.2.99', manifest.compatibility.selfhelp)).toBe(true);
+        // A later core patch still resolves; a core without the text store does not.
+        expect(satisfies('0.3.99', manifest.compatibility.selfhelp)).toBe(true);
+        expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(false);
         expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
     });
 
@@ -100,13 +101,13 @@ describe('SurveyJS plugin.json release contract', () => {
         // axis is an open-ended minimum; breaking plugin-facing changes are
         // signalled via pluginApiVersion, and retroactive breakage via the registry
         // blocked flag / advisories. A closed upper bound would wrongly block every
-        // future core minor. The floor is the first core with the plugin API 0.3.0
-        // doors this version uses.
-        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.2.0');
-        expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(true);
+        // future core minor. The floor is the first core with the plugin API 0.6.0
+        // texts and the error contract this version uses.
+        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.3.0');
+        expect(satisfies('0.3.0', manifest.compatibility.selfhelp)).toBe(true);
         expect(satisfies('1.0.0', manifest.compatibility.selfhelp)).toBe(true);
         // Below the declared floor still fails.
-        expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
+        expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(false);
     });
 
     it('declares the dual-axis mobile compatibility for the Manager gate', () => {
