@@ -345,13 +345,85 @@ namespace App\Entity {
 
 namespace App\Exception {
     if (!\class_exists(ServiceException::class, false)) {
-        /** Mirrors the host service exception the doors throw (the code is the HTTP status). */
+        /**
+         * Mirrors the host service exception the doors throw: the message is the answer's `error` code, the code
+         * the HTTP status; a visitor text is a catalogue key (`keyed`), an admin text a fixed English text (`withText`).
+         */
         class ServiceException extends \Exception
         {
-            /** @param array<string, mixed>|null $data */
-            public function __construct(string $message, int $code = 400, ?array $data = null)
-            {
+            public const CODE_PATTERN = '/^[a-z][a-z0-9_]{0,63}$/';
+
+            /** @var array<string, mixed>|null */
+            private ?array $data;
+
+            /** @var array<string, mixed> */
+            private array $messageParams;
+
+            /**
+             * @param array<string, mixed>|null $data
+             * @param array<string, mixed> $messageParams
+             */
+            public function __construct(
+                string $message,
+                int $code = 400,
+                ?array $data = null,
+                private readonly ?string $messageKey = null,
+                array $messageParams = [],
+                private readonly ?string $text = null,
+            ) {
+                self::assertCode($message);
                 parent::__construct($message, $code);
+                $this->data = $data;
+                $this->messageParams = $messageParams;
+            }
+
+            /**
+             * @param array<string, mixed>|null $data
+             * @param array<string, mixed> $messageParams
+             */
+            public static function keyed(string $error, string $messageKey, int $code = 400, ?array $data = null, array $messageParams = []): self
+            {
+                return new self($error, $code, $data, $messageKey, $messageParams);
+            }
+
+            /** @param array<string, mixed>|null $data */
+            public static function withText(string $error, string $text, int $code = 400, ?array $data = null): self
+            {
+                return new self($error, $code, $data, null, [], $text);
+            }
+
+            /** @return array<string, mixed>|null */
+            public function getData(): ?array
+            {
+                return $this->data;
+            }
+
+            public function getMessageKey(): ?string
+            {
+                return $this->messageKey;
+            }
+
+            /** @return array<string, mixed> */
+            public function getMessageParams(): array
+            {
+                return $this->messageParams;
+            }
+
+            public function getText(): ?string
+            {
+                return $this->text;
+            }
+
+            public function displayText(): string
+            {
+                return $this->text ?? $this->getMessage();
+            }
+
+            public static function assertCode(string $error): void
+            {
+                if (preg_match(self::CODE_PATTERN, $error) !== 1) {
+                    throw new \InvalidArgumentException(sprintf('A ServiceException carries a code, not a sentence: "%s"', $error));
+                }
             }
         }
     }
@@ -528,11 +600,18 @@ namespace App\Service\Core {
             }
 
             /**
+             * `$error` is a code (`ServiceException::CODE_PATTERN`); `message` is the catalogue text of
+             * `$messageKey`, else `$message` (the stub answers the key itself, as the host does for a missing text).
+             *
              * @param list<string>|null $validationErrors
+             * @param array<string, mixed> $meta
+             * @param array<string, mixed> $messageParams
              */
-            public function formatError(string $error, int $status = 400, mixed $data = null, ?array $validationErrors = null): \Symfony\Component\HttpFoundation\JsonResponse
+            public function formatError(string $error, int $status = 400, mixed $data = null, ?array $validationErrors = null, array $meta = [], ?string $message = null, ?string $messageKey = null, array $messageParams = []): \Symfony\Component\HttpFoundation\JsonResponse
             {
-                return new \Symfony\Component\HttpFoundation\JsonResponse(['status' => $status, 'message' => 'Error', 'error' => $error, 'logged_in' => false, 'meta' => [], 'data' => $data, 'validation' => $validationErrors], $status);
+                \App\Exception\ServiceException::assertCode($error);
+
+                return new \Symfony\Component\HttpFoundation\JsonResponse(['status' => $status, 'message' => $messageKey ?? $message ?? 'Error', 'error' => $error, 'logged_in' => false, 'meta' => $meta + ['message_key' => $messageKey], 'data' => $data, 'validation' => $validationErrors], $status);
             }
         }
     }
