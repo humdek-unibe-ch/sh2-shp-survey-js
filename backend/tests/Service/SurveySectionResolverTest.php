@@ -138,7 +138,7 @@ final class SurveySectionResolverTest extends TestCase
         $this->fields = ['survey_id' => [1 => '43']];
 
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('another survey');
+        $this->expectExceptionMessage('section_other_survey');
         $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], $this->surveyWithId(42));
     }
 
@@ -155,9 +155,14 @@ final class SurveySectionResolverTest extends TestCase
     {
         $this->fields = ['survey_id' => [1 => 'SV_OTHER']];
 
-        $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('another survey');
-        $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
+        try {
+            $this->resolver()->resolve(['page_id' => '7', 'section_id' => '5'], new Survey('Test', 'SV_TEST'));
+            self::fail('a section showing another survey must be refused');
+        } catch (ServiceException $e) {
+            self::assertSame('section_other_survey', $e->getMessage());
+            self::assertSame('The section shows another survey.', $e->getText());
+            self::assertSame(400, $e->getCode());
+        }
     }
 
     public function testThePageSectionAndPreviewGoToTheCoreAccessCheck(): void

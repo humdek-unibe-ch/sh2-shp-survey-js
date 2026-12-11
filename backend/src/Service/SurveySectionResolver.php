@@ -74,13 +74,13 @@ class SurveySectionResolver
         $pageId = self::positiveInt($params['page_id'] ?? null);
         $sectionId = self::positiveInt($params['section_id'] ?? null);
         if ($pageId === null || $sectionId === null) {
-            throw new ServiceException('page_id and section_id are required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('section_required', 'page_id and section_id are required.', Response::HTTP_BAD_REQUEST);
         }
         $preview = in_array($params['preview'] ?? null, [true, 1, '1', 'true'], true);
         $scope = $this->access->forSection($pageId, $sectionId, self::STYLE_NAME, $preview);
 
         if (!self::names(self::sectionSurvey($scope), $survey)) {
-            throw new ServiceException('The section shows another survey.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('section_other_survey', 'The section shows another survey.', Response::HTTP_BAD_REQUEST);
         }
 
         $languageId = self::positiveInt($params['language_id'] ?? null) ?? 1;

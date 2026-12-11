@@ -235,7 +235,7 @@ class SurveyResponseStore
             throw new \RuntimeException('The survey has no data table yet.');
         }
         if (count($record->uploadedFiles) >= self::MAX_UPLOADS) {
-            throw new ServiceException(sprintf('A response may hold at most %d uploaded files.', self::MAX_UPLOADS), 400);
+            throw ServiceException::withText('too_many_uploads', sprintf('A response may hold at most %d uploaded files.', self::MAX_UPLOADS), 400);
         }
         $key = $this->files->store(self::PLUGIN_ID, $tableName, $record->recordId, $questionName, $file);
         $this->tables->markFileColumns(self::PLUGIN_ID, $tableName, [self::COL_UPLOADS]);

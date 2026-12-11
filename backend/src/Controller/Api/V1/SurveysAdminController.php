@@ -89,7 +89,7 @@ final class SurveysAdminController
         $definition = is_array($body['definition'] ?? null) ? $body['definition'] : [];
         $userId = $this->access->userId();
         if (trim($name) === '') {
-            return $this->replies->failure('name is required.', 422);
+            return $this->replies->failure('name_required', 'name is required.', 422);
         }
         $survey = $this->surveyService->createSurvey(trim($name), $definition, $userId);
         $this->access->changed($survey, false);
@@ -100,7 +100,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
@@ -112,7 +112,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
             return $this->forbidden();
@@ -142,13 +142,13 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::DELETE)) {
             return $this->forbidden();
         }
         if ($this->responseStore->hasDataTable($survey) && !$this->access->canOnResponses($survey, SurveyAccessService::DELETE)) {
-            return $this->replies->failure('Deleting the survey deletes its answers, which needs the delete grant on its data table.', 403);
+            return $this->replies->failure('answers_delete_forbidden', 'Deleting the survey deletes its answers, which needs the delete grant on its data table.', 403);
         }
         $this->surveyService->delete($survey);
         // Not the host's `deleted()`: that removes the grants, and a restored survey needs them.
@@ -161,7 +161,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->find($id);
         if (!$survey instanceof Survey || !$survey->isDeleted()) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::DELETE)) {
             return $this->forbidden();
@@ -172,7 +172,7 @@ final class SurveysAdminController
             if ($e->getCode() !== 409) {
                 throw $e;
             }
-            return $this->replies->failure('Another data table now has the name of the answers of this survey. Delete that table in Data first.', 409, self::REASON_ANSWERS_NAME_TAKEN);
+            return $this->replies->failure(self::REASON_ANSWERS_NAME_TAKEN, 'Another data table now has the name of the answers of this survey. Delete that table in Data first.', 409, self::REASON_ANSWERS_NAME_TAKEN);
         }
         $this->access->changed($survey, true);
         return $this->replies->success($this->summarize($survey));
@@ -182,7 +182,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
             return $this->forbidden();
@@ -195,7 +195,7 @@ final class SurveysAdminController
         $userId = $this->access->userId();
         if (array_key_exists('definition', $body)) {
             if (!is_array($body['definition'])) {
-                return $this->replies->failure('definition must be an object.', 422);
+                return $this->replies->failure('definition_invalid', 'definition must be an object.', 422);
             }
             try {
                 $this->surveyService->saveDraft(
@@ -207,7 +207,7 @@ final class SurveysAdminController
                 );
             } catch (\DomainException $e) {
                 if ($e->getCode() === 409) {
-                    return $this->replies->failure($e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
+                    return $this->replies->failure(self::REASON_DRAFT_CONFLICT, $e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
                 }
                 throw $e;
             }
@@ -219,11 +219,11 @@ final class SurveysAdminController
         } catch (\DomainException $e) {
             // 409: a question with answers renamed or removed (issue #56).
             if ($e->getCode() === 409) {
-                return $this->replies->failure($e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED);
+                return $this->replies->failure(self::REASON_ANSWERED_QUESTION_RENAMED, $e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED);
             }
             // 422: a question takes a name the system uses as a column.
             if ($e->getCode() === 422) {
-                return $this->replies->failure($e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME);
+                return $this->replies->failure(self::REASON_RESERVED_QUESTION_NAME, $e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME);
             }
             throw $e;
         }
@@ -242,7 +242,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
             return $this->forbidden();
@@ -254,7 +254,7 @@ final class SurveysAdminController
         $body = $this->decode($request);
         $definition = is_array($body['definition'] ?? null) ? $body['definition'] : null;
         if (!is_array($definition)) {
-            return $this->replies->failure('definition required.', 422);
+            return $this->replies->failure('definition_required', 'definition required.', 422);
         }
         try {
             $this->surveyService->saveDraft(
@@ -266,7 +266,7 @@ final class SurveysAdminController
             );
         } catch (\DomainException $e) {
             if ($e->getCode() === 409) {
-                return $this->replies->failure($e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
+                return $this->replies->failure(self::REASON_DRAFT_CONFLICT, $e->getMessage(), 409, self::REASON_DRAFT_CONFLICT);
             }
             throw $e;
         }
@@ -280,7 +280,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
@@ -297,7 +297,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::UPDATE)) {
             return $this->forbidden();
@@ -306,9 +306,9 @@ final class SurveysAdminController
             $this->surveyService->restoreVersion($survey, $versionId, $this->access->userId());
         } catch (\DomainException $e) {
             return match ($e->getCode()) {
-                404 => $this->replies->failure('Not found.', 404),
-                409 => $this->replies->failure($e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED),
-                422 => $this->replies->failure($e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME),
+                404 => $this->replies->failure('not_found', 'Not found.', 404),
+                409 => $this->replies->failure(self::REASON_ANSWERED_QUESTION_RENAMED, $e->getMessage(), 409, self::REASON_ANSWERED_QUESTION_RENAMED),
+                422 => $this->replies->failure(self::REASON_RESERVED_QUESTION_NAME, $e->getMessage(), 422, self::REASON_RESERVED_QUESTION_NAME),
                 default => throw $e,
             };
         }
@@ -328,14 +328,14 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
         }
         $version = $this->history->find($survey, $versionId);
         if ($version === null) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         return $this->replies->success([
             ...$this->versionSummary($version, $this->versionAuthors->forVersions([$version])[$version->getRevision()]),
@@ -347,7 +347,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->can($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
@@ -359,11 +359,11 @@ final class SurveysAdminController
         $body = $this->decode($request);
         $state = (string) ($body['state'] ?? 'editing');
         if (!in_array($state, ['editing', 'idle', 'left'], true)) {
-            return $this->replies->failure('Invalid state.', 422);
+            return $this->replies->failure('state_invalid', 'Invalid state.', 422);
         }
         $userId = $this->access->userId();
         if ($userId === null) {
-            return $this->replies->failure('Authenticated user required.', 401);
+            return $this->replies->failure('authentication_required', 'Authenticated user required.', 401);
         }
         $this->realtime->surveyEditingPresence($survey, $userId, $this->editors->displayName($userId), $state);
         // `userId` lets the editor drop its own presence events from the topic.
@@ -374,7 +374,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->canReadAnswers($survey)) {
             return $this->forbidden();
@@ -391,7 +391,7 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->canReadAnswers($survey)) {
             return $this->forbidden();
@@ -424,14 +424,14 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->canOnResponses($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
         }
         $record = $this->resolveResponse($survey, $rid);
         if ($record === null) {
-            return $this->replies->failure('Response not found.', 404);
+            return $this->replies->failure('response_not_found', 'Response not found.', 404);
         }
 
         return $this->pdfService->renderResponse($survey, $record);
@@ -445,14 +445,14 @@ final class SurveysAdminController
     {
         $survey = $this->surveyService->findLive($id);
         if (!$survey instanceof Survey) {
-            return $this->replies->failure('Not found.', 404);
+            return $this->replies->failure('not_found', 'Not found.', 404);
         }
         if (!$this->access->canOnResponses($survey, SurveyAccessService::READ)) {
             return $this->forbidden();
         }
         $record = $this->resolveResponse($survey, $rid);
         if ($record === null) {
-            return $this->replies->failure('Response not found.', 404);
+            return $this->replies->failure('response_not_found', 'Response not found.', 404);
         }
 
         return $this->replies->success([
@@ -591,7 +591,7 @@ final class SurveysAdminController
 
     private function forbidden(): JsonResponse
     {
-        return $this->replies->failure('You have no grant on this survey.', 403);
+        return $this->replies->failure('no_grant', 'You have no grant on this survey.', 403);
     }
 
     /** A response of this survey by record id (digits) or response id. */

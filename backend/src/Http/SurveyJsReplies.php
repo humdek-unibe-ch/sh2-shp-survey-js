@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Humdek\SurveyJsBundle\Http;
 
+use App\Exception\ServiceException;
 use App\Service\Core\ApiResponseFormatter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,11 +31,28 @@ final class SurveyJsReplies
         return $this->into($response, $this->formatter->formatSuccess($data, null, $status, false, true));
     }
 
-    public function failure(string $message, int $status, ?string $reason = null, ?JsonResponse $response = null, mixed $data = null): JsonResponse
+    /**
+     * An error answer: `$error` is the code clients branch on (`ServiceException::CODE_PATTERN`), `$message` the
+     * text a person reads. `$reason` is the `data.reason` the plugin's clients read.
+     */
+    public function failure(string $error, string $message, int $status, ?string $reason = null, ?JsonResponse $response = null, mixed $data = null): JsonResponse
     {
         $data ??= $reason !== null ? ['reason' => $reason] : null;
 
-        return $this->into($response, $this->formatter->formatError($message, $status, $data));
+        return $this->into($response, $this->formatter->formatError($error, $status, $data, message: $message));
+    }
+
+    /** The error answer for a refused service call: its code, and its catalogue text or its fixed text. */
+    public function refused(ServiceException $e, int $status, ?string $reason = null, ?JsonResponse $response = null): JsonResponse
+    {
+        return $this->into($response, $this->formatter->formatError(
+            $e->getMessage(),
+            $status,
+            $reason !== null ? ['reason' => $reason] : null,
+            message: $e->getText(),
+            messageKey: $e->getMessageKey(),
+            messageParams: $e->getMessageParams(),
+        ));
     }
 
     /**
@@ -50,10 +68,10 @@ final class SurveyJsReplies
             return null;
         }
         if ($errors === ['The request body is not JSON.']) {
-            return $this->into($response, $this->formatter->formatError('The request body is not JSON.', Response::HTTP_BAD_REQUEST));
+            return $this->into($response, $this->formatter->formatError('body_not_json', Response::HTTP_BAD_REQUEST, message: 'The request body is not JSON.'));
         }
 
-        return $this->into($response, $this->formatter->formatError('Invalid request', Response::HTTP_BAD_REQUEST, null, $errors));
+        return $this->into($response, $this->formatter->formatError('request_invalid', Response::HTTP_BAD_REQUEST, null, $errors, message: 'Invalid request'));
     }
 
     private function into(?JsonResponse $response, JsonResponse $envelope): JsonResponse
