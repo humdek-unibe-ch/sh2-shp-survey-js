@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * `build-shplugin.mjs` — packages this plugin into a `.shplugin`
+ * `build-tpfwbplugin.mjs` — packages this plugin into a `.tpfwbplugin`
  * archive that the host can install via the unified
  * `POST /admin/plugins/install` endpoint.
  *
@@ -29,10 +29,10 @@ SPDX-License-Identifier: MPL-2.0
  *   3. Fall back to `connected` when no mode is declared anywhere.
  *
  * This plugin's `plugin.json#archive.mode` is `"connected"`, so a bare
- * `node scripts/build-shplugin.mjs` produces a connected archive unless
+ * `node scripts/build-tpfwbplugin.mjs` produces a connected archive unless
  * `--mode standalone` overrides it.
  *
- * Layout produced under `dist/shplugin/<id>-<version>/`:
+ * Layout produced under `dist/tpfwbplugin/<id>-<version>/`:
  *
  *   plugin.json
  *   signature.json              {keyId, signature, signedPayload}
@@ -65,14 +65,14 @@ SPDX-License-Identifier: MPL-2.0
  * rejected as a zip-slip / signed-payload-smuggling defence.
  *
  * Output:
- *   dist/<id>-<version>.shplugin     — deterministic ZIP archive
+ *   dist/<id>-<version>.tpfwbplugin     — deterministic ZIP archive
  *
  * Steps:
  *   1. Build the frontend runtime via `npm --prefix frontend run build:runtime`.
  *   2. (--mode standalone) Validate publisher contract: the repo-root
  *      composer.json#{name,version} must equal plugin.json#backend.
  *      composer.package + plugin.json#version. Stage backend/package/.
- *   3. Stage every emitted runtime file under `dist/shplugin/<id>-<version>/`
+ *   3. Stage every emitted runtime file under `dist/tpfwbplugin/<id>-<version>/`
  *      — mirror `frontend/dist/` into `artifacts/` so plugin.esm.js
  *      *and* every Vite-emitted chunk land in the archive.
  *   4. Compute SHA-256s for every file under artifacts/ + backend/
@@ -85,13 +85,13 @@ SPDX-License-Identifier: MPL-2.0
  *   8. Write `archive.mode` (and `archive.backend` for standalone) into
  *      the staged + final plugin.json so the host validator sees the
  *      same metadata that was signed.
- *   9. ZIP into `dist/<id>-<version>.shplugin` (sorted entries).
+ *   9. ZIP into `dist/<id>-<version>.tpfwbplugin` (sorted entries).
  *  10. Self-validate: recompute checksums and assert match.
  *  11. Print absolute path of the produced archive.
  *
  * Required env (one of):
- *   SELFHELP_SIGNING_KEY      + SELFHELP_SIGNING_KEY_ID  (CI)
- *   SELFHELP_PLUGIN_DEV_SIGNING_KEY                                    (local; keyId=dev)
+ *   TPFWB_SIGNING_KEY      + TPFWB_SIGNING_KEY_ID  (CI)
+ *   TPFWB_PLUGIN_DEV_SIGNING_KEY                                    (local; keyId=dev)
  *
  * The script auto-loads `<plugin-root>/.env` when present (via Node 22's
  * `process.loadEnvFile`) so authors can keep the dev keypair next to
@@ -124,7 +124,7 @@ const FRONTEND_DIR = path.join(PLUGIN_ROOT, 'frontend');
 const DIST_DIR = path.join(PLUGIN_ROOT, 'dist');
 
 // Load `.env` from the plugin root before anything reads
-// `process.env`, so SELFHELP_PLUGIN_*_SIGNING_KEY can live in a
+// `process.env`, so TPFWB_PLUGIN_*_SIGNING_KEY can live in a
 // gitignored `.env` next to plugin.json instead of being exported in
 // every shell. Real process-env values still win — CI secrets injected
 // into the workflow run override `.env` automatically.
@@ -135,7 +135,7 @@ const args = parseArgs(process.argv.slice(2));
 try {
     await main();
 } catch (err) {
-    process.stderr.write(`build-shplugin: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`build-tpfwbplugin: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
 }
 
@@ -158,10 +158,10 @@ async function main() {
         throw new Error(`Unsupported --mode "${mode}" (expected "connected" or "standalone").`);
     }
 
-    const stageRoot = path.join(DIST_DIR, 'shplugin', `${id}-${version}`);
+    const stageRoot = path.join(DIST_DIR, 'tpfwbplugin', `${id}-${version}`);
     const artifactsDir = path.join(stageRoot, 'artifacts');
     const backendStageDir = path.join(stageRoot, 'backend', 'package');
-    const archivePath = path.join(DIST_DIR, `${id}-${version}.shplugin`);
+    const archivePath = path.join(DIST_DIR, `${id}-${version}.tpfwbplugin`);
 
     log(`Plugin: ${id}@${version}`);
     log(`Mode:   ${mode}`);
@@ -436,7 +436,7 @@ function stageBackendPackage(pluginRoot, backendStageDir, pluginVersion, expecte
         // The host validator already rejects this (defence-in-depth on
         // top of `composer require --no-scripts`). Fail fast here so the
         // publisher doesn't ship an archive the host will reject.
-        log('        WARNING: backend/composer.json declares a "scripts" block — the host validator will reject this unless SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 is set.');
+        log('        WARNING: backend/composer.json declares a "scripts" block — the host validator will reject this unless TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 is set.');
     }
 
     mkdirSync(backendStageDir, { recursive: true });
@@ -609,16 +609,16 @@ function computeBackendPackageHash(sums) {
 
 function resolveSignScript() {
     // Same resolution contract as publish-to-registry.mjs: explicit
-    // SELFHELP_REGISTRY_PATH wins, sibling checkout is the default.
-    const registryRoot = process.env.SELFHELP_REGISTRY_PATH
-        ? path.resolve(process.env.SELFHELP_REGISTRY_PATH)
-        : path.resolve(PLUGIN_ROOT, '..', 'sh2-plugin-registry');
+    // TPFWB_REGISTRY_PATH wins, sibling checkout is the default.
+    const registryRoot = process.env.TPFWB_REGISTRY_PATH
+        ? path.resolve(process.env.TPFWB_REGISTRY_PATH)
+        : path.resolve(PLUGIN_ROOT, '..', 'tpfwb-registry');
     const script = path.join(registryRoot, 'scripts', 'sign.mjs');
     if (existsSync(script)) return script;
     throw new Error(
         `Could not locate sign.mjs (looked at ${script}). ` +
-            `Clone https://github.com/humdek-unibe-ch/sh2-plugin-registry beside this plugin ` +
-            `or set SELFHELP_REGISTRY_PATH to your registry checkout.`,
+            `Clone https://github.com/humdek-unibe-ch/tpfwb-registry beside this plugin ` +
+            `or set TPFWB_REGISTRY_PATH to your registry checkout.`,
     );
 }
 
@@ -651,7 +651,7 @@ function zipDirectory(srcDir, destZip) {
     let offset = 0;
 
     for (const rel of files) {
-        // Normalise to forward slashes — required by the .shplugin spec
+        // Normalise to forward slashes — required by the .tpfwbplugin spec
         // and by PluginArchiveValidator's SHA256SUMS prefix check.
         const entryName = rel.split(path.sep).join('/');
         const nameBytes = Buffer.from(entryName, 'utf8');
@@ -766,7 +766,7 @@ function parseArgs(rest) {
 }
 
 function log(msg) {
-    process.stderr.write(`[build-shplugin] ${msg}\n`);
+    process.stderr.write(`[build-tpfwbplugin] ${msg}\n`);
 }
 
 /**
@@ -855,7 +855,7 @@ function writeJsonFile(filePath, data) {
  * `process.loadEnvFile` when present and silently no-ops if the file
  * does not exist or Node is older than 20.12. Real process-env values
  * always win — `.env` only fills in the gaps so plugin authors don't
- * have to export `SELFHELP_PLUGIN_*_SIGNING_KEY` in every shell.
+ * have to export `TPFWB_PLUGIN_*_SIGNING_KEY` in every shell.
  */
 function loadDotEnv(envPath) {
     if (typeof process.loadEnvFile !== 'function') return;
@@ -863,7 +863,7 @@ function loadDotEnv(envPath) {
         process.loadEnvFile(envPath);
     } catch (err) {
         if (err && err.code && err.code !== 'ENOENT') {
-            process.stderr.write(`[build-shplugin] could not read ${envPath}: ${err.code}\n`);
+            process.stderr.write(`[build-tpfwbplugin] could not read ${envPath}: ${err.code}\n`);
         }
     }
 }

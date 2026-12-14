@@ -12,7 +12,7 @@ SPDX-License-Identifier: MPL-2.0
  * than rebuilding the whole library bundle on every save.
  *
  * The host still consumes a stable entrypoint URL:
- *   http://localhost:5174/sh2-shp-survey-js/plugin.esm.js
+ *   http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js
  *
  * We also keep the lightweight SSE reload endpoint used by the host
  * PluginRuntime, because the host page does not run Vite's HMR client
@@ -31,17 +31,17 @@ const PLUGIN_ROOT = path.resolve(SCRIPT_DIR, '..');
 const FRONTEND_DIR = path.join(PLUGIN_ROOT, 'frontend');
 const FRONTEND_DIST_DIR = path.join(FRONTEND_DIR, 'dist');
 const FRONTEND_PACKAGE_JSON = path.join(FRONTEND_DIR, 'package.json');
-const BASE_PATH = '/sh2-shp-survey-js/';
+const BASE_PATH = '/tpfwb-pl-survey_js/';
 const ENTRYPOINT_PATH = `${BASE_PATH}plugin.esm.js`;
 const STYLESHEET_PATH = `${BASE_PATH}plugin.css`;
-const RELOAD_PATH = `${BASE_PATH}__selfhelp_plugin_reload`;
-const PORT = Number(process.env.SELFHELP_SURVEYJS_RUNTIME_PORT ?? 5174);
+const RELOAD_PATH = `${BASE_PATH}__tpfwb_plugin_reload`;
+const PORT = Number(process.env.TPFWB_SURVEYJS_RUNTIME_PORT ?? 5174);
 const HOST_FRONTEND_ORIGIN = (
-    process.env.SELFHELP_FRONTEND_ORIGIN ??
+    process.env.TPFWB_FRONTEND_ORIGIN ??
     process.env.NEXT_PUBLIC_APP_URL ??
     'http://localhost:3000'
 ).replace(/\/+$/, '');
-// Mirror of @selfhelp/shared/plugin-sdk's
+// Mirror of @tpfwb/shared/plugin-sdk's
 // PLUGIN_RUNTIME_SHIM_BASE_PATH. Kept as a literal here because the
 // dev runtime is a plain .mjs script and pulling the constant out of
 // the shared package would force a CJS/ESM interop dance that is not
@@ -53,7 +53,7 @@ const HOST_RUNTIME_SHIM_PREFIX = '/api/plugins/runtime-shim/';
 
 const clients = new Set();
 
-const DEBUG = process.env.SELFHELP_DEV_RUNTIME_DEBUG === '1'
+const DEBUG = process.env.TPFWB_DEV_RUNTIME_DEBUG === '1'
     || process.argv.includes('--debug');
 
 function debug(message) {
@@ -115,7 +115,7 @@ server.listen(PORT, () => {
     if (DEBUG) {
         process.stdout.write('Diagnostic mode: ON (watcher events + path filters will be logged)\n');
     } else {
-        process.stdout.write('Tip: set SELFHELP_DEV_RUNTIME_DEBUG=1 (or pass --debug) to trace watcher events.\n');
+        process.stdout.write('Tip: set TPFWB_DEV_RUNTIME_DEBUG=1 (or pass --debug) to trace watcher events.\n');
     }
 });
 

@@ -11,9 +11,9 @@ SPDX-License-Identifier: MPL-2.0
  *
  * Two modes:
  *
- *   Default (.shplugin upload — recommended)
- *     1. node scripts/build-shplugin.mjs         → dist/<id>-<ver>.shplugin
- *     2. POST .shplugin to the local host's
+ *   Default (.tpfwbplugin upload — recommended)
+ *     1. node scripts/build-tpfwbplugin.mjs         → dist/<id>-<ver>.tpfwbplugin
+ *     2. POST .tpfwbplugin to the local host's
  *        /cms-api/v1/admin/plugins/install endpoint (multipart;
  *        source=archive). The host queues an InstallPluginMessage on
  *        the `plugin_ops` Messenger transport.
@@ -24,14 +24,14 @@ SPDX-License-Identifier: MPL-2.0
  *   --symlink (dev fast-path)
  *     1. write a temporary plugin.json with backend.composer.repository
  *        pointing at <plugin>
- *     2. php bin/console selfhelp:plugin:install|update <temp plugin.json>
+ *     2. php bin/console tpfwb:plugin:install|update <temp plugin.json>
  *     3. messenger:consume (unless --skip-consume)
  *
  * The dev fast-path intentionally does NOT touch the host root
  * composer.json/composer.lock. The host worker installs the plugin into
  * var/plugin-composer/, the isolated plugin Composer root.
  *
- * Required env (default flow): SELFHELP_ADMIN_TOKEN (or --token).
+ * Required env (default flow): TPFWB_ADMIN_TOKEN (or --token).
  *
  * Auto-loads `<plugin-root>/.env` (Node 22 `process.loadEnvFile`)
  * before reading any *_SIGNING_KEY / *_ADMIN_TOKEN value.
@@ -70,35 +70,35 @@ async function main(opts) {
     if (!pluginId || !version) throw new Error('plugin.json missing id or version.');
 
     const backendPath = resolveBackendPath(opts.backend);
-    const apiBase = opts['api-base'] || process.env.SELFHELP_API_BASE || 'http://localhost:8000';
+    const apiBase = opts['api-base'] || process.env.TPFWB_API_BASE || 'http://localhost:8000';
 
     step(`Plugin:        ${pluginId}@${version}`);
     step(`Backend path:  ${backendPath}`);
-    step(`Mode:          ${opts.symlink ? 'symlink (dev)' : '.shplugin upload'}`);
+    step(`Mode:          ${opts.symlink ? 'symlink (dev)' : '.tpfwbplugin upload'}`);
 
     if (opts.symlink) {
         await runSymlinkMode({ pluginId, version, manifestPath, backendPath, opts });
         return;
     }
 
-    const token = opts.token || process.env.SELFHELP_ADMIN_TOKEN || '';
+    const token = opts.token || process.env.TPFWB_ADMIN_TOKEN || '';
     if (!token) {
         throw new Error(
-            'Admin JWT required. Pass --token <jwt> or set SELFHELP_ADMIN_TOKEN ' +
+            'Admin JWT required. Pass --token <jwt> or set TPFWB_ADMIN_TOKEN ' +
                 '(can live in <plugin>/.env — see .env.example).',
         );
     }
 
-    step('Building .shplugin archive');
-    const buildArgs = [path.join(SCRIPT_DIR, 'build-shplugin.mjs')];
+    step('Building .tpfwbplugin archive');
+    const buildArgs = [path.join(SCRIPT_DIR, 'build-tpfwbplugin.mjs')];
     if (opts['skip-build']) buildArgs.push('--skip-build');
     runStreaming('node', buildArgs);
-    const archive = path.join(PLUGIN_ROOT, 'dist', `${pluginId}-${version}.shplugin`);
+    const archive = path.join(PLUGIN_ROOT, 'dist', `${pluginId}-${version}.tpfwbplugin`);
     if (!existsSync(archive)) throw new Error(`Expected archive missing: ${archive}`);
     ok(`Built ${archive}`);
 
     const installUrl = `${apiBase.replace(/\/+$/, '')}/cms-api/v1/admin/plugins/install`;
-    step(`Uploading .shplugin to ${installUrl}`);
+    step(`Uploading .tpfwbplugin to ${installUrl}`);
     const opId = await postArchive(installUrl, token, archive);
     ok(`Operation #${opId} queued.`);
 
@@ -129,8 +129,8 @@ async function runSymlinkMode({ pluginId, version, manifestPath, backendPath, op
 
     if (installedVersion === targetVersion) {
         step(`Plugin already installed at ${targetVersion}; reattaching local checkout`);
-        runStreaming('php', ['bin/console', 'selfhelp:plugin:uninstall', pluginId], { cwd: backendPath });
-        ok('selfhelp:plugin:uninstall dispatched.');
+        runStreaming('php', ['bin/console', 'tpfwb:plugin:uninstall', pluginId], { cwd: backendPath });
+        ok('tpfwb:plugin:uninstall dispatched.');
 
         if (opts['skip-consume']) {
             throw new Error(
@@ -142,15 +142,15 @@ async function runSymlinkMode({ pluginId, version, manifestPath, backendPath, op
         drainPluginOpsQueue(backendPath, 'Plugin uninstalled from the current host state.');
 
         step('Invoking host CLI installer for local reattach');
-        runStreaming('php', ['bin/console', 'selfhelp:plugin:install', installManifestPath], { cwd: backendPath });
-        ok('selfhelp:plugin:install dispatched.');
+        runStreaming('php', ['bin/console', 'tpfwb:plugin:install', installManifestPath], { cwd: backendPath });
+        ok('tpfwb:plugin:install dispatched.');
 
         drainPluginOpsQueue(backendPath, 'Plugin reinstalled from the local checkout.');
     } else {
         const installed = installedVersion !== null;
         step(installed ? 'Invoking host CLI updater' : 'Invoking host CLI installer');
-        runStreaming('php', ['bin/console', installed ? 'selfhelp:plugin:update' : 'selfhelp:plugin:install', installManifestPath], { cwd: backendPath });
-        ok(installed ? 'selfhelp:plugin:update dispatched.' : 'selfhelp:plugin:install dispatched.');
+        runStreaming('php', ['bin/console', installed ? 'tpfwb:plugin:update' : 'tpfwb:plugin:install', installManifestPath], { cwd: backendPath });
+        ok(installed ? 'tpfwb:plugin:update dispatched.' : 'tpfwb:plugin:install dispatched.');
 
         if (opts['skip-consume']) {
             warn('Skipped messenger:consume (--skip-consume). Run it manually to finalise the install.');
@@ -160,7 +160,7 @@ async function runSymlinkMode({ pluginId, version, manifestPath, backendPath, op
     }
 
     step('Enabling plugin');
-    runStreaming('php', ['bin/console', 'selfhelp:plugin:enable', pluginId], { cwd: backendPath });
+    runStreaming('php', ['bin/console', 'tpfwb:plugin:enable', pluginId], { cwd: backendPath });
     ok('Plugin enabled.');
 
     process.stdout.write(
@@ -169,10 +169,10 @@ async function runSymlinkMode({ pluginId, version, manifestPath, backendPath, op
 }
 
 function resolveBackendPath(explicit) {
-    const candidate = explicit || process.env.SELFHELP_BACKEND_PATH || path.resolve(PLUGIN_ROOT, '..', '..', 'sh-selfhelp_backend');
+    const candidate = explicit || process.env.TPFWB_BACKEND_PATH || path.resolve(PLUGIN_ROOT, '..', '..', 'tpfwb-backend');
     if (!existsSync(candidate)) {
         throw new Error(
-            `Backend path '${candidate}' not found. Pass --backend <abs-path> or set SELFHELP_BACKEND_PATH.`,
+            `Backend path '${candidate}' not found. Pass --backend <abs-path> or set TPFWB_BACKEND_PATH.`,
         );
     }
     return candidate;
@@ -247,14 +247,14 @@ function prepareSymlinkManifest(manifestPath, packageRoot) {
         url: packageRoot,
     };
 
-    const dir = mkdtempSync(path.join(tmpdir(), 'selfhelp-surveyjs-install-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'tpfwb-surveyjs-install-'));
     const out = path.join(dir, 'plugin.json');
     writeFileSync(out, JSON.stringify(manifest, null, 4) + '\n', 'utf8');
     return out;
 }
 
 function getInstalledVersion(pluginId, backendPath) {
-    const result = spawnSync('php', ['bin/console', 'selfhelp:plugin:status', pluginId, '--no-ansi'], {
+    const result = spawnSync('php', ['bin/console', 'tpfwb:plugin:status', pluginId, '--no-ansi'], {
         cwd: backendPath,
         encoding: 'utf8',
         shell: false,
@@ -320,29 +320,29 @@ function warn(msg) { process.stdout.write(`    \x1b[33m!!\x1b[0m  ${msg}\n`); }
 function printUsage() {
     process.stdout.write(`Usage: node scripts/install-local.mjs [options]
 
-Default mode (.shplugin upload):
-  Builds the .shplugin, uploads it to the local host's
+Default mode (.tpfwbplugin upload):
+  Builds the .tpfwbplugin, uploads it to the local host's
   /cms-api/v1/admin/plugins/install endpoint, drains the
   plugin_ops Messenger queue inline.
 
-  --token <jwt>        Admin JWT bearer token (or SELFHELP_ADMIN_TOKEN
+  --token <jwt>        Admin JWT bearer token (or TPFWB_ADMIN_TOKEN
                        env / .env entry).
   --api-base <url>     Host base URL (default http://localhost:8000 or
-                       SELFHELP_API_BASE).
-  --skip-build         Skip the frontend build inside build-shplugin.mjs.
+                       TPFWB_API_BASE).
+  --skip-build         Skip the frontend build inside build-tpfwbplugin.mjs.
   --skip-consume       Skip messenger:consume after the upload.
 
 Symlink mode (dev fast-path):
-  --symlink            Skip the .shplugin build + upload. Pass a temporary
+  --symlink            Skip the .tpfwbplugin build + upload. Pass a temporary
                        path-repo manifest to the CLI installer/updater.
                        Host root Composer files are not modified. If the
                        same version is already installed, the script
                        reattaches the local checkout via uninstall+install.
 
 Common options:
-  --backend <path>     Path to the sh-selfhelp_backend checkout
-                       (default: ../../sh-selfhelp_backend; or
-                       SELFHELP_BACKEND_PATH env).
+  --backend <path>     Path to the tpfwb-backend checkout
+                       (default: ../../tpfwb-backend; or
+                       TPFWB_BACKEND_PATH env).
   -h, --help           Show this help.
 `);
 }

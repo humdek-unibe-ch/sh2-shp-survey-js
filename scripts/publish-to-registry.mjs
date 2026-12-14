@@ -10,13 +10,13 @@ SPDX-License-Identifier: MPL-2.0
  * Git Bash, WSL, macOS and Linux all run the same code path.
  *
  * Pipeline (unified registry contract — multi-version plugin release refs):
- *   1. node scripts/build-shplugin.mjs   → dist/<id>-<ver>.shplugin (signed)
+ *   1. node scripts/build-tpfwbplugin.mjs   → dist/<id>-<ver>.tpfwbplugin (signed)
  *   2. <registry>/scripts/build-plugin-release.mjs → unsigned plugin-release doc
  *      (maps the manifest axes onto compatibility.core/pluginApi, pins the
  *      archive sha256), then <registry>/scripts/sign-release.mjs Ed25519-signs it
  *      → <registry>/releases/plugins/<id>-<ver>.json.
  *   3. Copy plugin.json to <registry>/manifests/<id>-<ver>.json.
- *   4. Copy dist/<id>-<ver>.shplugin to <registry>/artifacts/<id>-<ver>.shplugin
+ *   4. Copy dist/<id>-<ver>.tpfwbplugin to <registry>/artifacts/<id>-<ver>.tpfwbplugin
  *      (the install artifact the backend downloads + extracts; it self-hosts the
  *      runtime, so the loose ESM bundle is no longer published to the registry).
  *   5. Add the release REF to <registry>/registry.json plugins[] (multi-version:
@@ -26,8 +26,8 @@ SPDX-License-Identifier: MPL-2.0
  *      --notes-file CHANGELOG.md`.
  *
  * Required env (one of):
- *   SELFHELP_SIGNING_KEY        + SELFHELP_SIGNING_KEY_ID
- *   SELFHELP_PLUGIN_DEV_SIGNING_KEY    (local dev — keyId=dev; rejected
+ *   TPFWB_SIGNING_KEY        + TPFWB_SIGNING_KEY_ID
+ *   TPFWB_PLUGIN_DEV_SIGNING_KEY    (local dev — keyId=dev; rejected
  *                                       on `official`/`reviewed` plugins
  *                                       outside APP_ENV=dev).
  *
@@ -79,7 +79,7 @@ async function main(opts) {
     if (!pluginId || !version) throw new Error('plugin.json missing id or version.');
 
     const registryPath = resolveRegistryPath(opts.registry);
-    const archive = path.join(PLUGIN_ROOT, 'dist', `${pluginId}-${version}.shplugin`);
+    const archive = path.join(PLUGIN_ROOT, 'dist', `${pluginId}-${version}.tpfwbplugin`);
 
     step(`Plugin id:       ${pluginId}`);
     step(`Plugin version:  ${version}`);
@@ -89,8 +89,8 @@ async function main(opts) {
         step(`Archive mode:    ${mode}`);
     }
 
-    step('Building .shplugin archive');
-    const buildArgs = [path.join(SCRIPT_DIR, 'build-shplugin.mjs')];
+    step('Building .tpfwbplugin archive');
+    const buildArgs = [path.join(SCRIPT_DIR, 'build-tpfwbplugin.mjs')];
     if (opts['skip-build']) buildArgs.push('--skip-build');
     if (mode !== null) buildArgs.push('--mode', mode);
     runStreaming('node', buildArgs);
@@ -103,20 +103,20 @@ async function main(opts) {
     // archiveUrl + checksum-verifies it at install).
     const registryBaseUrl = resolveRegistryBaseUrl({
         cliValue: opts['registry-base-url'],
-        envValue: process.env.SELFHELP_REGISTRY_BASE_URL,
+        envValue: process.env.TPFWB_REGISTRY_BASE_URL,
         registryPath,
     });
     step(`Registry baseUrl: ${registryBaseUrl}`);
 
     // Unified registry contract: the registry publishes a release REF in
     // registry.json (multi-version: one per published version) pointing at a
-    // signed plugin-release document. The .shplugin is the install artifact the
+    // signed plugin-release document. The .tpfwbplugin is the install artifact the
     // backend downloads + extracts (it self-hosts the runtime), so the registry
     // hosts the archive + manifest, not the loose ESM bundle.
     const archiveSha256 = sha256OfFile(archive);
     const relReleaseUrl = path.posix.join('releases', 'plugins', `${pluginId}-${version}.json`);
     const relManifestUrl = path.posix.join('manifests', `${pluginId}-${version}.json`);
-    const relArchiveUrl = path.posix.join('artifacts', `${pluginId}-${version}.shplugin`);
+    const relArchiveUrl = path.posix.join('artifacts', `${pluginId}-${version}.tpfwbplugin`);
     const archiveUrl = joinAbsoluteUrl(registryBaseUrl, relArchiveUrl);
     const manifestUrl = joinAbsoluteUrl(registryBaseUrl, relManifestUrl);
 
@@ -138,7 +138,7 @@ async function main(opts) {
     const signReleaseScript = path.join(registryPath, 'scripts', 'sign-release.mjs');
     for (const helper of [buildReleaseScript, signReleaseScript]) {
         if (!existsSync(helper)) {
-            throw new Error(`Expected registry helper missing: ${helper}. Update the sh2-plugin-registry checkout.`);
+            throw new Error(`Expected registry helper missing: ${helper}. Update the tpfwb-registry checkout.`);
         }
     }
     mkdirSync(path.dirname(destRelease), { recursive: true });
@@ -153,7 +153,7 @@ async function main(opts) {
         '--manifest-url', manifestUrl,
         '--out', destRelease,
     ]);
-    // 2. sign it in place (SELFHELP_SIGNING_KEY/_ID from env, else dev key).
+    // 2. sign it in place (TPFWB_SIGNING_KEY/_ID from env, else dev key).
     runStreaming('node', [signReleaseScript, '--input', destRelease]);
     ok(`Signed ${relReleaseUrl}`);
 
@@ -161,7 +161,7 @@ async function main(opts) {
     mkdirSync(path.dirname(destArchive), { recursive: true });
     copyFileSync(manifestPath, destManifest);
     copyFileSync(archive, destArchive);
-    ok('Copied manifest + .shplugin archive into the registry.');
+    ok('Copied manifest + .tpfwbplugin archive into the registry.');
 
     addPluginRef(registryJson, { id: pluginId, version, channel, releaseUrl: relReleaseUrl });
     ok(`Updated ${registryJson}`);
@@ -190,7 +190,7 @@ async function main(opts) {
         if (existsSync(changelog)) notesArgs.push('--notes-file', changelog);
         step(`Creating GitHub Release v${version}`);
         runStreaming('gh', ['release', 'create', `v${version}`, archive, ...notesArgs], { cwd: PLUGIN_ROOT });
-        ok('Release published; .shplugin attached as asset.');
+        ok('Release published; .tpfwbplugin attached as asset.');
     }
 
     process.stdout.write(`\nDONE.\n`);
@@ -200,7 +200,7 @@ async function main(opts) {
     process.stdout.write(`Manifest copy:  ${destManifest}\n`);
     process.stdout.write(`Archive copy:   ${destArchive}\n`);
     if (!opts.push) process.stdout.write('Hint: re-run with --push to push the registry commit.\n');
-    if (!opts.release) process.stdout.write('Hint: re-run with --release to also publish the .shplugin as a GH Release asset.\n');
+    if (!opts.release) process.stdout.write('Hint: re-run with --release to also publish the .tpfwbplugin as a GH Release asset.\n');
 }
 
 function addPluginRef(registryJsonPath, ref) {
@@ -226,12 +226,12 @@ function addPluginRef(registryJsonPath, ref) {
 
 function resolveRegistryPath(explicit) {
     const candidate = explicit
-        || process.env.SELFHELP_REGISTRY_PATH
-        || path.resolve(PLUGIN_ROOT, '..', 'sh2-plugin-registry');
+        || process.env.TPFWB_REGISTRY_PATH
+        || path.resolve(PLUGIN_ROOT, '..', 'tpfwb-registry');
     if (!existsSync(candidate)) {
         throw new Error(
             `Registry path '${candidate}' not found. Pass --registry <abs-path> or set ` +
-                `SELFHELP_REGISTRY_PATH; clone https://github.com/humdek-unibe-ch/sh2-plugin-registry as a sibling.`,
+                `TPFWB_REGISTRY_PATH; clone https://github.com/humdek-unibe-ch/tpfwb-registry as a sibling.`,
         );
     }
     return candidate;
@@ -242,7 +242,7 @@ function resolveRegistryPath(explicit) {
  *
  * Resolution order (highest priority first):
  *   1. `--registry-base-url <https://.../>` CLI flag.
- *   2. `SELFHELP_REGISTRY_BASE_URL` environment variable.
+ *   2. `TPFWB_REGISTRY_BASE_URL` environment variable.
  *   3. `baseUrl` field declared at the top of `<registryPath>/registry.json`.
  *
  * Throws when none of those is set, because relative `entrypointUrl`
@@ -259,7 +259,7 @@ function resolveRegistryBaseUrl({ cliValue, envValue, registryPath }) {
         throw new Error(
             'Could not determine the registry base URL. Set the `baseUrl` field at the top of '
             + `${path.join(registryPath, 'registry.json')}, or pass --registry-base-url <https://.../>, `
-            + 'or export SELFHELP_REGISTRY_BASE_URL=<https://.../>.',
+            + 'or export TPFWB_REGISTRY_BASE_URL=<https://.../>.',
         );
     }
     if (!/^https?:\/\//i.test(candidate)) {
@@ -341,31 +341,31 @@ function warn(msg) { process.stdout.write(`    \x1b[33m!!\x1b[0m  ${msg}\n`); }
 function printUsage() {
     process.stdout.write(`Usage: node scripts/publish-to-registry.mjs [options]
 
-Builds + signs the .shplugin, copies the manifest + runtime artifacts
-into the sibling sh2-plugin-registry checkout, splices the signed
+Builds + signs the .tpfwbplugin, copies the manifest + runtime artifacts
+into the sibling tpfwb-registry checkout, splices the signed
 entry into <registry>/registry.json, and (optionally) pushes the
 registry commit and creates a GitHub Release.
 
 Options:
-  --registry <path>   Path to the sh2-plugin-registry checkout
-                      (default: ../sh2-plugin-registry; or
-                      SELFHELP_REGISTRY_PATH env).
+  --registry <path>   Path to the tpfwb-registry checkout
+                      (default: ../tpfwb-registry; or
+                      TPFWB_REGISTRY_PATH env).
   --registry-base-url <https://.../>
                       Override the absolute base URL the registry is
                       served under. By default the publisher reads
                       "baseUrl" from <registry>/registry.json, or falls
-                      back to SELFHELP_REGISTRY_BASE_URL.
+                      back to TPFWB_REGISTRY_BASE_URL.
   --channel <name>    stable (default), beta, nightly, or test.
-  --skip-build        Skip the frontend rebuild inside build-shplugin.mjs.
+  --skip-build        Skip the frontend rebuild inside build-tpfwbplugin.mjs.
   --dry-run           Print the planned changes without writing/committing.
   --push              git push the registry commit to origin.
-  --release           gh release create v<version> dist/<id>-<ver>.shplugin
+  --release           gh release create v<version> dist/<id>-<ver>.tpfwbplugin
                       with --notes-file CHANGELOG.md when present.
   -h, --help          Show this help.
 
 Required env (one of):
-  SELFHELP_SIGNING_KEY        + SELFHELP_SIGNING_KEY_ID
-  SELFHELP_PLUGIN_DEV_SIGNING_KEY    (local dev; keyId=dev)
+  TPFWB_SIGNING_KEY        + TPFWB_SIGNING_KEY_ID
+  TPFWB_PLUGIN_DEV_SIGNING_KEY    (local dev; keyId=dev)
 
 Both values can live in <plugin>/.env (auto-loaded). See .env.example.
 `);
