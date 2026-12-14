@@ -1,9 +1,9 @@
 {
-    "name": "humdek/sh2-shp-survey-js",
-    "description": "SelfHelp CMS plugin: SurveyJS v2 backend (Symfony bundle).",
+    "name": "humdek/tpfwb-pl-survey_js",
+    "description": "TPF Workbench CMS plugin: SurveyJS v2 backend (Symfony bundle).",
     "type": "symfony-bundle",
     "license": "MPL-2.0",
-    "version": "0.6.0",
+    "version": "0.1.0",
     "require": {
         "php": ">=8.4",
         "doctrine/dbal": "^4.4.3",

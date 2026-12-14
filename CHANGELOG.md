@@ -1,24 +1,74 @@
 # Changelog
 
-All notable changes to `sh2-shp-survey-js` are documented in this file.
+## 0.1.0 - 2026-12-12
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to the [SelfHelp plugin SemVer rules](../../sh-selfhelp_backend/docs/plugins/developer-guide.md#7-versioning-and-compatibility).
+First version as TPF Workbench (`tpfwb-pl-survey_js`). The entries of the earlier versions follow below, under "Before TPF Workbench".
 
+Formerly: `sh2-shp-survey-js`, SelfHelp SurveyJS plugin 0.1.0 to 0.6.0; entries below.
 
-## [Unreleased]
+### What this package contains (summary of the work before the rebrand)
 
-Version **0.6.0** (breaking: plugin API `0.6.0`, `@selfhelp/shared` `^1.38.0`).
+#### Surveys and versions
+
+- SurveyJS v3 creator and runtime for the CMS; style `select-survey-js`
+- Survey versions in the core revision journal; publish, draft conflict and answered-question guards
+- Participant version pinning (`res:surveyjs_survey:<id>@v<n>`)
+- Soft delete that keeps grants; live reads via `findLive()`
+- Link codes and claim tokens for guest responses (hashed)
+
+#### Creator and dashboard
+
+- Mantine-themed Survey Creator for admins
+- Response dashboard and charts; one response drawn as the survey
+- Custom question types: GPX, video, microphone, rich-text (feature flags)
+- Host where-used list on the Usage tab and delete dialog
+- Collab editing and realtime grants
+
+#### PDF export
+
+- SurveyJS PDF export behind a feature flag and licence key setting
+- Signed file URLs for uploads (`file_url_secret`, TTL)
+
+#### Mobile
+
+- `@tpfwb/pl-survey_js-mobile`: official SurveyJS runtime in a WebView
+- Bridge protocol 3: uploads, microphone permission, guest key in host storage
+- Host services bridge only; no token in the WebView
+- Locale and theme from the host page
+
+#### Data and records
+
+- Answers as rows of the core data store; uploads as core form files
+- Writes only through the host plugin API (`saveFor`, `saveWithoutOwner`, …)
+- Reserved columns for version, guest key and language
+- Draft responses then start / update / finish triggers
+
+#### Settings and licence
+
+- Plugin settings: licence key, signing secrets, link lifetime
+- Environment overrides; secrets never fall back to a host secret
+- Request headers for guest key / claim token (CORS via the host)
+- Plugin texts through the host (`plugin.json` `texts`, `api.text` / `host.text`)
+- Structure checks: Deptrac, ESLint layer rules; empty baselines
+
+## Before TPF Workbench
+
+The entries of the versions before the rebrand, as they were written, one heading level down. Names in them are the new ones (the map renamed them); version numbers are the old ones.
+
+### [Unreleased]
+
+Version **0.6.0** (breaking: plugin API `0.6.0`, `@tpfwb/shared` `^1.38.0`).
 
 Task `2026-12-04-text-store` part 7: the plugin's texts through the host.
 
-### Changed (breaking)
-- Requires SelfHelp core 0.3.0 (plugin API 0.6.0).
+#### Changed (breaking)
+- Requires TPF Workbench core 0.3.0 (plugin API 0.6.0).
 - **`pluginApiVersion` is `0.6.0`.** `plugin.json` declares 32 `texts`
   (`format: text`): 10 `runtime.*` for the web runtime, 22 `mobile.*` for the
   app shell and its WebView, each with its English `default`. The host prefixes
   the plugin id; administrators translate them on the System texts and
   Translations screens. The vendored `docs/plugins/plugin-manifest.schema.json`
-  matches the host schema byte for byte. Peer `@selfhelp/shared` is `^1.38.0`.
+  matches the host schema byte for byte. Peer `@tpfwb/shared` is `^1.38.0`.
 - **The runtime's own messages follow the visitor's language.** The web runtime
   reads them through `api.text()` (`runtimeText` in `runtime/SurveyRuntime.tsx`),
   the app through the optional `host.text()` with the full key; a text set on
@@ -37,7 +87,7 @@ Task `2026-12-04-text-store` part 7: the plugin's texts through the host.
   `section_other_survey`. The admin screens and the upload questions show
   `message`, never `error`; `data.reason` is unchanged.
 
-### Changed
+#### Changed
 - **Changed (refactor, task `2026-12-08-architecture-cleanup`, part 4):** plugin
   layer breaks cleared. `ServiceException` is in the Deptrac `PluginApi` layer;
   controllers call `SurveyService` (not the repository); `Survey` entity no
@@ -46,9 +96,9 @@ Task `2026-12-04-text-store` part 7: the plugin's texts through the host.
   validates schemas only; controllers answer through `Http\SurveyJsReplies` /
   `ApiResponseFormatter`); Deptrac baseline empty; frontend licence health
   check goes through `frontend/src/api/`; mobile `stripHtmlToText` from
-  `@selfhelp/shared/plugin-sdk`. No behaviour change.
+  `@tpfwb/shared/plugin-sdk`. No behaviour change.
 
-### Added
+#### Added
 - **Structure checks (task `2026-12-07-structure-checks`).** Backend Deptrac
   (`composer deptrac`, `deptrac.yaml` / `deptrac.baseline.yaml`, F578 baseline)
   after PHPStan in `validate-plugin`. Frontend and mobile ESLint layer rules
@@ -56,14 +106,14 @@ Task `2026-12-04-text-store` part 7: the plugin's texts through the host.
   `npm run lint -- --max-warnings=0`) after Type-check in those jobs. Tooling
   only; no product behaviour change.
 
-### Fixed
+#### Fixed
 - **Certification runs again on GitHub's Ubuntu 26.04 runners.** The frontend
   dev dependency `@playwright/test` moves from 1.60 to `^1.65.2`; Playwright
   before 1.65 cannot install Chromium on Ubuntu 26.04, so the
   `plugin-certification` E2E job failed at the browser install (F445). Dev
   tooling only; nothing in the shipped plugin changes.
 
-## [0.5.0] - 2026-12-05
+### [0.5.0] - 2026-12-05
 
 Version **0.5.0** (breaking: plugin API `0.5.0`, no host degrade paths).
 
@@ -72,7 +122,7 @@ Task `2026-12-04-sh1-leftovers` part 8: one shape per contract with the host.
 - **`pluginApiVersion` is `0.5.0`.** Every `apiRoutes` entry uses
   `"permissions": ["…"]` only (the retired `"permission"` string is gone). The
   vendored `docs/plugins/plugin-manifest.schema.json` matches the host schema
-  byte for byte (F413). Peer `@selfhelp/shared` is `^1.37.0`.
+  byte for byte (F413). Peer `@tpfwb/shared` is `^1.37.0`.
 - **Mobile requires the host features `compatibility.mobile` already promises**
   (`navigate`, `ui`, `requestPermission`, `upload`, plugin storage). A missing
   one is a visible error; there is no web-assign / Linking / in-memory guest-key
@@ -82,7 +132,7 @@ Task `2026-12-04-sh1-leftovers` part 8: one shape per contract with the host.
   `content` and a `downloadUrl` alternate on a microphone value are refused.
 - **Frontend style import** is `runtime/SurveyRuntime` directly; the
   `styles/SurveyJsStyle` shim is deleted.
-- **CSRF:** bare `sh_csrf` remains only for an empty instance id (local
+- **CSRF:** bare `tpfwb_csrf` remains only for an empty instance id (local
   single-instance / dev). A namespaced instance never falls back to the
   unsuffixed cookie.
 - **The install migration creates only the plugin's own tables.** The style,
@@ -93,7 +143,7 @@ Task `2026-12-04-sh1-leftovers` part 8: one shape per contract with the host.
   `survey_response_drafts` and `survey_files`. The migration was edited in place
   (before 1.0); an existing install is not touched.
 
-## [0.4.0] - 2026-12-04
+### [0.4.0] - 2026-12-04
 
 Version **0.4.0** (minor: new section fields, a DB change).
 
@@ -115,7 +165,7 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   the query. The manifest declares both headers in `security.requestHeaders`,
   so the host lets them through CORS for the app in a browser (Expo web, the
   CMS mobile preview). **`pluginApiVersion` is `0.4.0`: it needs a core with
-  plugin API 0.4.0 and a web frontend on `@selfhelp/shared` 1.36.0 or newer**
+  plugin API 0.4.0 and a web frontend on `@tpfwb/shared` 1.36.0 or newer**
   (an older frontend skips the plugin).
 - **Guest keys are stored as a hash,** and no key comes from `Math.random`
   any more: an app without a secure random source gets its key from the server.
@@ -126,7 +176,7 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
   name a version by its number and no longer return `definitionSha256`;
   publishing an unchanged definition makes no new version.
 - **A deleted survey can be restored** with its versions, answers and access
-  rights: `POST /admin/plugins/sh2-shp-survey-js/surveys/{id}/restore`, and the
+  rights: `POST /admin/plugins/tpfwb-pl-survey_js/surveys/{id}/restore`, and the
   state **Deleted** in the survey list (`deletedItems` in the list response).
   Needs a core with `PluginDataTableInterface::restore()`.
 - **Secrets are plugin settings:** `file_url_secret`, `visitor_secret` and
@@ -171,13 +221,13 @@ SurveyJS 3 upgrade (`docs/developer/upgrade-plan.md`), waves 1, 5, 6, 7, 8 and 9
 | Host piece | Floor |
 | --- | --- |
 | Backend plugin API | `0.4.0` (`pluginApiVersion`; `security.requestHeaders` / CORS for guest headers; record, table, file, caller and restore doors from 0.3.0) |
-| SelfHelp core | `compatibility.selfhelp` `>=0.2.0` (open floor; the API floor above is the real gate) |
-| Web frontend / `@selfhelp/shared` | `1.36.0` or newer (plugin API 0.4.0; an older frontend skips the plugin). Must pass `page` to plugin styles and lend the HTML sanitizer and where-used list |
+| TPF Workbench core | `compatibility.tpfwb` `>=0.2.0` (open floor; the API floor above is the real gate) |
+| Web frontend / `@tpfwb/shared` | `1.36.0` or newer (plugin API 0.4.0; an older frontend skips the plugin). Must pass `page` to plugin styles and lend the HTML sanitizer and where-used list |
 | Mobile app / renderer | `compatibility.mobile` `>=0.4.0` for uploads, microphone and the kept guest key (older apps degrade) |
 
 Tag `v0.4.0` to publish the composer package, the web artifact and the mobile renderer. Set the required plugin secrets `file_url_secret` and `visitor_secret` after install.
 
-### Changed (admin screens)
+#### Changed (admin screens)
 - **Versions tab: who published.** "By" shows the publisher's name with the
   email under it (the email only for admins who may read users,
   `admin.user.read`). The versions endpoints return `createdBy`
@@ -203,7 +253,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
 - **Feature flags** are read through one helper in the designer, the response
   view, the Answers tab and the web runtime.
 
-### Changed (app look)
+#### Changed (app look)
 - **The frame around the survey is HeroUI.** The load-error box with its Retry
   button and the notices are drawn with the app's own UI components when the
   app hands them over (`host.ui`, C35), so they follow the app's theme and
@@ -223,7 +273,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
   stays. A switch while the survey is open is sent as `SET_THEME`. An older app
   passes only `values`, which still works.
 
-### Changed (survey language)
+#### Changed (survey language)
 - **The survey follows the page's language.** On web the survey takes the
   language from the host's `page.locale` (plugin API 0.3.0), in the app from
   `values.language`, and switches when the participant changes the language
@@ -237,7 +287,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
   language SurveyJS ships (`survey-core/i18n`), so "Add Language" offers them
   all (it was disabled: only English was loaded).
 
-### Changed (custom question look and texts)
+#### Changed (custom question look and texts)
 - **Translated texts.** The voice recording, GPX and video questions no longer
   show fixed English. Their button labels and hints (`recordText`,
   `recordAgainText`, `stopText`, `readyText`, `chooseFileText`,
@@ -256,7 +306,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
   the video fits its card. In the app the survey no longer has an 8 px white
   band above and below.
 
-### Changed (plugin API 0.3.0)
+#### Changed (plugin API 0.3.0)
 - **Only the plugin API.** The backend uses only the host's plugin API
   (plugins.md section 2a): grants through `PluginResourceServiceInterface`
   (C3; the plugin's own grant code and the `role_data_access` writes are
@@ -279,7 +329,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
 - **Licence key setting.** The licence key is the plugin setting
   `license_key` (a secret the host stores, C14); `SURVEYJS_LICENSE_KEY` still
   overrides it.
-- **Manifest.** `pluginApiVersion` `0.3.0`, `compatibility.selfhelp`
+- **Manifest.** `pluginApiVersion` `0.3.0`, `compatibility.tpfwb`
   `>=0.2.0` (open floor, as the compatibility policy asks), `compatibility.mobile` `>=0.4.0`; `ownedTables` lists only
   `surveys` and `survey_versions`. Shared `^1.31.0`.
 - **Mobile uploads, voice recording and HTML texts (wave 9).** File answers
@@ -304,7 +354,7 @@ Tag `v0.4.0` to publish the composer package, the web artifact and the mobile re
 
 Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer rule).
 
-### Changed
+#### Changed
 - **Mobile on SurveyJS 3 and the new contract (wave 9).** The WebView runs
   `survey-core` / `survey-react-ui` 3.2.5 with a look close to HeroUI (its
   blue, medium radius, system font) through the SurveyJS 3 tokens. Every call
@@ -397,7 +447,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   and it sent events under names `usePluginRealtime` does not listen for. A new
   `SurveyJsRealtimeGrantSubscriber` grants the answers topic for every survey a
   user sees and the editing topic for every survey they may edit; events are
-  named `plugin/sh2-shp-survey-js/surveys/<id>/<topic>`. This also makes "someone
+  named `plugin/tpfwb-pl-survey_js/surveys/<id>/<topic>`. This also makes "someone
   else is editing" and the Answers tab's live counts work.
 - **The editor's frame is clean.** The editor is clipped to its rounded frame
   (its square corners covered the frame's border), and the line under the
@@ -417,11 +467,11 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   only says "no access".
 - **SurveyJS shows up in the host's plugin health report.** `SurveyJsHealthCheck`
   now implements the host's `PluginHealthCheckInterface` and carries the
-  `selfhelp.plugin.health_check` tag, so the plugin's Health tab and the doctor
+  `tpfwb.plugin.health_check` tag, so the plugin's Health tab and the doctor
   list its subchecks (`database`, `license-key`; an unreadable table is a
   failed subcheck, not an exception). Before, it had its own format and no tag,
   and the host never ran it. The plugin's own route
-  `/admin/plugins/sh2-shp-survey-js/health` (`SurveysHealthController`) and the
+  `/admin/plugins/tpfwb-pl-survey_js/health` (`SurveysHealthController`) and the
   manifest `health` block are removed: the route had the same address as the
   host's report for this plugin and answered in its place.
 - **The Creator no longer paints over the host's banners.** Its z-indexes
@@ -492,7 +542,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   row; a finished row is never reopened; the browser's local draft is not used
   in these modes.
 - **Standard envelope and request schemas (wave 6c).** Every reply of the
-  plugin's API is the SelfHelp envelope (`status`, `message`, `error`,
+  plugin's API is the TPF Workbench envelope (`status`, `message`, `error`,
   `logged_in`, `meta`, `data`); a refusal's reason is `data.reason`. Every
   write request (submit, progress, survey create, update, draft, publish,
   presence) is checked against a JSON Schema the plugin ships under
@@ -529,7 +579,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 - The licence key is sent with the survey only when the section offers the PDF
   download. The survey reply is never cached (`Cache-Control: no-store`).
 - **Answers in one home (wave 5).** A response is now only a row of the core
-  data table `sh2_surveyjs_<survey id>`, written through
+  data table `tpfwb_surveyjs_<survey id>`, written through
   `DataService::saveData()` and read through the data query engine. Progress of
   an unsubmitted survey is the same row with trigger `started` / `updated`;
   submitting makes it `finished`. So actions, audit, history, cache and user
@@ -572,7 +622,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 - Each rendered survey sets `elementIdPrefix`, so two surveys on one page do
   not produce duplicate HTML ids.
 
-### Fixed
+#### Fixed
 - **One copy of SurveyJS in the app's WebView.** The WebView build took
   `survey-core` for the web runtime files it borrows (languages, custom
   questions) from `frontend/node_modules`, so the bundle carried two copies
@@ -626,13 +676,13 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   loads a definition, so the published version is now normalized the same way
   (in design mode) before it is compared with the Creator's JSON.
 
-### Removed
+#### Removed
 - **The plugin's own file storage:** the table `survey_files` (dropped by
   migration `Version20261117132938`), `SurveyFileStorage`, the user-cleanup
   listener, the file delete route (clearing a file only changes the answer;
   the file stays in the response's history) and the settings
   `SURVEYJS_UPLOAD_DIR` and `SURVEYJS_UPLOAD_MAX_BYTES`. The download route is
-  now `GET /plugins/sh2-shp-survey-js/files?k=…&e=…&s=…`.
+  now `GET /plugins/tpfwb-pl-survey_js/files?k=…&e=…&s=…`.
 - **Fields `survey-js-theme`, `dynamic_replacement`, `close_modal_at_end`
   (wave 7)** are no longer linked to the style. The installer leaves the field
   rows until the plugin is purged.
@@ -665,18 +715,18 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `surveyJsTheme` lookup are still there and no longer read by the web part;
   a later wave removes them.
 
-### Added
+#### Added
 - **Theme test page.** `npm --prefix frontend run dev:theme` opens a page with
   every SurveyJS question type next to real Mantine controls, in light and
-  dark and with any primary colour. It runs without a SelfHelp host.
+  dark and with any primary colour. It runs without a TPF Workbench host.
 - Tests that fail when a SurveyJS or Mantine update renames a variable the
   adapter uses, and when SurveyJS adds a question type the test page does not
   show.
 
 
-## [0.3.4] - 2026-06-26
+### [0.3.4] - 2026-06-26
 
-### Changed
+#### Changed
 - **Immutable storage keys for survey answers (host issue #56).** Survey answers
   are written to the host `data_tables` keyed by `question.name`, which the host
   now treats as the permanent, immutable `data_cols.field_key`. The plugin now
@@ -687,12 +737,12 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `CoreDataTableWriter` passes those titles to `DataService::saveData()` as
   field labels. The label enrichment requires host **core `>=0.1.23`** (the
   version that added the `saveData()` field-labels parameter); it is a
-  progressive enhancement, not a hard requirement, so `compatibility.selfhelp`
+  progressive enhancement, not a hard requirement, so `compatibility.tpfwb`
   stays `>=0.1.0`. On an older host the extra label argument is ignored: answers
   are still stored, only the column keeps its auto label instead of the question
   title.
 
-### Added
+#### Added
 - **Question-name rename/removal guard.** Publishing a new survey version is now
   blocked (HTTP 409) when it renames or removes a `question.name` that already
   has stored responses, so historical answers cannot be orphaned or fragmented.
@@ -703,9 +753,9 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 > and the mobile renderer. Recommended on hosts that ship the issue-#56
 > `data_cols.field_key`/`display_name` split; older hosts are unaffected.
 
-## [0.3.3] - 2026-06-25
+### [0.3.3] - 2026-06-25
 
-### Fixed
+#### Fixed
 - **Survey "redirect on completion" was broken in the CMS live preview** (it
   worked in the standalone app). After submit, the mobile shell's web fallback
   did a same-window `location.assign(target)`, which navigated — and broke — the
@@ -729,7 +779,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   any font CDN URL remains. Locked in by
   `__tests__/security/webviewSelfContained.test.ts`.
 
-### Changed
+#### Changed
 - **`compatibility.mobile` corrected `^0.1.0` -> `>=0.2.0`.** The renderer
   contract uses pre-1.0 caret semantics, so `^0.1.0` matched only renderer
   `0.1.x` and (incorrectly) excluded the `0.2.0`/`0.3.0` images the plugin
@@ -737,17 +787,17 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   requires the host-services bridge (renderer `>=0.2.0`) and optionally uses the
   `0.3.0` `navigate()` capability, so the open-ended `>=0.2.0` is the honest,
   warning-free range.
-- **Mobile dev dependency `@selfhelp/shared` `^1.16.0` -> `^1.17.0`** (the
+- **Mobile dev dependency `@tpfwb/shared` `^1.16.0` -> `^1.17.0`** (the
   `navigate` type lives there). The peer dependency stays `^1.16.0`: the plugin
   feature-detects `navigate` and runs against an older host.
 
 > Patch release (no DB migration). Tag `v0.3.3` to publish the composer package
-> and the mobile renderer (npm Trusted Publishing). Requires `@selfhelp/shared`
+> and the mobile renderer (npm Trusted Publishing). Requires `@tpfwb/shared`
 > `1.17.0` to be on npm first so the mobile lockfile resolves.
 
-## [0.3.2] - 2026-06-25
+### [0.3.2] - 2026-06-25
 
-### Verified
+#### Verified
 - **WebView/iframe runtime is UI-only (architecture confirmed).** The SurveyJS
   runtime renders `survey-core` + `survey-react-ui`, owns validation + the UI
   lifecycle, and makes ZERO backend calls: it never receives the access token,
@@ -760,7 +810,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   messages are dropped; WebView navigation is allow-listed and external redirects
   are host-approved. See `docs/developer/mobile-architecture.md`.
 
-### Fixed
+#### Fixed
 - **Mobile survey load failed cross-origin with "Survey not available: Network
   Error".** The mobile `loadPublishedSurvey` sent the runtime-config echo as a
   custom `X-SurveyJs-Runtime-Config` request header. That header is not in the
@@ -788,9 +838,9 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 > drift fixed above, so `0.3.2` is the first build that actually ships the
 > cross-origin load fix. Tag `v0.3.2` to release.
 
-## [0.3.0] - 2026-06-24
+### [0.3.0] - 2026-06-24
 
-### Added
+#### Added
 - **WebView SurveyJS mobile renderer with full web parity (native + web
   export).** The mobile package now hosts the **official SurveyJS runtime**
   (`survey-core` + `survey-react-ui`) inside an isolated, self-contained WebView
@@ -800,7 +850,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   completion, and redirect. Submitting (including from the CMS mobile preview)
   stores a **real** `SurveyRun` identically to web (the backend has no
   preview/test branch).
-- **Native host-owned auth/network via `@selfhelp/shared` `MobileHostServices`.**
+- **Native host-owned auth/network via `@tpfwb/shared` `MobileHostServices`.**
   The WebView renders SurveyJS and owns the UI lifecycle but performs **no**
   authenticated network calls: it emits typed intents (`LOAD_SURVEY` /
   `SAVE_PROGRESS` / `SUBMIT_SURVEY`) and the native host calls `/published`,
@@ -814,9 +864,9 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `docs/user/mobile-guide.md` (WebView model + supported/unsupported question
   matrix).
 
-### Changed
+#### Changed
 - **`compatibility.mobile` raised `^0.1.0` → `^0.2.0`** — the mobile renderer
-  contract (`@selfhelp/shared` `MOBILE_RENDERER_VERSION` 0.2.0) now includes the
+  contract (`@tpfwb/shared` `MOBILE_RENDERER_VERSION` 0.2.0) now includes the
   typed host-services bridge. This is the breaking-contract reason for the minor
   bump (pre-1.0, a `0.x` minor is a breaking change).
 - **`react-native-webview` declared as a mobile `peerDependency`** (the host
@@ -825,71 +875,71 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `backend.composer.version`), `composer.json`, `mobile/package.json`, and
   `mobile/src/index.ts` (`PLUGIN_VERSION`).
 
-### Removed
+#### Removed
 - The obsolete native read-only renderer and "open on web" normal path. There
   are no longer two competing SurveyJS renderers; "Open on web" remains only for
   a missing/incompatible mobile package.
 
-### Publish note
+#### Publish note
 - No DB change / migration. The bump is **minor** because it raises the mobile
   compatibility floor (a breaking contract change pre-1.0), not because of a
-  schema change. Tag the plugin (publishes `@selfhelp/sh2-shp-survey-js-mobile`)
-  **before** tagging `sh-selfhelp_mobile` (whose `selfhelp-mobile-preview` image
-  bundles that version and must also carry `react-native-webview`). `@selfhelp/shared`
+  schema change. Tag the plugin (publishes `@tpfwb/pl-survey_js-mobile`)
+  **before** tagging `tpfwb-mobile` (whose `tpfwb-mobile-preview` image
+  bundles that version and must also carry `react-native-webview`). `@tpfwb/shared`
   must already be on npm at the version the mobile package builds against.
 
 
-## [0.2.25] - 2026-06-24
+### [0.2.25] - 2026-06-24
 
-### Added
+#### Added
 - **Interactive mobile SurveyJS renderer (web export) + automated npm
   publishing.** The mobile package now ships a real runtime, not just a
   read-only viewer: on the Expo **web** export (react-native-web, which is what
-  the `selfhelp-mobile-preview` image ships) the `surveyjs` style renders the
+  the `tpfwb-mobile-preview` image ships) the `surveyjs` style renders the
   survey with the SurveyJS React library (`survey-core` + `survey-react-ui`) and
   mirrors the frontend runtime — fetch the published definition, render, save
   per-page progress, submit, and redirect at the end. On **native** (no DOM) it
   falls back to the existing read-only viewer + "Open on web". A platform
   dispatcher (`styles/SurveyJsStyle`) selects the renderer at runtime.
 
-### Changed
-- **Mobile package renamed `@humdek/sh2-shp-survey-js-mobile` →
-  `@selfhelp/sh2-shp-survey-js-mobile`** (the `@selfhelp` npm scope, matching
-  `@selfhelp/shared`) and `plugin.json#mobile.readonly` flipped to `false`.
+#### Changed
+- **Mobile package renamed `@tpfwb/pl-survey_js-mobile` →
+  `@tpfwb/pl-survey_js-mobile`** (the `@tpfwb` npm scope, matching
+  `@tpfwb/shared`) and `plugin.json#mobile.readonly` flipped to `false`.
 - **`plugin.json#mobile.package` / `version` updated** to the new scope/version;
   the mobile package declares `survey-core` + `survey-react-ui` as runtime
   dependencies and builds with `tsup` (externalizing react / react-native /
-  `@selfhelp/shared` / the SurveyJS libs).
+  `@tpfwb/shared` / the SurveyJS libs).
 
-### Publish note
-- Code-only change (no DB change / migration), so per the SelfHelp plugin SemVer
+#### Publish note
+- Code-only change (no DB change / migration), so per the TPF Workbench plugin SemVer
   rules this is a **patch** bump. The mobile package is published to npm by the
   new `publish-mobile.yml` workflow via **npm Trusted Publishing (OIDC)** — the
-  same logic/structure as `@selfhelp/shared` (no stored `NPM_TOKEN`) — on the
+  same logic/structure as `@tpfwb/shared` (no stored `NPM_TOKEN`) — on the
   `v0.2.25` tag. The old `NPM_TOKEN`-gated mobile-publish step in
   `publish-to-registry.yml` was removed so the two workflows do not double
   publish.
 
 
-## [0.2.24] - 2026-06-24
+### [0.2.24] - 2026-06-24
 
-### Added
+#### Added
 - **Declared `compatibility.mobile: "^0.1.0"` in `plugin.json`.** This is the
-  mobile-renderer-contract range (mirrors `@selfhelp/shared`
+  mobile-renderer-contract range (mirrors `@tpfwb/shared`
   `MOBILE_RENDERER_VERSION`) that this plugin's mobile package
-  (`@humdek/sh2-shp-survey-js-mobile`) is built against. It is the second axis
-  of the SelfHelp Manager's dual-axis mobile gate (alongside the existing
+  (`@tpfwb/pl-survey_js-mobile`) is built against. It is the second axis
+  of the TPF Workbench Manager's dual-axis mobile gate (alongside the existing
   `compatibility.reactNative` / `compatibility.expoSdk`): the Manager reads it
   from the published plugin release descriptor and, for the selected
-  `selfhelp-mobile-preview` image, decides whether this plugin renders
+  `tpfwb-mobile-preview` image, decides whether this plugin renders
   **natively** (bundled + contract satisfied), **warns** (contract satisfied but
   not baked into the image, or a bundled-version drift — falls back to
   open-on-web), or **blocks** (the image's `mobileRendererVersion` does not
   satisfy the declared range). Web-only plugins omit the field and always
   open-on-web in the preview.
 
-### Publish note
-- No DB change accompanies this metadata addition, so per the SelfHelp plugin
+#### Publish note
+- No DB change accompanies this metadata addition, so per the TPF Workbench plugin
   SemVer rules the next publish is a **patch** bump. The registry release
   descriptor is updated automatically on the `v*` tag — `build-plugin-release.mjs`
   already maps manifest `compatibility.mobile` → `release.compatibility.mobile`
@@ -897,16 +947,16 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   axis.
 
 
-## [0.2.23] - 2026-06-16
+### [0.2.23] - 2026-06-16
 
-### Fixed
+#### Fixed
 - **Surveys could not be created or submitted on a deployed instance
   (`403 "CSRF validation failed"`).** The admin and public browser API
-  clients echoed the CSRF double-submit token from a hardcoded `sh_csrf`
+  clients echoed the CSRF double-submit token from a hardcoded `tpfwb_csrf`
   cookie, but the host namespaces every cookie per instance
-  (`sh_csrf_<instanceId>`, derived from `<html data-sh-instance>`; see the
+  (`tpfwb_csrf_<instanceId>`, derived from `<html data-tpfwb-instance>`; see the
   frontend's `config/cookie-names.ts`). On any manager-installed instance the
-  real cookie is `sh_csrf_<id>`, so the hardcoded lookup found nothing, sent
+  real cookie is `tpfwb_csrf_<id>`, so the hardcoded lookup found nothing, sent
   no `X-CSRF-Token`, and the host BFF rejected every unsafe request — admin
   create / update / save-draft / publish / presence / delete **and** public
   submit / draft / file-upload — with `403 CSRF validation failed`. Both
@@ -914,54 +964,54 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   derives the same per-instance cookie name the host uses (falling back to the
   un-suffixed cookie for dev checkouts, then scanning the jar so a present
   token is never missed). Covered by `frontend/src/api/csrf.test.ts`,
-  including a regression asserting a stale un-suffixed `sh_csrf` no longer
+  including a regression asserting a stale un-suffixed `tpfwb_csrf` no longer
   shadows the namespaced token.
 
-### Changed
+#### Changed
 - Version bump to 0.2.23 across `plugin.json` (manifest + `backend.composer`
   + `mobile` mirrors), `composer.json`, `frontend/package.json`,
   `mobile/package.json`, and the `PLUGIN_VERSION` constants in
   `frontend/src/index.ts` + `mobile/src/index.ts`.
 
-## [0.2.22] - 2026-06-12
+### [0.2.22] - 2026-06-12
 
-### Changed
+#### Changed
 - Version bump to 0.2.22.
 
-## [0.2.21] - 2026-06-12
+### [0.2.21] - 2026-06-12
 
-### Changed
+#### Changed
 - **Open-ended core compatibility (ecosystem compatibility policy).**
-  `plugin.json#compatibility.selfhelp` `>=0.1.0 <0.2.0` -> `>=0.1.0`. Plugins
+  `plugin.json#compatibility.tpfwb` `>=0.1.0 <0.2.0` -> `>=0.1.0`. Plugins
   now declare an open-ended minimum on the core axis; `pluginApiVersion` is
   the breakage contract and the registry `blocked` flag / advisories handle
   retroactive breakage. This stops every future core minor (0.2.x, 0.3.x, ...)
   from being wrongly reported as incompatible by the backend update preflight
   and the manager update plan. Policy reference:
-  `sh-selfhelp_backend/docs/developer/26-plugin-compatibility-rules.md`.
+  `tpfwb-backend/docs/developer/26-plugin-compatibility-rules.md`.
 - Version `0.2.1` supersedes the registry's `0.2.0` entry (which pinned
   `>=0.2.0 <0.3.0` and could not install on 0.1.x hosts). Patch-only release:
   no DB change, no migration, no code change beyond the manifest + version
   mirrors and their contract tests.
 
-### Changed
+#### Changed
 - **Ecosystem 0.1.0 version reconciliation.** Re-baselined this plugin to the
-  pre-release `0.1.0` scheme shared by the whole SelfHelp ecosystem (nothing is
+  pre-release `0.1.0` scheme shared by the whole TPF Workbench ecosystem (nothing is
   officially released yet, so no backward compatibility is kept):
   - `plugin.json#version`, `backend.composer.version`, and `mobile.version`
     `0.2.20` -> `0.1.0`; `frontend/package.json`, `mobile/package.json`, and the
     `PLUGIN_VERSION` constants in `frontend/src/index.ts` + `mobile/src/index.ts`
     follow.
   - `plugin.json#pluginApiVersion` `1.1` -> `0.1.0` (the unified SDK version the
-    `@selfhelp/shared` package now exports); the web (`1.1`) and mobile (`1.0`)
+    `@tpfwb/shared` package now exports); the web (`1.1`) and mobile (`1.0`)
     runtime registrations both move to `0.1.0`.
-  - `plugin.json#compatibility.selfhelp` `>=8.0.0-dev <9.0.0` -> `>=0.1.0 <0.2.0`
+  - `plugin.json#compatibility.tpfwb` `>=8.0.0-dev <9.0.0` -> `>=0.1.0 <0.2.0`
     (pre-1.0 SemVer: each minor is breaking, so the range tracks one core minor).
   - Contract tests realigned: the frontend manifest guardrail, the mobile parity
     snapshot, and the backend manifest certification now assert the `0.1.x`
     scheme.
 
-### Added
+#### Added
 - **Backend certification tests (ecosystem testing strategy, Slice 8C).**
   - `backend/tests/Service/SurveyResponseServiceTest.php` — unit coverage
     for the normal (non-edit) submission path: a finished submit creates a
@@ -995,12 +1045,12 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
     jobs; new `plugin-certification.yml` runs the release-tier certification
     (backend PHPStan + PHPUnit, Playwright Creator E2E, mobile parity).
 
-## 0.2.20 — 2026-05-28
- - update `@selfhelp/shared` to `v1.2.1`
+### 0.2.20 — 2026-05-28
+ - update `@tpfwb/shared` to `v1.2.1`
 
-## 0.2.19 — 2026-05-28
+### 0.2.19 — 2026-05-28
 
-### Fixed
+#### Fixed
 - **SurveyJS Creator still showed the "developer license required"
   watermark even when `SURVEYJS_LICENSE_KEY` was configured.** The
   Designer page used to pass the license string through the
@@ -1033,16 +1083,16 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   live-reload cycle (each re-import gets a fresh URL) without
   requiring a new field on the `IPluginApi` SDK contract.
 
-### Internal
+#### Internal
 - New small helper module `frontend/src/runtime-mode.ts` exporting
   `IS_DEV_RUNTIME` (computed once at module load). Used by
   `SurveyAdminPage` for now; available to any other admin/runtime
   module that needs the same signal in the future.
 
 
-## 0.2.18 — 2026-05-28
+### 0.2.18 — 2026-05-28
 
-### Fixed
+#### Fixed
 - **Dev live reload re-imported the entry but the browser served stale
   inner modules — visible changes required a hard reload.** After
   0.2.16 hardened the SSE pipeline and the host's URL handling, the
@@ -1095,18 +1145,18 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   invalidate-hit and the no-modules-found cases now log a single
   `[dev-runtime] HMR-invalidated N module(s) for <path>` or
   `[dev-runtime] WARNING: no Vite modules tracked for <path> …`
-  line on dev-server stdout regardless of `SELFHELP_DEV_RUNTIME_DEBUG`,
+  line on dev-server stdout regardless of `TPFWB_DEV_RUNTIME_DEBUG`,
   so a quick glance at the terminal confirms whether each edit
   reached the moduleGraph.
 
-### Internal
+#### Internal
 - Bumped to v0.2.18 to unblock validation; no schema or behaviour
   change beyond the dev-only invalidation fix above.
 
 
-## 0.2.16 — 2026-05-28
+### 0.2.16 — 2026-05-28
 
-### Fixed
+#### Fixed
 - **Dev runtime live reload silently no-op'd after the first transform.**
   The 0.2.14 / 0.2.15 fixes restored singleton identity between the
   dev bundle and the host, but on top of that, Vite 7's middleware
@@ -1129,7 +1179,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
     broadcast a spurious reload to an EventSource that connects in
     those first few ms.
 - **EventSource reload stream could be silently buffered.** The
-  `/__selfhelp_plugin_reload` SSE response now sends a 2 KB padding
+  `/__tpfwb_plugin_reload` SSE response now sends a 2 KB padding
   byte burst and `retry: 1000` directive immediately on connect,
   flushes a `: ping\n\n` keep-alive every 25 s, and sets
   `X-Accel-Buffering: no`. This guarantees `EventSource.readyState`
@@ -1137,7 +1187,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   upstream proxies / Windows TCP keep-alive policies during long
   edit-free intervals.
 
-### Added
+#### Added
 - **`scripts/dev-runtime.mjs` is now self-diagnosing.**
   - Every SSE client connect / disconnect is logged unconditionally,
     including the `Origin` header, so it is obvious from the
@@ -1147,21 +1197,21 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
     `[dev-runtime] reload broadcast → N client(s) (M connected)`
     so you can see at a glance whether an edit produced an SSE
     fan-out (and whether the browser was attached at the moment).
-  - Setting `SELFHELP_DEV_RUNTIME_DEBUG=1` (or passing `--debug`)
+  - Setting `TPFWB_DEV_RUNTIME_DEBUG=1` (or passing `--debug`)
     additionally logs every watcher event with its file path and
     every filter decision (`suppressed (within startup grace
     window)`, `ignored: path outside …`, `client write failed: …`),
     making it straightforward to localise a stuck reload chain
     without rebuilding the host.
 
-### Changed
+#### Changed
 - Bumped `plugin.json#version`, `backend.composer.version`,
   `mobile.version`, `frontend/package.json#version`, and
   `frontend/src/index.ts#PLUGIN_VERSION` from `0.2.15` to `0.2.16`.
 
-## 0.2.15 — 2026-05-28
+### 0.2.15 — 2026-05-28
 
-### Fixed
+#### Fixed
 - **`npm --prefix frontend run dev:runtime` crashed on startup with**
   `X [ERROR] The entry point "react" cannot be marked as external` /
   `X [ERROR] The entry point "react-dom" cannot be marked as external`.
@@ -1188,12 +1238,12 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `'0.2.15'` alongside `plugin.json`, `backend.composer.version`,
   `mobile.version`, and `frontend/package.json#version`.
 
-## 0.2.14 — 2026-05-28
+### 0.2.14 — 2026-05-28
 
-### Fixed
+#### Fixed
 - **Dev runtime live reload broke after the first edit cycle.** When
   `npm --prefix frontend run dev:runtime` served the plugin through
-  Vite middleware mode, the `selfhelp-runtime-shim` Vite plugin was
+  Vite middleware mode, the `tpfwb-runtime-shim` Vite plugin was
   gated to `command === 'build'` and therefore never ran in dev.
   Vite's default resolver then pointed bare specifiers (`react`,
   `@mantine/core`, `@tanstack/react-query`, …) at the plugin's own
@@ -1202,48 +1252,48 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   the SSE reload re-imported the entrypoint. The shim plugin now
   runs in BOTH build and dev: in dev it inlines the host's shim
   payload, so the dev bundle reads from the host's
-  `globalThis.__SELFHELP_RUNTIME__` and shares singletons with the
+  `globalThis.__TPFWB_RUNTIME__` and shares singletons with the
   host shell just like the production build does. Live reload now
   works end-to-end through the SSE stream + cache-busted re-import.
 
-### Changed
+#### Changed
 - The plugin's `frontend/vite.config.ts` and `scripts/dev-runtime.mjs`
   now read the canonical singleton list, the host import map, and
-  the runtime-shim base path from `@selfhelp/shared/plugin-sdk`
+  the runtime-shim base path from `@tpfwb/shared/plugin-sdk`
   (`PLUGIN_RUNTIME_SHIM_SPECIFIERS`, `PLUGIN_RUNTIME_IMPORT_MAP`,
   `PLUGIN_RUNTIME_SHIM_BASE_PATH`). The previous hand-maintained
   arrays/maps duplicated the host's list and drifted whenever the
   host added a new singleton. Removing the duplication fixes the
   long-standing problem where `react/jsx-dev-runtime` and other
   dev-only specifiers were missing from the externalisation set.
-- Bumped `@selfhelp/shared` peer/dev dep from `^1.1.0` to `^1.2.0`
+- Bumped `@tpfwb/shared` peer/dev dep from `^1.1.0` to `^1.2.0`
   for the new runtime-shim contract export.
 - `frontend/package.json` version + `plugin.json#version` +
   `plugin.json#backend.composer.version` +
   `plugin.json#mobile.version` bumped to `0.2.14` (patch — pure
   build + dev fix, no schema change, no migration).
 
-## 0.2.13 — 2026-05-27
+### 0.2.13 — 2026-05-27
  - new build
 
-## 0.2.12 — 2026-05-27
+### 0.2.12 — 2026-05-27
  - build `standalone` and `connected` versions
 
-## 0.2.11 — 2026-05-27
+### 0.2.11 — 2026-05-27
  - new build strucutre
 
-## 0.2.10 — 2026-05-27
+### 0.2.10 — 2026-05-27
  - add proper installation `mode`
 
-## 0.2.9 — 2026-05-27
+### 0.2.9 — 2026-05-27
  - change signed files
 
-## 0.2.8 — 2026-05-27
+### 0.2.8 — 2026-05-27
  -  adjust the installation build
 
-## 0.2.7 — 2026-05-27
+### 0.2.7 — 2026-05-27
 
-### Added
+#### Added
 
 - **Inline survey rename**. The surveys list now exposes a pencil
   icon next to each name plus a **right-click → Rename** context menu;
@@ -1279,7 +1329,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   comparison modal to fetch two definitions on demand without
   inflating the list response.
 
-### Fixed
+#### Fixed
 
 - **Designer required a full page reload to switch surveys.** When
   navigating between two surveys via `?id=` URL changes, the Designer
@@ -1291,18 +1341,18 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   React 19 logged a dev-only warning ("Encountered a script tag while
   rendering React component") and could strip the script during
   client-side navigation, leaving subsequent plugin imports unable to
-  resolve bare specifiers like `@selfhelp/shared/plugin-sdk`. The host
+  resolve bare specifiers like `@tpfwb/shared/plugin-sdk`. The host
   layout now streams the import map through `useServerInsertedHTML`
   (new `PluginImportMapInjector` client component) so the browser
   parses it before any module script runs and React's reconciler
-  never touches it. *(Host frontend change — sh-selfhelp_frontend.)*
+  never touches it. *(Host frontend change — tpfwb-frontend.)*
 
-## 0.2.6 — 2026-05-26
+### 0.2.6 — 2026-05-26
 
-### Changed
+#### Changed
 
 - **Plugin API routes are now host-persisted, not event-registered.**
-  The host (`sh-selfhelp_backend` ≥ pre-release) replaced the event-
+  The host (`tpfwb-backend` ≥ pre-release) replaced the event-
   based `ApiRouteRegistryEvent` with a database-backed pipeline: the
   installer's `PluginApiRouteSynchronizer` reads `plugin.json#apiRoutes`
   and writes one row per route into `api_routes` (tagged with
@@ -1331,17 +1381,17 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   No DB schema change — this is a code-level change only (patch
   bump per the host's plugin version semantics).
 
-## 0.2.5 — 2026-05-26
+### 0.2.5 — 2026-05-26
 
-### Fixed
+#### Fixed
 
 - **Admin Surveys page now loads.** Browser-side API clients were
   hitting the Symfony route prefix (`/cms-api/v1/...`) directly,
   which 404'd against the Next.js dev server because the host
   frontend funnels every API call through its BFF proxy at
   `/api/[...path]`. The plugin now uses the BFF-relative form
-  (`/api/admin/plugins/sh2-shp-survey-js/...` and
-  `/api/plugins/sh2-shp-survey-js/...`); the proxy validates CSRF,
+  (`/api/admin/plugins/tpfwb-pl-survey_js/...` and
+  `/api/plugins/tpfwb-pl-survey_js/...`); the proxy validates CSRF,
   attaches the httpOnly JWT, and forwards to
   `/cms-api/v1/...` on the Symfony backend. Affected files:
   `frontend/src/api/surveys-admin.ts`, `frontend/src/api/surveys.ts`,
@@ -1349,14 +1399,14 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   `frontend/src/admin/SurveyResponsesPage.tsx` (PDF download link),
   and the `select-survey-js` field renderer comment.
 
-### Changed
+#### Changed
 
 - **Migrations consolidated into a single install file.** The plugin
   is still pre-release, so the schema + CMS surface registration that
   used to be split across `Version20260522063620`,
   `Version20260525200000`, and `Version20260525200500` now lives in a
   single `Version20260522063620.php`. Fresh installs (and
-  `selfhelp:plugin:install` followed by enable) run one migration
+  `tpfwb:plugin:install` followed by enable) run one migration
   that creates the six plugin-owned tables (`surveys`,
   `survey_versions`, `survey_runs` with `visitor_id`,
   `survey_answer_links`, `survey_response_drafts`, `survey_files`),
@@ -1367,7 +1417,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   delete-responses, export-csv, export-xlsx, export-json,
   upload-files}`).
 
-### Upgrading from 0.2.x
+#### Upgrading from 0.2.x
 
 This release REPLACES the migration set. Reinstall the plugin
 locally to apply the unified migration:
@@ -1380,9 +1430,9 @@ The install script purges the previous install (which drops the
 plugin-owned tables thanks to `id_plugins` tagging) before
 re-running the consolidated migration.
 
-## Unreleased
+### Unreleased
 
-### Added
+#### Added
 
 - Legacy `sh-shp-survey_js` plugin parity: anonymous submissions via
   signed `_sh_sjs_vid` visitor cookie (`VisitorIdResolver`), cross-device
@@ -1393,7 +1443,7 @@ re-running the consolidated migration.
   SurveyJS variables, and the `label_survey_done` / `label_survey_not_active`
   Markdown messages.
 - Secure file pipeline: new `SurveyFile` entity + `SurveyFileStorage`
-  (private uploads under `var/plugin-data/sh2-shp-survey-js/uploads/`),
+  (private uploads under `var/plugin-data/tpfwb-pl-survey_js/uploads/`),
   HMAC-signed download URLs via `SignedFileUrlService`, SurveyJS
   upload/download/clear events wired through the plugin's secure
   `/files` endpoints, and graceful promotion of draft files to runs on
@@ -1437,7 +1487,7 @@ re-running the consolidated migration.
 - QA scenarios catalogue at `docs/qa-scenarios.md` documenting every
   legacy-parity behaviour we expect operators to validate against.
 
-### Fixed
+#### Fixed
 
 - Export endpoints now enforce per-format permissions. The single
   `/admin/surveys/{id}/responses/export?format=...` route used to
@@ -1480,7 +1530,7 @@ re-running the consolidated migration.
   backticks as literal characters even though `markdown.test.ts`
   expected the inline-code rendering, so the suite was red.
 
-### Tests / coverage status
+#### Tests / coverage status
 
 Phase 6 of the parity plan is **in progress**, not completed. The
 new tests added in this changeset cover the critical fixes above
@@ -1500,9 +1550,9 @@ checklist still has open items:
 
 These remain explicit follow-ups.
 
-## [0.2.2] — Unreleased
+### [0.2.2] — Unreleased
 
-### Added
+#### Added
 
 - `response_id` is now written into every CMS form-data row created by
   `CoreDataTableWriter` (cell is auto-created in `data_cols` on first
@@ -1523,7 +1573,7 @@ These remain explicit follow-ups.
   any caller that needs to know whether a user already completed a
   run.
 
-### Added
+#### Added
 
 - Local runtime dev server (`npm --prefix frontend run dev:runtime`) for
   live-reloading SurveyJS plugin UI through the host runtime without
@@ -1532,7 +1582,7 @@ These remain explicit follow-ups.
   conflict-safe save/publish APIs, restore-version support, and
   collaborative editing presence events.
 
-### Changed
+#### Changed
 
 - Survey creation now asks only for a name. The backend generates the
   stable survey ID automatically; admins can rename and retheme the
@@ -1541,19 +1591,19 @@ These remain explicit follow-ups.
   Designer, Responses, Dashboard, and Settings always keep survey
   context visible.
 
-### Fixed
+#### Fixed
 
 - Survey submissions now keep answer values in the plugin response
   metadata while still writing the same values into the CMS data table,
   so the Responses/Dashboard views and the CMS data browser show the
   submitted data.
-- `scripts/build-shplugin.mjs` now writes archive-root-relative paths
+- `scripts/build-tpfwbplugin.mjs` now writes archive-root-relative paths
   in `artifacts/SHA256SUMS` (`<hash>  artifacts/<file>`). The host's
   `PluginArchiveValidator` rejects unprefixed paths as a
   zip-slip / signed-payload-smuggling defence, so the previous
   layout produced "SHA256SUMS entry must be archive-root-relative
   and live under artifacts/" install errors.
-- `scripts/build-shplugin.mjs` now feeds `sha256-`-prefixed digests
+- `scripts/build-tpfwbplugin.mjs` now feeds `sha256-`-prefixed digests
   into `sign.mjs build-payload` (matches the SRI /
   `PluginArchiveValidator::normaliseChecksum()` convention).
   Previously the canonical signed payload diverged from the host's
@@ -1564,7 +1614,7 @@ These remain explicit follow-ups.
   instead of the staging `artifacts/` dir so it matches the new
   prefixed layout.
 
-### Changed
+#### Changed
 
 - Single cross-platform Node scripts replace the previous PowerShell
   / Bash duplicates:
@@ -1575,7 +1625,7 @@ These remain explicit follow-ups.
 - `.github/workflows/publish-to-registry.yml` calls
   `node scripts/publish-to-registry.mjs` instead of `bash`.
 
-### Added
+#### Added
 
 - `.env.example` documents every env variable the build / install /
   publish scripts read (signing keys, admin token, host base URL,
@@ -1585,11 +1635,11 @@ These remain explicit follow-ups.
   instead of exporting it in every shell. Real `process.env`
   values still override `.env`, which keeps CI secrets dominant.
 
-- `plugin.json` `compatibility.selfhelp` bumped from `^2.0` to
+- `plugin.json` `compatibility.tpfwb` bumped from `^2.0` to
   `>=8.0.0-dev <9.0.0` so the install policy accepts the current
-  SelfHelp host (which reports `8.0.0-dev`).
+  TPF Workbench host (which reports `8.0.0-dev`).
 
-### Docs
+#### Docs
 
 - `README.md`, `docs/install.md`, `docs/publish.md`, `docs/secrets-setup.md`
   and `AGENTS.md` updated to reflect the `.mjs`-only script layout,
@@ -1598,39 +1648,39 @@ These remain explicit follow-ups.
   has been replaced with the canonical `node scripts/<name>.mjs`
   invocation.
 
-## [0.1.0] — 2026-05-22 (pre-release)
+### [0.1.0] — 2026-05-22 (pre-release)
 
-### Added
+#### Added
 
 - End-user [Install guide](docs/install.md) covering the three install paths (UI registry → Available tab; UI local paste; terminal one-shot via `scripts/install-local.{ps1,sh}`).
 - End-user [Publish guide](docs/publish.md) explaining how to publish the plugin so admins can install it from the new **Available** tab.
 - Cross-platform install scripts under `scripts/`:
   - `install-local.ps1` — Windows / PowerShell.
   - `install-local.sh` — macOS / Linux / WSL.
-  Both add a Composer path repo, call `selfhelp:plugin:install`, and run `npm link` on the frontend/mobile packages so the host dev servers resolve the plugin without a registry round-trip.
+  Both add a Composer path repo, call `tpfwb:plugin:install`, and run `npm link` on the frontend/mobile packages so the host dev servers resolve the plugin without a registry round-trip.
 - End-user [User guide](docs/user-guide.md) and [Mobile guide](docs/mobile-guide.md) covering survey creation, publishing, version comparison/restore, embedding via the `surveyjs` style, response collection, and mobile behaviour.
 - Vendored copy of the host's `plugin-manifest.schema.json` under `docs/plugins/` so CI manifest validation works without a public host repo checkout.
 - PHPStan host-event stubs (`backend/stubs/host-events.php`) so the plugin lints cleanly outside the host autoload path.
 
-### Changed
+#### Changed
 
 - **Versioning**: bumped to `0.1.0` across `plugin.json`, `frontend/package.json`, and `mobile/package.json` to reflect pre-release status (no public 1.x has shipped yet).
-- **Package alignment**: plugin frontend now declares peers compatible with the host frontend stack — React `^19.2.0`, Mantine `^9.0.0`, `@selfhelp/shared` `^1.0.4`. Mobile peer set narrowed to React `^19.2.0`, React Native `^0.83.0`, `@selfhelp/shared` `^1.0.4`. Tiptap is no longer declared as a runtime dep — the plugin uses the host's Tiptap via `IRichTextEditorAdapter`.
-- Bumped peer + dev dependency on `@selfhelp/shared` to `^1.0.4` (now exports `usePluginRealtime` + Tiptap adapter types).
+- **Package alignment**: plugin frontend now declares peers compatible with the host frontend stack — React `^19.2.0`, Mantine `^9.0.0`, `@tpfwb/shared` `^1.0.4`. Mobile peer set narrowed to React `^19.2.0`, React Native `^0.83.0`, `@tpfwb/shared` `^1.0.4`. Tiptap is no longer declared as a runtime dep — the plugin uses the host's Tiptap via `IRichTextEditorAdapter`.
+- Bumped peer + dev dependency on `@tpfwb/shared` to `^1.0.4` (now exports `usePluginRealtime` + Tiptap adapter types).
 - Survey Designer + runtime style now render through Mantine primitives (`Paper`, `Alert`, `Loader`, `Stack`, `Box`) for consistent admin UX.
 - `HumdekSurveyJsBundle::loadExtension()` updated to the Symfony 7.4 `AbstractBundle` signature; `services.php` now imports the configurator's `service()` helper explicitly.
 - `validate-plugin` workflow now (a) falls back to the vendored manifest schema when the host repo is private, (b) drops `npm ci` in favour of `npm install --legacy-peer-deps` so plugin lock-less repos no longer fail the "lock missing" branch.
 
-### Fixed
+#### Fixed
 
 - Backend `SurveysAdminController::update()` no longer relies on an unreachable `$body['themeCode'] === null` branch (use `array_key_exists()` instead of `isset()` so explicit null clears the theme).
 
-## Pre-`0.1.0` (initial development)
+### Pre-`0.1.0` (initial development)
 
 Folded into `0.1.0` above. Initial development scope:
 
 - Backend Symfony bundle with `Survey`, `SurveyVersion`, `SurveyRun`, `SurveyAnswerLink` entities.
-- Public + admin API routes under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/*` and `/cms-api/v1/plugins/sh2-shp-survey-js/*`.
+- Public + admin API routes under `/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/*` and `/cms-api/v1/plugins/tpfwb-pl-survey_js/*`.
 - Frontend npm package contributing the `surveyjs` runtime style + `gpxMap` standalone style.
 - Mantine theme bridge for both the SurveyJS Creator and the runtime renderer.
 - Tiptap-based rich-text question + Creator property editors via the host `IRichTextEditorAdapter`.

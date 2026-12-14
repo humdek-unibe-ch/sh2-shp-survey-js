@@ -4,15 +4,15 @@ Before returning anything print in chat `❤️AGENTS.md` so that we know the ru
 
 ## Project Overview
 
-This is the SelfHelp plugin `sh2-shp-survey-js`. It provides SurveyJS v3 integration for the SelfHelp CMS: a Mantine-themed Survey Creator for admins, a public-runtime SurveyJS style, optional GPX / Video / microphone / rich-text custom question types, a response dashboard, and an interactive mobile renderer (the official SurveyJS runtime in a WebView; `mobile.readonly` is `false` in `plugin.json`).
+This is the TPF Workbench plugin `tpfwb-pl-survey_js`. It provides SurveyJS v3 integration for the TPF Workbench CMS: a Mantine-themed Survey Creator for admins, a public-runtime SurveyJS style, optional GPX / Video / microphone / rich-text custom question types, a response dashboard, and an interactive mobile renderer (the official SurveyJS runtime in a WebView; `mobile.readonly` is `false` in `plugin.json`).
 
-Layout: `backend/` (Symfony bundle `Humdek\SurveyJsBundle`), `frontend/` (Vite ESM runtime bundle `dist/plugin.esm.js` + `dist/plugin.css`), `mobile/` (npm package `@selfhelp/sh2-shp-survey-js-mobile`), `plugin.json` (manifest), `scripts/` (build, install, publish), `docs/` (start at `docs/README.md`).
+Layout: `backend/` (Symfony bundle `Humdek\SurveyJsBundle`), `frontend/` (Vite ESM runtime bundle `dist/plugin.esm.js` + `dist/plugin.css`), `mobile/` (npm package `@tpfwb/pl-survey_js-mobile`), `plugin.json` (manifest), `scripts/` (build, install, publish), `docs/` (start at `docs/README.md`).
 
 ### Plugin contracts an agent must know
 
 Details live in `docs/developer/architecture.md` and `docs/developer/mobile-architecture.md`; the code wins if they disagree.
 
-- **Host plugin API only (plugin API `0.6.0`, `pluginApiVersion` in `plugin.json`).** Refusals are `App\Exception\ServiceException` with a code (`withText`, `keyed`) and go out through `SurveyJsReplies::failure` / `refused` (code in `error`, text in `message`). The plugin's own texts are declared in `plugin.json` `texts` and read through `api.text` (web) and the optional `host.text` with the full key (mobile). The backend reaches the core only through the host plugin API: the record writer (`saveFor`, `saveWithoutOwner`, `deleteRecord`, column labels), `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`, `PluginResourceServiceInterface` (grants) and the public-section helpers. Answers are rows of the core data table; uploads are core form files. Do not add direct core-table writes, grant code or `role_data_access` writes. `compatibility.selfhelp` is an open floor (`>=0.3.0`, the first core with plugin API 0.6.0 and the error contract); `compatibility.mobile` is `>=0.4.0`.
+- **Host plugin API only (plugin API `0.6.0`, `pluginApiVersion` in `plugin.json`).** Refusals are `App\Exception\ServiceException` with a code (`withText`, `keyed`) and go out through `SurveyJsReplies::failure` / `refused` (code in `error`, text in `message`). The plugin's own texts are declared in `plugin.json` `texts` and read through `api.text` (web) and the optional `host.text` with the full key (mobile). The backend reaches the core only through the host plugin API: the record writer (`saveFor`, `saveWithoutOwner`, `deleteRecord`, column labels), `PluginDataTableInterface`, `PluginRecordFilesInterface`, `PluginCallerInterface`, `PluginResourceServiceInterface` (grants) and the public-section helpers. Answers are rows of the core data table; uploads are core form files. Do not add direct core-table writes, grant code or `role_data_access` writes. `compatibility.tpfwb` is an open floor (`>=0.3.0`, the first core with plugin API 0.6.0 and the error contract); `compatibility.mobile` is `>=0.4.0`.
 - **Version pinning.** Every answer write names the survey version it was answered on (`res:surveyjs_survey:<id>@v<n>`); a signed-in participant keeps the version they started on after a new one is published.
 - **Placing a survey.** The section field is `survey_id` and holds the survey's id (the old `survey_js` key field is renamed through `renamedFrom`). The core checks that the editor may view the survey; the plugin has no placing check of its own.
 - **Page language and colour scheme come from the host.** Both hosts pass the typed `page` (`IPluginStylePage`: `locale`, `colorScheme`, id, preview, route); the survey takes its language from `page.locale` (in the app an older host's `values.language` is the fallback) and the app style forwards a switch to the WebView with `SET_LOCALE`. SurveyJS's own words ship for de/fr/it; English comes with `survey-core`. The app survey follows the app's light/dark mode (`INIT.theme`, `SET_THEME`; SurveyJS default light/dark themes without brand colours). Do not hardcode a survey language or colours.
@@ -26,11 +26,11 @@ Details live in `docs/developer/architecture.md` and `docs/developer/mobile-arch
 - **Link codes.** The code in a link names a response, the claim token opens it (`SurveyClaim`). Guest key and token are stored only as hashes.
 - **Usage tab.** A survey's Usage tab and delete dialog show the host's where-used list (`api.ui.ResourceUsageList`).
 - **Checks.** Frontend: `npm --prefix frontend run typecheck`, `npm --prefix frontend run lint -- --max-warnings=0` and `npm --prefix frontend test`. Mobile: `npm --prefix mobile run typecheck`, `npm --prefix mobile run lint -- --max-warnings=0` and `npm --prefix mobile test`. Backend, from the plugin root: `composer validate --strict --no-check-version`, `vendor/bin/phpunit --configuration backend/phpunit.xml.dist --bootstrap vendor/autoload.php`, `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist --memory-limit=1G` and `composer deptrac`.
-- **Structure rules (workspace rule 7.22).** The plugin follows the same layers as the core. Backend: inside `Humdek\SurveyJsBundle\`, controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository. From the host (`App\`) use only the plugin API listed in the host `docs/plugins/developer-guide.md` and workspace `concepts/plugins.md` section 2a; `App\Exception\ServiceException` is part of it (Deptrac `PluginApi`). Request facts come from `Http\SurveyJsRequestContext`; controllers answer through `Http\SurveyJsReplies` / `ApiResponseFormatter`. Web and mobile: host code only from `@selfhelp/shared/plugin-sdk`; web HTTP only in `frontend/src/api/`; mobile HTTP only through the host services bridge. `composer deptrac` and the two lint commands are blocking steps of `validate-plugin`. The Deptrac baseline and the ESLint exception lists are empty (F578 done); never add an entry, fix the break instead.
+- **Structure rules (workspace rule 7.22).** The plugin follows the same layers as the core. Backend: inside `Humdek\SurveyJsBundle\`, controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository. From the host (`App\`) use only the plugin API listed in the host `docs/plugins/developer-guide.md` and workspace `concepts/plugins.md` section 2a; `App\Exception\ServiceException` is part of it (Deptrac `PluginApi`). Request facts come from `Http\SurveyJsRequestContext`; controllers answer through `Http\SurveyJsReplies` / `ApiResponseFormatter`. Web and mobile: host code only from `@tpfwb/shared/plugin-sdk`; web HTTP only in `frontend/src/api/`; mobile HTTP only through the host services bridge. `composer deptrac` and the two lint commands are blocking steps of `validate-plugin`. The Deptrac baseline and the ESLint exception lists are empty (F578 done); never add an entry, fix the break instead.
 
 ## Critical execution rule
 
-This project lives inside the multi-repository SelfHelp ecosystem.
+This project lives inside the multi-repository TPF Workbench ecosystem.
 
 The AI agent must always obey the `AGENTS.md` of the repository whose files are being modified, regardless of where the agent was started.
 
@@ -39,7 +39,7 @@ When working inside this plugin repository, choose the governing repository rule
 - `backend/` changes: follow this plugin `AGENTS.md` and the host backend repository `AGENTS.md`.
 - `frontend/` changes: follow this plugin `AGENTS.md` and the host frontend repository `AGENTS.md`.
 - `mobile/` changes: follow this plugin `AGENTS.md` and the host mobile repository `AGENTS.md`.
-- changes that import from or depend on `@selfhelp/shared`: also read and follow the shared package `AGENTS.md`.
+- changes that import from or depend on `@tpfwb/shared`: also read and follow the shared package `AGENTS.md`.
 - changes that touch more than one area: read and apply the rules for each affected repository separately.
 
 Do not use backend conventions for frontend files, frontend conventions for mobile files, or mobile conventions for backend files.
@@ -76,7 +76,7 @@ When editing `mobile/` files:
 
 Plugin rules supplement mobile rules and do not replace them unless explicitly stated.
 
-When editing code that imports from or depends on `@selfhelp/shared`:
+When editing code that imports from or depends on `@tpfwb/shared`:
 
 1. Runtime code and existing implementation.
 2. The `AGENTS.md` of the host repository owning the edited files.
@@ -107,10 +107,10 @@ Discover repositories from:
 
 If `AGENTS.local.md` exists, use it as the first place to resolve the local paths of:
 
-- `sh-selfhelp_backend`
-- `sh-selfhelp_frontend`
-- `sh-selfhelp_shared`
-- `sh-selfhelp_mobile`
+- `tpfwb-backend`
+- `tpfwb-frontend`
+- `tpfwb-shared`
+- `tpfwb-mobile`
 - sibling plugin repositories when relevant
 
 ### Required repository rules
@@ -120,16 +120,16 @@ Before modifying any plugin area, identify which host repository owns the conven
 - For `backend/`, read the backend repo `AGENTS.md`.
 - For `frontend/`, read the frontend repo `AGENTS.md`.
 - For `mobile/`, read the mobile repo `AGENTS.md`.
-- For changes involving `@selfhelp/shared`, read the shared repo `AGENTS.md`.
+- For changes involving `@tpfwb/shared`, read the shared repo `AGENTS.md`.
 - Follow that repository's rules for architecture, coding style, migrations, testing, validation, commits, and documentation.
 - Do not apply conventions from one repository to another unless explicitly documented.
 
 Typical repositories participating in plugin development are:
 
-- `sh-selfhelp_backend`
-- `sh-selfhelp_frontend`
-- `sh-selfhelp_shared`
-- `sh-selfhelp_mobile`
+- `tpfwb-backend`
+- `tpfwb-frontend`
+- `tpfwb-shared`
+- `tpfwb-mobile`
 - affected plugin repositories
 
 ### Canonical multi-repository rules
@@ -149,7 +149,7 @@ If it is unavailable:
 
 ## Documentation Rules
 
-These rules apply to every documentation change in active SelfHelp2 repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
+These rules apply to every documentation change in active TPF Workbench repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
 
 - Organize documentation by audience and purpose, not by implementation history: `docs/developer/` for technical architecture/workflow docs, `docs/user/` for non-technical feature/admin/operator guides, `docs/reference/` for exact contracts/tables/schemas/API details, `docs/cookbook/` for task recipes, `docs/operations/` for install/deploy/publish/runbooks, and `docs/archive/` for historical notes.
 - Every docs root should have `docs/README.md` as the navigation entrypoint. Tiny repos may keep documentation in the root `README.md` until they need more than one doc. Preserve canonical exceptions such as backend `docs/plugins/` when moving files would break important links; add indexes/status notes first, migrate only after references are updated.
@@ -179,7 +179,7 @@ Use this guide before editing:
 - editing `backend/**`: plugin rules + backend repo rules
 - editing `frontend/**`: plugin rules + frontend repo rules
 - editing `mobile/**`: plugin rules + mobile repo rules
-- editing code that imports `@selfhelp/shared`: also apply shared repo rules
+- editing code that imports `@tpfwb/shared`: also apply shared repo rules
 - editing docs or root files only: use this plugin `AGENTS.md`, and add host repo rules only if the change is tied to one of the areas above
 
 ## Doctrine Migration Rules
@@ -256,10 +256,10 @@ During audits and code reviews:
 
 ## Plugin Registry / Publishing Rules
 
-This plugin (and every SelfHelp plugin we own) is published to the
+This plugin (and every TPF Workbench plugin we own) is published to the
 official Humdek plugin registry at
-<https://github.com/humdek-unibe-ch/sh2-plugin-registry> which is
-served at <https://humdek-unibe-ch.github.io/sh2-plugin-registry/>.
+<https://github.com/humdek-unibe-ch/tpfwb-registry> which is
+served at <https://humdek-unibe-ch.github.io/tpfwb-registry/>.
 
 ### Version bump synchronization (bump it EVERYWHERE, in one change)
 
@@ -269,11 +269,11 @@ ships a self-inconsistent plugin and trips version checks. When you bump
 the plugin version, update together:
 
 - `plugin.json` — `version`, `backend.composer.version`, `mobile.version`
-  (and `compatibility.selfhelp.*` / `compatibility.mobile` when the
+  (and `compatibility.tpfwb.*` / `compatibility.mobile` when the
   required host/renderer contract changes);
 - `composer.json` — `version`;
 - `frontend/package.json` and `mobile/package.json` — `version` (and any
-  `@selfhelp/shared` range you now require), plus the matching
+  `@tpfwb/shared` range you now require), plus the matching
   `frontend/package-lock.json` and `mobile/package-lock.json` entries (each
   lock file carries the plugin version twice);
 - `frontend/src/index.ts` and `mobile/src/index.ts` — the `PLUGIN_VERSION`
@@ -285,21 +285,21 @@ the plugin version, update together:
 Follow plugin version semantics (patch = code only; minor = ships a DB
 migration; major = breaking + `pluginApiVersion`/`compatibility` update).
 After bumping, grep the previous version string across the repo to confirm
-nothing stale remains, then build the `.shplugin` so the published artifact
+nothing stale remains, then build the `.tpfwbplugin` so the published artifact
 and manifest agree.
 
 ### Required scripts
 
 Every plugin MUST ship the following files under `scripts/`:
 
-- `scripts/build-shplugin.mjs` — single cross-platform Node script
-  that builds + signs the `.shplugin`.
+- `scripts/build-tpfwbplugin.mjs` — single cross-platform Node script
+  that builds + signs the `.tpfwbplugin`.
 - `scripts/install-local.mjs` — single cross-platform Node script
-  that installs the plugin on a local host (`.shplugin` upload by
+  that installs the plugin on a local host (`.tpfwbplugin` upload by
   default, `--symlink` fast-path optional).
 - `scripts/publish-to-registry.mjs` — single cross-platform Node
   script that builds, signs, copies into the sibling
-  `sh2-plugin-registry`, creates the signed per-version plugin release,
+  `tpfwb-registry`, creates the signed per-version plugin release,
   adds its multi-version ref to `registry.json`, commits, and optionally
   pushes / creates a GitHub Release.
 - `.github/workflows/publish-to-registry.yml` — CI workflow that
@@ -312,21 +312,21 @@ files. The host's `docs/plugins/` documentation enforces this
 convention.
 
 Every plugin MUST also ship a `.env.example` documenting the
-`SELFHELP_SIGNING_KEY` / `SELFHELP_SIGNING_KEY_ID` /
-`SELFHELP_ADMIN_TOKEN` / `SELFHELP_API_BASE` / `SELFHELP_BACKEND_PATH`
-/ `SELFHELP_REGISTRY_PATH` env variables (plus the local-only
-`SELFHELP_PLUGIN_DEV_SIGNING_KEY`) the scripts consume. The
+`TPFWB_SIGNING_KEY` / `TPFWB_SIGNING_KEY_ID` /
+`TPFWB_ADMIN_TOKEN` / `TPFWB_API_BASE` / `TPFWB_BACKEND_PATH`
+/ `TPFWB_REGISTRY_PATH` env variables (plus the local-only
+`TPFWB_PLUGIN_DEV_SIGNING_KEY`) the scripts consume. The
 scripts auto-load `<plugin-root>/.env` via Node 22's
 `process.loadEnvFile`. NEVER commit `.env`.
 
 ### What the publish script does
 
-1. Reads `plugin.json` and builds the signed connected `.shplugin`
+1. Reads `plugin.json` and builds the signed connected `.tpfwbplugin`
    (skippable with `--skip-build`).
 2. Resolves the registry base URL from the CLI/env or `registry.json`.
 3. Copies `plugin.json` to
    `<registry>/manifests/<plugin-id>-<version>.json` and the archive to
-   `<registry>/artifacts/<plugin-id>-<version>.shplugin`.
+   `<registry>/artifacts/<plugin-id>-<version>.tpfwbplugin`.
 4. Calls the registry's `build-plugin-release.mjs` and
    `sign-release.mjs` helpers to create
    `releases/plugins/<plugin-id>-<version>.json`.
@@ -345,12 +345,12 @@ of the plugin checkout:
 
 ```text
 plugins/
-├── sh2-shp-survey-js/       ← this plugin
-└── sh2-plugin-registry/     ← official registry repo
+├── tpfwb-pl-survey_js/       ← this plugin
+└── tpfwb-registry/     ← official registry repo
 ```
 
 A different location may be passed via `--registry <abs-path>` or
-`SELFHELP_REGISTRY_PATH` in `.env`.
+`TPFWB_REGISTRY_PATH` in `.env`.
 
 ### CI publishing
 
@@ -361,7 +361,7 @@ The plugin's `publish-to-registry.yml` workflow runs on:
   with a `channel` input.
 
 The workflow uses a `REGISTRY_PUSH_TOKEN` repo secret (a PAT with
-`contents:write` on `humdek-unibe-ch/sh2-plugin-registry`). If the
+`contents:write` on `humdek-unibe-ch/tpfwb-registry`). If the
 secret is unset the job still builds + validates but skips the
 push step and prints a warning.
 
@@ -376,5 +376,5 @@ When adding a new plugin to the registry, run
 - Multi-version ref replacement (same id+version only) and consistent sorting.
 - Atomic registry commits with a uniform message format.
 - Updated `publishedAt`.
-- Single canonical signed payload reused for both the `.shplugin`
+- Single canonical signed payload reused for both the `.tpfwbplugin`
   and host verification.

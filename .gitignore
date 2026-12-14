@@ -52,10 +52,10 @@ mobile/coverage/
 mobile/*.tsbuildinfo
 node_modules/
 
-# .shplugin build output (root-level dist/ — never committed,
+# .tpfwbplugin build output (root-level dist/ — never committed,
 # uploaded to GitHub Releases by publish-to-registry workflow)
 /dist/
-*.shplugin
+*.tpfwbplugin
 
 # Local Ed25519 signing keys — NEVER commit private keys
 .signing-keys/

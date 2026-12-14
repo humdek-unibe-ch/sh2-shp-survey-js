@@ -1,18 +1,18 @@
 {
-    "id": "sh2-shp-survey-js",
+    "id": "tpfwb-pl-survey_js",
     "name": "SurveyJS",
-    "description": "SurveyJS v3 integration for SelfHelp CMS. Provides a Mantine-themed Survey Creator (admin), a survey runtime style, and a public submission pipeline that writes into the existing data_tables / data_rows / data_cells. Includes optional GPX, Video, and rich-text custom question types.",
-    "version": "0.6.0",
-    "pluginApiVersion": "0.6.0",
+    "description": "SurveyJS v3 integration for TPF Workbench CMS. Provides a Mantine-themed Survey Creator (admin), a survey runtime style, and a public submission pipeline that writes into the existing data_tables / data_rows / data_cells. Includes optional GPX, Video, and rich-text custom question types.",
+    "version": "0.1.0",
+    "pluginApiVersion": "0.1.0",
     "author": {
         "name": "Humdek, University of Bern",
-        "email": "selfhelp@unibe.ch",
+        "email": "tpfwb@unibe.ch",
         "url": "https://github.com/humdek-unibe-ch"
     },
     "license": "MPL-2.0",
-    "homepage": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js",
+    "homepage": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js",
     "compatibility": {
-        "selfhelp": ">=0.3.0",
+        "tpfwb": ">=0.1.0 <0.2.0",
         "php": "^8.4",
         "node": "^22",
         "react": "^19",
@@ -25,18 +25,18 @@
         {
             "pluginId": "sh-shp-survey_js",
             "version": "*",
-            "reason": "Replaced by SurveyJS v2 (sh2-shp-survey-js)."
+            "reason": "Replaced by SurveyJS v2 (tpfwb-pl-survey_js)."
         }
     ],
     "backend": {
         "bundleClass": "Humdek\\SurveyJsBundle\\HumdekSurveyJsBundle",
         "migrationsNamespace": "Humdek\\SurveyJsBundle\\Migrations",
         "composer": {
-            "package": "humdek/sh2-shp-survey-js",
-            "version": "0.6.0",
+            "package": "humdek/tpfwb-pl-survey_js",
+            "version": "0.1.0",
             "repository": {
                 "type": "vcs",
-                "url": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js.git"
+                "url": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js.git"
             }
         }
     },
@@ -45,12 +45,12 @@
             "entrypoint": "dist/plugin.esm.js",
             "stylesheet": "dist/plugin.css",
             "format": "esm",
-            "devEntrypointUrl": "http://localhost:5174/sh2-shp-survey-js/plugin.esm.js"
+            "devEntrypointUrl": "http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js"
         }
     },
     "mobile": {
-        "package": "@selfhelp/sh2-shp-survey-js-mobile",
-        "version": "0.6.0",
+        "package": "@tpfwb/pl-survey_js-mobile",
+        "version": "0.1.0",
         "readonly": false
     },
     "security": {
@@ -135,7 +135,7 @@
         "ownedTables": [
             "surveys"
         ],
-        "ownedDataTablePrefix": "sh2_surveyjs_",
+        "ownedDataTablePrefix": "tpfwb_surveyjs_",
         "read": [
             "data_tables",
             "data_rows",
@@ -184,38 +184,207 @@
         }
     ],
     "texts": [
-        { "key": "runtime.unavailable", "default": "Survey unavailable", "format": "text", "audience": "web" },
-        { "key": "runtime.submit_failed_title", "default": "Your answers could not be sent", "format": "text", "audience": "web" },
-        { "key": "runtime.submit_failed_text", "default": "Please try again later. Your answers so far are kept on this device.", "format": "text", "audience": "web" },
-        { "key": "runtime.loading", "default": "Loading", "format": "text", "audience": "web" },
-        { "key": "runtime.started_elsewhere", "default": "This survey was already started on another device or by someone else. To continue, open it where it was started.", "format": "text", "audience": "web" },
-        { "key": "runtime.save_pdf", "default": "Save as PDF", "format": "text", "audience": "web" },
-        { "key": "runtime.config_error_title", "default": "Configuration error", "format": "text", "audience": "web" },
-        { "key": "runtime.survey_missing", "default": "The SurveyJS style is missing a selected survey on this section.", "format": "text", "audience": "web" },
-        { "key": "runtime.load_failed", "default": "SurveyJS runtime failed to load: {{detail}}", "format": "text", "audience": "web", "placeholders": ["detail"] },
-        { "key": "runtime.not_available", "default": "Survey not available: {{detail}}", "format": "text", "audience": "web", "placeholders": ["detail"] },
-        { "key": "mobile.unavailable", "default": "Survey unavailable", "format": "text", "audience": "mobile" },
-        { "key": "mobile.submit_failed_title", "default": "Your answers could not be sent", "format": "text", "audience": "mobile" },
-        { "key": "mobile.submit_failed_text", "default": "Please try again later.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.started_elsewhere", "default": "This survey was already started on another device or by someone else. To continue, open it where it was started.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.not_displayed", "default": "The survey could not be displayed.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.loading", "default": "Loading", "format": "text", "audience": "mobile" },
-        { "key": "mobile.sending", "default": "Sending", "format": "text", "audience": "mobile" },
-        { "key": "mobile.app_not_ready", "default": "The app is not ready.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.upload_failed", "default": "The file could not be uploaded.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.submission_failed", "default": "Submission failed.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.session_expired", "default": "Your session has expired. Please sign in again to continue.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.session_expired_reopen", "default": "Your session has expired. Please reopen this page to continue.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.retry", "default": "Retry", "format": "text", "audience": "mobile" },
-        { "key": "mobile.survey_missing", "default": "The SurveyJS section is missing a selected survey.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_page", "default": "SurveyJS needs the typed page from the host (id, locale, colour scheme).", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_newer_app", "default": "SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_navigation", "default": "SurveyJS needs host navigation (update the SelfHelp mobile app).", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_navigation_to", "default": "SurveyJS needs host navigation to open \"{{target}}\". Please update the SelfHelp mobile app.", "format": "text", "audience": "mobile", "placeholders": ["target"] },
-        { "key": "mobile.needs_ui_adapters", "default": "SurveyJS needs the app UI adapters (update the SelfHelp mobile app).", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_permissions", "default": "SurveyJS needs host permission requests (update the SelfHelp mobile app).", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_uploads", "default": "SurveyJS needs host file uploads (update the SelfHelp mobile app).", "format": "text", "audience": "mobile" },
-        { "key": "mobile.needs_storage", "default": "SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).", "format": "text", "audience": "mobile" }
+        {
+            "key": "runtime.unavailable",
+            "default": "Survey unavailable",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.submit_failed_title",
+            "default": "Your answers could not be sent",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.submit_failed_text",
+            "default": "Please try again later. Your answers so far are kept on this device.",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.loading",
+            "default": "Loading",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.started_elsewhere",
+            "default": "This survey was already started on another device or by someone else. To continue, open it where it was started.",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.save_pdf",
+            "default": "Save as PDF",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.config_error_title",
+            "default": "Configuration error",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.survey_missing",
+            "default": "The SurveyJS style is missing a selected survey on this section.",
+            "format": "text",
+            "audience": "web"
+        },
+        {
+            "key": "runtime.load_failed",
+            "default": "SurveyJS runtime failed to load: {{detail}}",
+            "format": "text",
+            "audience": "web",
+            "placeholders": [
+                "detail"
+            ]
+        },
+        {
+            "key": "runtime.not_available",
+            "default": "Survey not available: {{detail}}",
+            "format": "text",
+            "audience": "web",
+            "placeholders": [
+                "detail"
+            ]
+        },
+        {
+            "key": "mobile.unavailable",
+            "default": "Survey unavailable",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.submit_failed_title",
+            "default": "Your answers could not be sent",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.submit_failed_text",
+            "default": "Please try again later.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.started_elsewhere",
+            "default": "This survey was already started on another device or by someone else. To continue, open it where it was started.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.not_displayed",
+            "default": "The survey could not be displayed.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.loading",
+            "default": "Loading",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.sending",
+            "default": "Sending",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.app_not_ready",
+            "default": "The app is not ready.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.upload_failed",
+            "default": "The file could not be uploaded.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.submission_failed",
+            "default": "Submission failed.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.session_expired",
+            "default": "Your session has expired. Please sign in again to continue.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.session_expired_reopen",
+            "default": "Your session has expired. Please reopen this page to continue.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.retry",
+            "default": "Retry",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.survey_missing",
+            "default": "The SurveyJS section is missing a selected survey.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_page",
+            "default": "SurveyJS needs the typed page from the host (id, locale, colour scheme).",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_newer_app",
+            "default": "SurveyJS needs a newer TPF Workbench mobile app. Please update the app to take this survey.",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_navigation",
+            "default": "SurveyJS needs host navigation (update the TPF Workbench mobile app).",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_navigation_to",
+            "default": "SurveyJS needs host navigation to open \"{{target}}\". Please update the TPF Workbench mobile app.",
+            "format": "text",
+            "audience": "mobile",
+            "placeholders": [
+                "target"
+            ]
+        },
+        {
+            "key": "mobile.needs_ui_adapters",
+            "default": "SurveyJS needs the app UI adapters (update the TPF Workbench mobile app).",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_permissions",
+            "default": "SurveyJS needs host permission requests (update the TPF Workbench mobile app).",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_uploads",
+            "default": "SurveyJS needs host file uploads (update the TPF Workbench mobile app).",
+            "format": "text",
+            "audience": "mobile"
+        },
+        {
+            "key": "mobile.needs_storage",
+            "default": "SurveyJS needs plugin storage on the device (update the TPF Workbench mobile app).",
+            "format": "text",
+            "audience": "mobile"
+        }
     ],
     "realtimeTopics": [
         {
@@ -591,7 +760,7 @@
                 {
                     "name": "label_app_update_required",
                     "title": "Label - App Update Required",
-                    "help": "Shown in the app instead of the survey when the app is too old to show it. Empty: \"SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.\""
+                    "help": "Shown in the app instead of the survey when the app is too old to show it. Empty: \"SurveyJS needs a newer TPF Workbench mobile app. Please update the app to take this survey.\""
                 },
                 {
                     "name": "timeout",
@@ -650,7 +819,7 @@
     "apiRoutes": [
         {
             "name": "surveyjs_admin_list",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::list",
             "methods": [
                 "GET"
@@ -665,7 +834,7 @@
         },
         {
             "name": "surveyjs_admin_create",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::create",
             "methods": [
                 "POST"
@@ -676,7 +845,7 @@
         },
         {
             "name": "surveyjs_admin_get",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::get",
             "methods": [
                 "GET"
@@ -694,7 +863,7 @@
         },
         {
             "name": "surveyjs_admin_update",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::update",
             "methods": [
                 "PUT"
@@ -708,7 +877,7 @@
         },
         {
             "name": "surveyjs_admin_restore",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/restore",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/restore",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::restore",
             "methods": [
                 "POST"
@@ -722,7 +891,7 @@
         },
         {
             "name": "surveyjs_admin_delete",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::delete",
             "methods": [
                 "DELETE"
@@ -736,7 +905,7 @@
         },
         {
             "name": "surveyjs_admin_draft_save",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/draft",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/draft",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::saveDraft",
             "methods": [
                 "PUT"
@@ -750,7 +919,7 @@
         },
         {
             "name": "surveyjs_admin_versions_create",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/versions",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/versions",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::publishVersion",
             "methods": [
                 "POST"
@@ -764,7 +933,7 @@
         },
         {
             "name": "surveyjs_admin_versions_list",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/versions",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/versions",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::versions",
             "methods": [
                 "GET"
@@ -782,7 +951,7 @@
         },
         {
             "name": "surveyjs_admin_versions_restore",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/versions/{versionId}/restore",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/versions/{versionId}/restore",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::restoreVersion",
             "methods": [
                 "POST"
@@ -797,7 +966,7 @@
         },
         {
             "name": "surveyjs_admin_versions_get",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/versions/{versionId}",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/versions/{versionId}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::getVersion",
             "methods": [
                 "GET"
@@ -816,7 +985,7 @@
         },
         {
             "name": "surveyjs_admin_presence",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/presence",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/presence",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::presence",
             "methods": [
                 "POST"
@@ -833,7 +1002,7 @@
         },
         {
             "name": "surveyjs_admin_dashboard",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/dashboard",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/dashboard",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::dashboard",
             "methods": [
                 "GET"
@@ -851,7 +1020,7 @@
         },
         {
             "name": "surveyjs_admin_dashboard_results",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/dashboard/results",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/dashboard/results",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::dashboardResults",
             "methods": [
                 "GET"
@@ -869,7 +1038,7 @@
         },
         {
             "name": "surveyjs_admin_response_detail",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/responses/{rid}",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/responses/{rid}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::responseDetail",
             "methods": [
                 "GET"
@@ -888,7 +1057,7 @@
         },
         {
             "name": "surveyjs_admin_response_pdf",
-            "path": "/admin/plugins/sh2-shp-survey-js/surveys/{id}/responses/{rid}/pdf",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/surveys/{id}/responses/{rid}/pdf",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysAdminController::responsePdf",
             "methods": [
                 "GET"
@@ -907,7 +1076,7 @@
         },
         {
             "name": "surveyjs_admin_license_key",
-            "path": "/admin/plugins/sh2-shp-survey-js/license-key",
+            "path": "/admin/plugins/tpfwb-pl-survey_js/license-key",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysLicenseController::__invoke",
             "methods": [
                 "GET"
@@ -923,7 +1092,7 @@
         {
             "name": "surveyjs_public_published",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::published",
             "methods": [
                 "GET"
@@ -935,7 +1104,7 @@
         {
             "name": "surveyjs_public_submit",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/submit",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/submit",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::submit",
             "methods": [
                 "POST"
@@ -947,7 +1116,7 @@
         {
             "name": "surveyjs_public_progress_get",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressGet",
             "methods": [
                 "GET"
@@ -959,7 +1128,7 @@
         {
             "name": "surveyjs_public_progress_put",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressPut",
             "methods": [
                 "PUT"
@@ -971,7 +1140,7 @@
         {
             "name": "surveyjs_public_progress_delete",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/progress",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/progress",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::progressDelete",
             "methods": [
                 "DELETE"
@@ -983,7 +1152,7 @@
         {
             "name": "surveyjs_public_edit",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/edit",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/edit",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::editResponse",
             "methods": [
                 "GET"
@@ -995,7 +1164,7 @@
         {
             "name": "surveyjs_public_upload",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/published/{key}/files",
+            "path": "/plugins/tpfwb-pl-survey_js/published/{key}/files",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::uploadFile",
             "methods": [
                 "POST"
@@ -1007,7 +1176,7 @@
         {
             "name": "surveyjs_public_file_download",
             "public": true,
-            "path": "/plugins/sh2-shp-survey-js/files",
+            "path": "/plugins/tpfwb-pl-survey_js/files",
             "controller": "Humdek\\SurveyJsBundle\\Controller\\Api\\V1\\SurveysPublicController::downloadFile",
             "methods": [
                 "GET"
