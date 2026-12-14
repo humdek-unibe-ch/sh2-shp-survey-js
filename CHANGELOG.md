@@ -590,7 +590,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
 - **Guests have no owner.** A guest's response is stored with no user (it was
   stored as user 1) and found again by its guest key: a random id the browser
   keeps and sends as the `X-SurveyJs-Guest-Key` header. The host BFF drops
-  cookies the backend sets, so the `_sh_sjs_vid` cookie never reached a browser
+  cookies the backend sets, so the `_tpfwb_sjs_vid` cookie never reached a browser
   and guest resume and guest limits did not work on web. A row keeps the guest
   key only when a guest wrote it.
 - **Uploads are core form files.** An upload is stored by the core as a form
@@ -1112,7 +1112,7 @@ Wave 5 ships a migration, so the release is a **minor** version (plugin SemVer r
   doesn't run Vite's HMR client) Vite's own watcher → moduleGraph
   chain only updates `lastInvalidationTimestamp`. The result was:
   1. We broadcast SSE → host re-imports
-     `plugin.esm.js?_shDevReload=<newToken>`.
+     `plugin.esm.js?_tpfwbDevReload=<newToken>`.
   2. Vite re-transformed the entry because its URL changed.
   3. The entry's inner imports kept their previous Vite-generated
      URLs (e.g. `/src/admin/SurveyAdminPage.ts?import` with NO
@@ -1435,7 +1435,7 @@ re-running the consolidated migration.
 #### Added
 
 - Legacy `sh-shp-survey_js` plugin parity: anonymous submissions via
-  signed `_sh_sjs_vid` visitor cookie (`VisitorIdResolver`), cross-device
+  signed `_tpfwb_sjs_vid` visitor cookie (`VisitorIdResolver`), cross-device
   draft autosave with server-side `survey_response_drafts` table +
   client-side `LocalDraftStore`, client-side `CountdownTimer` timeout
   enforcement, schedule (`start_time`/`end_time`) gating, edit mode via
@@ -1502,7 +1502,7 @@ re-running the consolidated migration.
   scheduled callers must update any hard-coded `?format=...` URLs.
 - File upload (`POST /surveys/{surveyId}/files`) now enforces
   ownership of the supplied `responseId`. Anonymous callers must hold
-  the matching `_sh_sjs_vid` visitor cookie for the draft/run they
+  the matching `_tpfwb_sjs_vid` visitor cookie for the draft/run they
   are uploading into; authenticated callers must own the draft/run
   (or hold `surveyjs.surveys.view-responses`). This closes the gap
   where the seeded `surveyjs.surveys.upload-files` permission could

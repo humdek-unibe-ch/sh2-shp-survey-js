@@ -228,7 +228,7 @@ function attachReloadWatcher(viteServer) {
         //
         // Symptoms (matching the user's exact report):
         //   1. Watcher fires → our SSE broadcasts → host re-imports
-        //      `plugin.esm.js?_shDevReload=<token>`. Vite re-transforms
+        //      `plugin.esm.js?_tpfwbDevReload=<token>`. Vite re-transforms
         //      the entry because its URL is new.
         //   2. Entry's inner imports keep their previous URLs (no `?t=`
         //      gets appended). Browser returns inner modules from cache.

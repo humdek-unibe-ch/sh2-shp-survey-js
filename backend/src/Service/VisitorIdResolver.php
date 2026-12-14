@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Reads / writes the signed `_sh_sjs_vid` visitor cookie.
+ * Reads / writes the signed `_tpfwb_sjs_vid` visitor cookie.
  *
  * Anonymous survey submissions need a stable id so the once-per-user
  * guard can dedupe repeat attempts from the same browser/profile.
@@ -32,7 +32,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class VisitorIdResolver
 {
-    public const COOKIE_NAME = '_sh_sjs_vid';
+    public const COOKIE_NAME = '_tpfwb_sjs_vid';
     /** Only a header (declared in `security.requestHeaders`): a URL ends up in logs. */
     public const HEADER_NAME = 'X-SurveyJs-Guest-Key';
     private const COOKIE_LIFETIME_SECONDS = 365 * 24 * 3600;
