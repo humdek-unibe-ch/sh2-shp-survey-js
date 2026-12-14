@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# Auto-publishes this plugin to the sh2-plugin-registry repo and a
+# Auto-publishes this plugin to the tpfwb-registry repo and a
 # GitHub Release when a semver tag (`v*`) is pushed, or when
 # triggered manually. Pipeline:
 #
@@ -9,22 +9,22 @@
 #      copy under docs/plugins/).
 #   2. Build the frontend runtime via Vite (`dist/plugin.esm.js`
 #      and `dist/plugin.css`).
-#   3. Build the CONNECTED .shplugin with `scripts/build-shplugin.mjs
+#   3. Build the CONNECTED .tpfwbplugin with `scripts/build-tpfwbplugin.mjs
 #      --mode connected`. Used by the registry publish step below
 #      because the registry serves manifest + raw artifacts and the
 #      host resolves the backend Composer package from the declared
 #      `backend.composer.repository`.
-#   4. The mobile renderer (`@selfhelp/sh2-shp-survey-js-mobile`) is
+#   4. The mobile renderer (`@tpfwb/pl-survey_js-mobile`) is
 #      published SEPARATELY by `publish-mobile.yml` via npm Trusted
 #      Publishing (OIDC, no stored token) on the same `v*` tag — mirroring
-#      @selfhelp/shared. The host mobile build bundles it via plugins-sync,
-#      and the selfhelp-mobile-preview image installs it by version, so the
+#      @tpfwb/shared. The host mobile build bundles it via plugins-sync,
+#      and the tpfwb-mobile-preview image installs it by version, so the
 #      mobile preview build only succeeds once that package is on npm.
 #   5. If REGISTRY_PUSH_TOKEN is set, checkout the registry repo and
 #      run `node scripts/publish-to-registry.mjs --skip-build --push`
 #      to copy the manifest + artifacts and splice the signed
 #      pluginEntry into registry.json.
-#   6. Build the STANDALONE .shplugin (`--mode standalone`). The
+#   6. Build the STANDALONE .tpfwbplugin (`--mode standalone`). The
 #      standalone layout carries `backend/package/` inside the archive
 #      so the host can install via a Composer path repository — no
 #      Packagist / git fetch required for the plugin's own code. This
@@ -34,14 +34,14 @@
 #      workflow artifacts and as GitHub Release assets.
 #
 # Required secrets:
-#   SELFHELP_SIGNING_KEY      Ed25519 64-byte secret key (base64).
-#   SELFHELP_SIGNING_KEY_ID   Publisher key id matching the
-#                                    SELFHELP_PLUGIN_TRUSTED_KEYS entry
-#                                    seeded on every SelfHelp host.
+#   TPFWB_SIGNING_KEY      Ed25519 64-byte secret key (base64).
+#   TPFWB_SIGNING_KEY_ID   Publisher key id matching the
+#                                    TPFWB_PLUGIN_TRUSTED_KEYS entry
+#                                    seeded on every TPF Workbench host.
 #   REGISTRY_PUSH_TOKEN              PAT with `contents:write` on
-#                                    humdek-unibe-ch/sh2-plugin-registry.
+#                                    humdek-unibe-ch/tpfwb-registry.
 #                                    Without it the workflow still
-#                                    builds the .shplugin and publishes
+#                                    builds the .tpfwbplugin and publishes
 #                                    the GH Release but skips the
 #                                    registry update.
 #   (The mobile npm publish uses OIDC Trusted Publishing in
@@ -66,24 +66,24 @@ permissions:
 
 jobs:
     publish:
-        name: Build, sign, publish .shplugin
+        name: Build, sign, publish .tpfwbplugin
         runs-on: ubuntu-latest
         env:
             REGISTRY_PUSH_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}
         steps:
             - name: Check signing secrets are configured
               env:
-                  SIGNING_KEY: ${{ secrets.SELFHELP_SIGNING_KEY }}
-                  SIGNING_KEY_ID: ${{ secrets.SELFHELP_SIGNING_KEY_ID }}
+                  SIGNING_KEY: ${{ secrets.TPFWB_SIGNING_KEY }}
+                  SIGNING_KEY_ID: ${{ secrets.TPFWB_SIGNING_KEY_ID }}
               run: |
                   MISSING=""
-                  [ -z "$SIGNING_KEY" ]    && MISSING="$MISSING SELFHELP_SIGNING_KEY"
-                  [ -z "$SIGNING_KEY_ID" ] && MISSING="$MISSING SELFHELP_SIGNING_KEY_ID"
+                  [ -z "$SIGNING_KEY" ]    && MISSING="$MISSING TPFWB_SIGNING_KEY"
+                  [ -z "$SIGNING_KEY_ID" ] && MISSING="$MISSING TPFWB_SIGNING_KEY_ID"
                   if [ -n "$MISSING" ]; then
                       echo "::error::Missing repository/organization secret(s):$MISSING"
                       echo "Signing requires BOTH the Ed25519 secret key and its key id."
                       echo "The key id names which trusted public key verifies the signature"
-                      echo "(hosts pin it in SELFHELP_PLUGIN_TRUSTED_KEYS; the official"
+                      echo "(hosts pin it in TPFWB_PLUGIN_TRUSTED_KEYS; the official"
                       echo "production key id is 'prod'). Set the secrets at org level so"
                       echo "every plugin repo inherits them."
                       exit 1
@@ -95,12 +95,12 @@ jobs:
               with:
                   path: plugin
 
-            - name: Checkout sh2-plugin-registry (for shared sign.mjs)
+            - name: Checkout tpfwb-registry (for shared sign.mjs)
               uses: actions/checkout@v4
               with:
-                  repository: humdek-unibe-ch/sh2-plugin-registry
+                  repository: humdek-unibe-ch/tpfwb-registry
                   token: ${{ env.REGISTRY_PUSH_TOKEN != '' && env.REGISTRY_PUSH_TOKEN || github.token }}
-                  path: sh2-plugin-registry
+                  path: tpfwb-registry
                   fetch-depth: 1
 
             - uses: actions/setup-node@v4
@@ -111,17 +111,17 @@ jobs:
               run: npm install -g ajv-cli ajv-formats
 
             - name: Install registry tooling
-              working-directory: sh2-plugin-registry
+              working-directory: tpfwb-registry
               run: npm install --no-audit --no-fund
 
             - name: Configure git identity
               run: |
-                  git config --global user.email "selfhelp-bot@unibe.ch"
-                  git config --global user.name  "SelfHelp Plugin Bot"
+                  git config --global user.email "tpfwb-bot@unibe.ch"
+                  git config --global user.name  "TPF Workbench Plugin Bot"
 
             - name: Validate manifest against canonical schema
               working-directory: plugin
-              run: ajv validate -c ajv-formats -s ../sh2-plugin-registry/plugin-manifest.schema.json -d plugin.json --strict=false
+              run: ajv validate -c ajv-formats -s ../tpfwb-registry/plugin-manifest.schema.json -d plugin.json --strict=false
 
             - name: Build frontend runtime
               working-directory: plugin/frontend
@@ -129,16 +129,16 @@ jobs:
                   npm install --legacy-peer-deps --no-audit --no-fund
                   npm run build:runtime
 
-            # The mobile renderer (@selfhelp/sh2-shp-survey-js-mobile) is
+            # The mobile renderer (@tpfwb/pl-survey_js-mobile) is
             # published by the dedicated publish-mobile.yml workflow via npm
             # Trusted Publishing (OIDC) on this same `v*` tag.
 
-            - name: Build connected .shplugin (registry publish)
+            - name: Build connected .tpfwbplugin (registry publish)
               working-directory: plugin
               env:
-                  SELFHELP_SIGNING_KEY: ${{ secrets.SELFHELP_SIGNING_KEY }}
-                  SELFHELP_SIGNING_KEY_ID: ${{ secrets.SELFHELP_SIGNING_KEY_ID }}
-              run: node scripts/build-shplugin.mjs --skip-build --mode connected
+                  TPFWB_SIGNING_KEY: ${{ secrets.TPFWB_SIGNING_KEY }}
+                  TPFWB_SIGNING_KEY_ID: ${{ secrets.TPFWB_SIGNING_KEY_ID }}
+              run: node scripts/build-tpfwbplugin.mjs --skip-build --mode connected
 
             - name: Extract plugin id + version
               id: pkg
@@ -148,8 +148,8 @@ jobs:
                   VER=$(jq -r '.version' plugin.json)
                   echo "id=$ID"   >> "$GITHUB_OUTPUT"
                   echo "ver=$VER" >> "$GITHUB_OUTPUT"
-                  echo "archive=plugin/dist/${ID}-${VER}.shplugin" >> "$GITHUB_OUTPUT"
-                  echo "standalone_archive=plugin/dist/${ID}-${VER}-standalone.shplugin" >> "$GITHUB_OUTPUT"
+                  echo "archive=plugin/dist/${ID}-${VER}.tpfwbplugin" >> "$GITHUB_OUTPUT"
+                  echo "standalone_archive=plugin/dist/${ID}-${VER}-standalone.tpfwbplugin" >> "$GITHUB_OUTPUT"
 
             - name: Extract per-version changelog notes
               id: notes
@@ -185,7 +185,7 @@ jobs:
                   echo "" >> "$NOTES_FILE"
                   echo "### Installation" >> "$NOTES_FILE"
                   echo "" >> "$NOTES_FILE"
-                  echo "Drag-and-drop the attached \`.shplugin\` archive into **Admin → Plugins → Install plugin → Upload .shplugin** on your SelfHelp host, or install one-click from **Admin → Plugins → Available** if the official registry is enabled." >> "$NOTES_FILE"
+                  echo "Drag-and-drop the attached \`.tpfwbplugin\` archive into **Admin → Plugins → Install plugin → Upload .tpfwbplugin** on your TPF Workbench host, or install one-click from **Admin → Plugins → Available** if the official registry is enabled." >> "$NOTES_FILE"
                   echo "notes-file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
 
             - name: Publish to registry
@@ -193,43 +193,43 @@ jobs:
               working-directory: plugin
               env:
                   CHANNEL: ${{ inputs.channel || 'stable' }}
-                  SELFHELP_SIGNING_KEY: ${{ secrets.SELFHELP_SIGNING_KEY }}
-                  SELFHELP_SIGNING_KEY_ID: ${{ secrets.SELFHELP_SIGNING_KEY_ID }}
+                  TPFWB_SIGNING_KEY: ${{ secrets.TPFWB_SIGNING_KEY }}
+                  TPFWB_SIGNING_KEY_ID: ${{ secrets.TPFWB_SIGNING_KEY_ID }}
               run: |
                   node scripts/publish-to-registry.mjs \
-                      --registry "$GITHUB_WORKSPACE/sh2-plugin-registry" \
+                      --registry "$GITHUB_WORKSPACE/tpfwb-registry" \
                       --channel  "$CHANNEL" \
                       --mode connected \
                       --skip-build \
                       --push
 
-            # Build a STANDALONE .shplugin (carries backend/package/ so the
+            # Build a STANDALONE .tpfwbplugin (carries backend/package/ so the
             # archive is self-contained — no Composer fetch from the
             # registry required). This is what humans download from the
             # GitHub Release and drag-and-drop into Admin → Plugins →
-            # Upload .shplugin. The connected .shplugin built earlier
+            # Upload .tpfwbplugin. The connected .tpfwbplugin built earlier
             # remains the source the registry publish consumed.
-            - name: Build standalone .shplugin (GitHub Release asset)
+            - name: Build standalone .tpfwbplugin (GitHub Release asset)
               working-directory: plugin
               env:
-                  SELFHELP_SIGNING_KEY: ${{ secrets.SELFHELP_SIGNING_KEY }}
-                  SELFHELP_SIGNING_KEY_ID: ${{ secrets.SELFHELP_SIGNING_KEY_ID }}
+                  TPFWB_SIGNING_KEY: ${{ secrets.TPFWB_SIGNING_KEY }}
+                  TPFWB_SIGNING_KEY_ID: ${{ secrets.TPFWB_SIGNING_KEY_ID }}
               run: |
-                  # build-shplugin.mjs always writes to dist/<id>-<ver>.shplugin.
+                  # build-tpfwbplugin.mjs always writes to dist/<id>-<ver>.tpfwbplugin.
                   # Move the connected archive out of the way so we keep both
                   # files and the standalone build does not clobber it.
-                  mv "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}.shplugin" \
-                     "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.shplugin"
-                  node scripts/build-shplugin.mjs --skip-build --mode standalone
-                  mv "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}.shplugin" \
-                     "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-standalone.shplugin"
+                  mv "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}.tpfwbplugin" \
+                     "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.tpfwbplugin"
+                  node scripts/build-tpfwbplugin.mjs --skip-build --mode standalone
+                  mv "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}.tpfwbplugin" \
+                     "dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-standalone.tpfwbplugin"
 
-            - name: Upload .shplugin archives as workflow artifacts
+            - name: Upload .tpfwbplugin archives as workflow artifacts
               uses: actions/upload-artifact@v4
               with:
-                  name: ${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-shplugin
+                  name: ${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-tpfwbplugin
                   path: |
-                      plugin/dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.shplugin
+                      plugin/dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.tpfwbplugin
                       ${{ steps.pkg.outputs.standalone_archive }}
 
             - name: Create GitHub Release
@@ -239,7 +239,7 @@ jobs:
                   name: ${{ steps.pkg.outputs.id }} ${{ steps.pkg.outputs.ver }}
                   files: |
                       ${{ steps.pkg.outputs.standalone_archive }}
-                      plugin/dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.shplugin
+                      plugin/dist/${{ steps.pkg.outputs.id }}-${{ steps.pkg.outputs.ver }}-connected.tpfwbplugin
                   body_path: ${{ steps.notes.outputs.notes-file }}
                   fail_on_unmatched_files: true
                   token: ${{ github.token }}
@@ -248,12 +248,12 @@ jobs:
               run: |
                   if [ -z "$REGISTRY_PUSH_TOKEN" ]; then
                       echo "::warning::REGISTRY_PUSH_TOKEN secret is not set."
-                      echo ".shplugin was built and (if tagged) uploaded as a release asset,"
+                      echo ".tpfwbplugin was built and (if tagged) uploaded as a release asset,"
                       echo "but the registry was NOT updated. Add a PAT with contents:write on"
-                      echo "humdek-unibe-ch/sh2-plugin-registry as REGISTRY_PUSH_TOKEN to enable"
+                      echo "humdek-unibe-ch/tpfwb-registry as REGISTRY_PUSH_TOKEN to enable"
                       echo "auto-publishing."
                   else
-                      echo "Registry push token is set. Plugin published to sh2-plugin-registry."
+                      echo "Registry push token is set. Plugin published to tpfwb-registry."
                   fi
-                  echo "Mobile renderer (@selfhelp/sh2-shp-survey-js-mobile) is published by"
+                  echo "Mobile renderer (@tpfwb/pl-survey_js-mobile) is published by"
                   echo "publish-mobile.yml via npm Trusted Publishing (OIDC) on this same tag."

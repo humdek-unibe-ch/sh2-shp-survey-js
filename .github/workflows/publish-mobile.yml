@@ -2,24 +2,24 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Automated npm publish for the mobile renderer
-# (@selfhelp/sh2-shp-survey-js-mobile) via npm Trusted Publishing
-# (GitHub OIDC) — the SAME logic + structure as @selfhelp/shared's
+# (@tpfwb/pl-survey_js-mobile) via npm Trusted Publishing
+# (GitHub OIDC) — the SAME logic + structure as @tpfwb/shared's
 # publish.yml. No npm token is stored in the repo or in GitHub secrets:
 # npm exchanges this workflow's OIDC id-token for a short-lived publish
 # credential, which also produces provenance attestations automatically.
 #
 # Fires on version tag pushes (`v*`), the same tag that drives
 # publish-to-registry.yml — so one `git tag vX.Y.Z` releases the backend
-# .shplugin, the registry entry, AND this mobile package together. The
-# host mobile build (sh-selfhelp_mobile) bundles the package via
-# scripts/plugins-sync.mjs, and the selfhelp-mobile-preview image installs
+# .tpfwbplugin, the registry entry, AND this mobile package together. The
+# host mobile build (tpfwb-mobile) bundles the package via
+# scripts/plugins-sync.mjs, and the tpfwb-mobile-preview image installs
 # it by version, so the mobile preview build only succeeds once this
 # package is on npm.
 #
 # One-time setup on npmjs.com (Package -> Settings -> Trusted Publisher ->
 # GitHub Actions), done once by a package owner before the first run:
 #   - Organization:   humdek-unibe-ch
-#   - Repository:     sh2-shp-survey-js
+#   - Repository:     tpfwb-pl-survey_js
 #   - Workflow file:  publish-mobile.yml
 #   - Environment:    (leave blank)
 #

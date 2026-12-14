@@ -8,7 +8,7 @@
 #
 #   1. `plugin.json` validates against the host's published JSON Schema
 #      (`docs/plugins/plugin-manifest.schema.json` in
-#      sh-selfhelp_backend).
+#      tpfwb-backend).
 #   2. The migration enforces the host AGENTS.md DB rule: plural
 #      lowercase_snake_case table names, `id_<plural>` FK columns,
 #      `pk_/fk_/idx_/uq_<plural>_<col>` constraint names. Any
@@ -23,7 +23,7 @@
 #      (`npm run lint -- --max-warnings=0`), tests, build.
 #   6. Mobile npm package: same as frontend (plus its own ESLint).
 #   7. Host-singleton policy: the plugin must NOT pin React, React DOM,
-#      `@selfhelp/shared`, `@mantine/core`, or `@tanstack/react-query`
+#      `@tpfwb/shared`, `@mantine/core`, or `@tanstack/react-query`
 #      under `dependencies` (only under `peerDependencies`).
 #
 # The job uses Node 22 and PHP 8.4 because the host backend / frontend
@@ -58,7 +58,7 @@ jobs:
       # Same-branch-or-main: coordinated cross-repo work happens on equally
       # named feature branches; validate against the host branch matching
       # this build's branch name when it exists, else against main. See
-      # sh-selfhelp_backend/docs/developer/branch-merge-order.md.
+      # tpfwb-backend/docs/developer/branch-merge-order.md.
       - name: Resolve host ref (same branch as this build, else main)
         id: host-ref
         env:
@@ -69,19 +69,19 @@ jobs:
           REF="main"
           if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
              git ls-remote --exit-code --heads \
-               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_backend.git" \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/tpfwb-backend.git" \
                "refs/heads/${BRANCH}" > /dev/null 2>&1; then
             REF="$BRANCH"
           fi
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
-          echo "Resolved sh-selfhelp_backend ref: ${REF} (build branch: ${BRANCH})"
+          echo "Resolved tpfwb-backend ref: ${REF} (build branch: ${BRANCH})"
 
       - name: Checkout host (for JSON Schemas)
         id: host-checkout
         uses: actions/checkout@v4
         continue-on-error: true
         with:
-          repository: humdek-unibe-ch/sh-selfhelp_backend
+          repository: humdek-unibe-ch/tpfwb-backend
           ref: ${{ steps.host-ref.outputs.ref }}
           path: .host
 
@@ -252,13 +252,13 @@ jobs:
         with:
           node-version: '22'
 
-      # The plugin must compile against the @selfhelp/shared contract it
+      # The plugin must compile against the @tpfwb/shared contract it
       # will actually run with. The npm-published SDK can lag behind
       # coordinated branch work (e.g. the PLUGIN_API_VERSION 0.1.0
       # reconciliation), so build the SDK from the shared branch matching
       # this build's branch name (else main) and override the npm-resolved
       # copy with that tarball (same-branch-or-main; see
-      # sh-selfhelp_backend/docs/developer/branch-merge-order.md).
+      # tpfwb-backend/docs/developer/branch-merge-order.md).
       - name: Resolve shared ref (same branch as this build, else main)
         id: shared-ref
         env:
@@ -269,17 +269,17 @@ jobs:
           REF="main"
           if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
              git ls-remote --exit-code --heads \
-               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_shared.git" \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/tpfwb-shared.git" \
                "refs/heads/${BRANCH}" > /dev/null 2>&1; then
             REF="$BRANCH"
           fi
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
-          echo "Resolved sh-selfhelp_shared ref: ${REF} (build branch: ${BRANCH})"
+          echo "Resolved tpfwb-shared ref: ${REF} (build branch: ${BRANCH})"
 
       - name: Checkout shared (for the branch-matched SDK build)
         uses: actions/checkout@v4
         with:
-          repository: humdek-unibe-ch/sh-selfhelp_shared
+          repository: humdek-unibe-ch/tpfwb-shared
           ref: ${{ steps.shared-ref.outputs.ref }}
           path: .shared
 
@@ -293,19 +293,19 @@ jobs:
 
       # Plugins do not (and must not) ship a lock file: the host
       # provides the resolved versions of React / Mantine /
-      # @selfhelp/shared via its own root lock. `npm install` re-runs
+      # @tpfwb/shared via its own root lock. `npm install` re-runs
       # resolution against the plugin's `devDependencies` mirror,
       # which is enough for typecheck + build in CI.
       - name: Install dependencies
         working-directory: frontend
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Override @selfhelp/shared with the branch-built tarball
+      - name: Override @tpfwb/shared with the branch-built tarball
         working-directory: frontend
         run: |
           set -euo pipefail
-          SHARED_TGZ="$(ls "$GITHUB_WORKSPACE"/selfhelp-shared-*.tgz | head -1)"
-          echo "Overriding @selfhelp/shared with $SHARED_TGZ"
+          SHARED_TGZ="$(ls "$GITHUB_WORKSPACE"/tpfwb-shared-*.tgz | head -1)"
+          echo "Overriding @tpfwb/shared with $SHARED_TGZ"
           npm install --no-save --no-audit --no-fund --legacy-peer-deps "$SHARED_TGZ"
 
       - name: Type-check
@@ -334,7 +334,7 @@ jobs:
           forbidden=$(node -e "
             const p = require('./package.json');
             const deps = p.dependencies || {};
-            const hostOnly = ['react','react-dom','@selfhelp/shared','@mantine/core','@tanstack/react-query'];
+            const hostOnly = ['react','react-dom','@tpfwb/shared','@mantine/core','@tanstack/react-query'];
             const bad = hostOnly.filter(n => Object.prototype.hasOwnProperty.call(deps, n));
             console.log(bad.join(','));
           ")
@@ -368,17 +368,17 @@ jobs:
           REF="main"
           if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
              git ls-remote --exit-code --heads \
-               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_shared.git" \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/tpfwb-shared.git" \
                "refs/heads/${BRANCH}" > /dev/null 2>&1; then
             REF="$BRANCH"
           fi
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
-          echo "Resolved sh-selfhelp_shared ref: ${REF} (build branch: ${BRANCH})"
+          echo "Resolved tpfwb-shared ref: ${REF} (build branch: ${BRANCH})"
 
       - name: Checkout shared (for the branch-matched SDK build)
         uses: actions/checkout@v4
         with:
-          repository: humdek-unibe-ch/sh-selfhelp_shared
+          repository: humdek-unibe-ch/tpfwb-shared
           ref: ${{ steps.shared-ref.outputs.ref }}
           path: .shared
 
@@ -394,12 +394,12 @@ jobs:
         working-directory: mobile
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Override @selfhelp/shared with the branch-built tarball
+      - name: Override @tpfwb/shared with the branch-built tarball
         working-directory: mobile
         run: |
           set -euo pipefail
-          SHARED_TGZ="$(ls "$GITHUB_WORKSPACE"/selfhelp-shared-*.tgz | head -1)"
-          echo "Overriding @selfhelp/shared with $SHARED_TGZ"
+          SHARED_TGZ="$(ls "$GITHUB_WORKSPACE"/tpfwb-shared-*.tgz | head -1)"
+          echo "Overriding @tpfwb/shared with $SHARED_TGZ"
           npm install --no-save --no-audit --no-fund --legacy-peer-deps "$SHARED_TGZ"
 
       - name: Type-check
@@ -425,7 +425,7 @@ jobs:
           forbidden=$(node -e "
             const p = require('./package.json');
             const deps = p.dependencies || {};
-            const hostOnly = ['react','react-native','expo-router','@selfhelp/shared'];
+            const hostOnly = ['react','react-native','expo-router','@tpfwb/shared'];
             const bad = hostOnly.filter(n => Object.prototype.hasOwnProperty.call(deps, n));
             console.log(bad.join(','));
           ")
