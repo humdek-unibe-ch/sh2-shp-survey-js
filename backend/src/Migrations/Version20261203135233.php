@@ -21,7 +21,7 @@ final class Version20261203135233 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'sh2-shp-survey-js: live copy and deleted mark on surveys; drop survey_versions, the versions live in the core revision journal.';
+        return 'tpfwb-pl-survey_js: live copy and deleted mark on surveys; drop survey_versions, the versions live in the core revision journal.';
     }
 
     public function up(Schema $schema): void

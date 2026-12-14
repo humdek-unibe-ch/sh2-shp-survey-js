@@ -24,7 +24,7 @@ final class SignedFileUrlService
     public const QUERY_EXPIRES = 'e';
 
     /** Browser path through the host BFF, which forwards to `/cms-api/v1/...`. */
-    private const DOWNLOAD_PATH = '/api/plugins/sh2-shp-survey-js/files';
+    private const DOWNLOAD_PATH = '/api/plugins/tpfwb-pl-survey_js/files';
 
     public function __construct(
         private readonly SurveyJsSettings $settings,

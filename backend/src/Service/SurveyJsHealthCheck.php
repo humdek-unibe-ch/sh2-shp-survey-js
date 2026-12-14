@@ -15,12 +15,12 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 /**
  * The plugin's checks in the host's plugin health report (the Health tab
  * of the plugin in the admin and the doctor command). The host finds it by
- * the `selfhelp.plugin.health_check` tag and lists each subcheck as
+ * the `tpfwb.plugin.health_check` tag and lists each subcheck as
  * `plugin:<name>`.
  */
 final class SurveyJsHealthCheck implements PluginHealthCheckInterface
 {
-    public const PLUGIN_ID = 'sh2-shp-survey-js';
+    public const PLUGIN_ID = 'tpfwb-pl-survey_js';
 
     public function __construct(
         private readonly EntityManagerInterface $em,

@@ -72,7 +72,7 @@ final class SignedFileUrlServiceTest extends TestCase
      */
     private function query(string $url): array
     {
-        self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', $url);
+        self::assertStringStartsWith('/api/plugins/tpfwb-pl-survey_js/files?', $url);
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
         /** @var array<string, string> $query */

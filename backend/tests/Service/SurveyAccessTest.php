@@ -170,12 +170,12 @@ final class SurveyAccessTest extends TestCase
         $caller = $this->createMock(PluginCallerInterface::class);
         $caller->method('userId')->willReturn($signedIn ? 7 : null);
         $caller->method('holds')->willReturnCallback(
-            static fn (string $pluginId, string $permission): bool => $signedIn && $pluginId === 'sh2-shp-survey-js' && in_array($permission, $permissions, true),
+            static fn (string $pluginId, string $permission): bool => $signedIn && $pluginId === 'tpfwb-pl-survey_js' && in_array($permission, $permissions, true),
         );
 
         $tables = $this->createMock(PluginDataTableInterface::class);
         $tables->method('rightsOn')->willReturnCallback(function (string $pluginId, string $tableName, int $userId): array {
-            self::assertSame('sh2_surveyjs_sv_4', $tableName);
+            self::assertSame('tpfwb_surveyjs_sv_4', $tableName);
 
             return $this->tableRights;
         });

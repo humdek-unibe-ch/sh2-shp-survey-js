@@ -39,7 +39,7 @@ final class Version20260522063620 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'sh2-shp-survey-js install — plugin-owned tables (surveys, survey_versions, survey_runs, survey_answer_links, survey_response_drafts, survey_files).';
+        return 'tpfwb-pl-survey_js install — plugin-owned tables (surveys, survey_versions, survey_runs, survey_answer_links, survey_response_drafts, survey_files).';
     }
 
     public function up(Schema $schema): void

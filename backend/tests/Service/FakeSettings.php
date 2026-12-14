@@ -27,7 +27,7 @@ final class FakeSettings implements PluginSettingsInterface
 
     public function get(string $pluginId, string $key): string|int|float|bool|null
     {
-        if ($pluginId !== 'sh2-shp-survey-js' || !array_key_exists($key, $this->values)) {
+        if ($pluginId !== 'tpfwb-pl-survey_js' || !array_key_exists($key, $this->values)) {
             throw new \InvalidArgumentException('no such setting');
         }
 

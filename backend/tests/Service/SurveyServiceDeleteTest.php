@@ -35,8 +35,8 @@ final class SurveyServiceDeleteTest extends TestCase
         $survey->setPublishedLiveCopy($history->record($survey, ['title' => 'a']), ['title' => 'a']);
         $tables = $this->createMock(PluginDataTableInterface::class);
         $tables->method('findId')->willReturn(77);
-        $tables->expects(self::once())->method('delete')->with('sh2-shp-survey-js', 'sh2_surveyjs_sv_qa0000000000del');
-        $tables->expects(self::once())->method('restore')->with('sh2-shp-survey-js', 77);
+        $tables->expects(self::once())->method('delete')->with('tpfwb-pl-survey_js', 'tpfwb_surveyjs_sv_qa0000000000del');
+        $tables->expects(self::once())->method('restore')->with('tpfwb-pl-survey_js', 77);
         $service = $this->service($tables, $history);
 
         $service->delete($survey);

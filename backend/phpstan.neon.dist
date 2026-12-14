@@ -7,7 +7,7 @@ parameters:
     # Stub the host's `App\Plugin\Event\*` classes so PHPStan can
     # resolve their public surface without checking out the host
     # repository. The runtime classes live in
-    # `humdek-unibe-ch/sh-selfhelp_backend/src/Plugin/Event/`; the
+    # `humdek-unibe-ch/tpfwb-backend/src/Plugin/Event/`; the
     # stubs below mirror only the public methods the plugin calls.
     bootstrapFiles:
         - stubs/host-events.php

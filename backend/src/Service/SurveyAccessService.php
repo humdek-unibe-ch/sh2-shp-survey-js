@@ -26,7 +26,7 @@ use Humdek\SurveyJsBundle\Entity\Survey;
  */
 class SurveyAccessService
 {
-    public const PLUGIN_ID = 'sh2-shp-survey-js';
+    public const PLUGIN_ID = 'tpfwb-pl-survey_js';
     public const RESOURCE_TYPE = 'surveyjs_survey';
     public const PERMISSION_READ = 'surveyjs.survey.read';
     public const PERMISSION_CREATE = 'surveyjs.survey.create';

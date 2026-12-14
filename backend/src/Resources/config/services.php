@@ -62,7 +62,7 @@ return static function (ContainerConfigurator $configurator): void {
 
     // Found by the host's plugin health report through this tag.
     $services->set(SurveyJsHealthCheck::class)
-        ->tag('selfhelp.plugin.health_check');
+        ->tag('tpfwb.plugin.health_check');
 
     $services->set(SurveysLicenseController::class)->tag('controller.service_arguments');
 

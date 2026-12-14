@@ -16,7 +16,7 @@ use Humdek\SurveyJsBundle\Repository\SurveyRepository;
  * A survey owned by the plugin: its draft and the live copy of its published
  * definition. Every published version is in the core revision journal
  * ({@see \Humdek\SurveyJsBundle\Service\SurveyHistory}). Its responses are
- * rows of the core data table `sh2_surveyjs_<survey id>`. A deleted survey is
+ * rows of the core data table `tpfwb_surveyjs_<survey id>`. A deleted survey is
  * only marked and can be restored.
  *
  * The published revision number and definition live here as plain fields; a

@@ -25,7 +25,7 @@ class SurveyJsRealtimePublisher
     ) {
     }
 
-    private const PLUGIN_ID = 'sh2-shp-survey-js';
+    private const PLUGIN_ID = 'tpfwb-pl-survey_js';
 
     /**
      * The SSE event name `usePluginRealtime` listens for:

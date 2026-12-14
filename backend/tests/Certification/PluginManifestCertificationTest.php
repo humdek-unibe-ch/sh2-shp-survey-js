@@ -39,7 +39,7 @@ final class PluginManifestCertificationTest extends TestCase
 
     public function testIdentityAndSemverVersion(): void
     {
-        self::assertSame('sh2-shp-survey-js', self::$manifest['id']);
+        self::assertSame('tpfwb-pl-survey_js', self::$manifest['id']);
         self::assertMatchesRegularExpression(
             '/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/',
             (string) self::$manifest['version'],
@@ -60,7 +60,7 @@ final class PluginManifestCertificationTest extends TestCase
 
         // Adopted shape (host + ecosystem): each surface maps to a single
         // SemVer RANGE STRING. The §31 per-surface object shape
-        // (compatibility.selfhelp.backend / .shared / .frontend / .mobile)
+        // (compatibility.tpfwb.backend / .shared / .frontend / .mobile)
         // was NOT adopted; asserting the string type makes this test FAIL if
         // a future edit reintroduces the nested-object shape. This mirrors the
         // shared cert kit's `checkCompatibilityShape` and the host's
@@ -68,7 +68,7 @@ final class PluginManifestCertificationTest extends TestCase
         // The host range + the backend language floor are mandatory; the
         // frontend/mobile ranges are required because this plugin ships
         // those surfaces.
-        foreach (['selfhelp', 'php', 'node', 'react', 'reactNative', 'expoSdk'] as $key) {
+        foreach (['tpfwb', 'php', 'node', 'react', 'reactNative', 'expoSdk'] as $key) {
             self::assertArrayHasKey($key, $compat, "compatibility.$key must be declared");
             self::assertIsString(
                 $compat[$key],
@@ -76,9 +76,14 @@ final class PluginManifestCertificationTest extends TestCase
             );
             self::assertNotSame('', trim($compat[$key]), "compatibility.$key must be a non-empty constraint");
         }
-        // The host core is on the 0.x line (0.2.0 is the first core with the plugin data doors). An open floor on
-        // that line keeps an accidental wildcard or a legacy 8.x/1.x range from passing certification.
-        self::assertMatchesRegularExpression('/^>=0\.\d+\.\d+$/', trim((string) $compat['selfhelp']), 'selfhelp range must be an open floor on the 0.x host core line');
+        // Rebrand D2: ranges between parts restart at >=0.1.0 <0.2.0. Reject
+        // wildcards and legacy 8.x/1.x ranges; accept the closed 0.1.x band.
+        self::assertMatchesRegularExpression(
+            '/^>=0\.\d+\.\d+(?:\s+<0\.\d+\.\d+)?$/',
+            trim((string) $compat['tpfwb']),
+            'tpfwb range must be a 0.x host core constraint (open floor or rebrand band)',
+        );
+        self::assertSame('>=0.1.0 <0.2.0', trim((string) $compat['tpfwb']));
     }
 
     public function testTrustLevelAndCapabilityContractIsConsistent(): void

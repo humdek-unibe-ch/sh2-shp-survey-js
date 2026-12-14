@@ -37,7 +37,7 @@ final class SurveySectionResolverTest extends TestCase
     {
         // Reads a real section through the core; the plugin-only CI has stubs.
         if (!class_exists(EffectivePage::class)) {
-            self::markTestSkipped('Needs the SelfHelp backend (run inside the host).');
+            self::markTestSkipped('Needs the TPF Workbench backend (run inside the host).');
         }
     }
 

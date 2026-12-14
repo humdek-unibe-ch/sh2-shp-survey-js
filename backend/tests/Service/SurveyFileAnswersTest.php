@@ -79,11 +79,11 @@ final class SurveyFileAnswersTest extends TestCase
         $pointer = json_decode((string) $photo[0]['content'], true);
         self::assertIsArray($pointer);
         self::assertSame(self::MINE, $pointer['key']);
-        self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $pointer['url']);
+        self::assertStringStartsWith('/api/plugins/tpfwb-pl-survey_js/files?', (string) $pointer['url']);
         self::assertSame('a.png', $pointer['filename']);
         $track = $out['track'];
         self::assertIsArray($track);
-        self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $track['url']);
+        self::assertStringStartsWith('/api/plugins/tpfwb-pl-survey_js/files?', (string) $track['url']);
         self::assertSame('hello', $out['text']);
     }
 
@@ -113,11 +113,11 @@ final class SurveyFileAnswersTest extends TestCase
         self::assertIsArray($photo[0]);
         $pointer = json_decode((string) $photo[0]['content'], true);
         self::assertIsArray($pointer);
-        self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $pointer['url']);
+        self::assertStringStartsWith('/api/plugins/tpfwb-pl-survey_js/files?', (string) $pointer['url']);
         foreach (['track', 'voice'] as $name) {
             $answer = $out[$name];
             self::assertIsArray($answer);
-            self::assertStringStartsWith('/api/plugins/sh2-shp-survey-js/files?', (string) $answer['url']);
+            self::assertStringStartsWith('/api/plugins/tpfwb-pl-survey_js/files?', (string) $answer['url']);
             self::assertSame(self::MINE, $answer['key']);
         }
         self::assertSame(5000, $out['voice']['durationMs']);

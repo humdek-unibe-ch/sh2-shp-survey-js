@@ -30,7 +30,7 @@ final class SurveyJsHealthCheckTest extends TestCase
         $check = new SurveyJsHealthCheck($this->unreachableDatabase(), $this->license(null), FakeSettings::with([]));
 
         self::assertInstanceOf(PluginHealthCheckInterface::class, $check);
-        self::assertSame('sh2-shp-survey-js', $check->getPluginId());
+        self::assertSame('tpfwb-pl-survey_js', $check->getPluginId());
 
         $report = $check->runHealthCheck();
         self::assertSame('failed', $report['status']);

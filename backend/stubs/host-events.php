@@ -10,7 +10,7 @@ declare(strict_types=1);
  * PHPStan stubs for the host classes the plugin uses.
  *
  * The plugin's CI runs PHPStan without the host repository
- * (`humdek-unibe-ch/sh-selfhelp_backend`) on the autoload path, so every
+ * (`humdek-unibe-ch/tpfwb-backend`) on the autoload path, so every
  * host class the plugin imports is mirrored here: the plugin API (the
  * `App\Plugin\...` events and doors, plugins.md section 2a), the read side of
  * `DataQueryEngine`, and the public-section helpers. Only the public surface

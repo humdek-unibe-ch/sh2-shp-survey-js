@@ -50,7 +50,7 @@ final class SurveyResponseStoreWriteTest extends TestCase
         self::assertNull($this->writes[0]['recordId'], 'a new row');
         self::assertSame('started', $this->writes[0]['data']['trigger_type']);
         self::assertSame(['Your mood'], array_values($this->writes[0]['labels']));
-        self::assertSame([['sh2-shp-survey-js', 'sh2_surveyjs_sv_12', 'Mood', 'surveyjs_survey', 12]], $this->ensured, 'the editors of the survey get its table');
+        self::assertSame([['tpfwb-pl-survey_js', 'tpfwb_surveyjs_sv_12', 'Mood', 'surveyjs_survey', 12]], $this->ensured, 'the editors of the survey get its table');
     }
 
     public function testAGuestsRowHasNoOwner(): void

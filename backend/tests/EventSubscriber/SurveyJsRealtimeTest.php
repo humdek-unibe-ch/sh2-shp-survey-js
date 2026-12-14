@@ -73,8 +73,8 @@ final class SurveyJsRealtimeTest extends TestCase
         $publisher->surveyEditingPresence($survey, 1, 'Admin', 'editing');
 
         self::assertSame([
-            'draft_saved' => 'plugin/sh2-shp-survey-js/surveys/18/editing',
-            'presence' => 'plugin/sh2-shp-survey-js/surveys/18/editing',
+            'draft_saved' => 'plugin/tpfwb-pl-survey_js/surveys/18/editing',
+            'presence' => 'plugin/tpfwb-pl-survey_js/surveys/18/editing',
         ], $names);
     }
 

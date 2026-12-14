@@ -23,7 +23,7 @@ use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
  * The one home of survey responses: one row per response in the core data
- * store, table `sh2_surveyjs_<survey id>` (concept section 4).
+ * store, table `tpfwb_surveyjs_<survey id>` (concept section 4).
  *
  * A response is written through the host's record writer (rule 7.16, C20), so
  * actions, audit, cache, history ("via plugin") and user cleanup work with no
@@ -69,7 +69,7 @@ class SurveyResponseStore
     public const TRIGGER_FINISHED = 'finished';
 
     private const PLUGIN_ID = SurveyAccessService::PLUGIN_ID;
-    private const DATA_TABLE_PREFIX = 'sh2_surveyjs_';
+    private const DATA_TABLE_PREFIX = 'tpfwb_surveyjs_';
     private const UNFINISHED_TRIGGERS = [self::TRIGGER_STARTED, self::TRIGGER_UPDATED];
 
     public function __construct(

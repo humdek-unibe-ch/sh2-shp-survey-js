@@ -18,7 +18,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  */
 final class SurveyJsRealtimeTopicSubscriber implements EventSubscriberInterface
 {
-    public const PLUGIN_ID = 'sh2-shp-survey-js';
+    public const PLUGIN_ID = 'tpfwb-pl-survey_js';
 
     public static function getSubscribedEvents(): array
     {

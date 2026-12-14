@@ -13,7 +13,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Answers in one home (SurveyJS 3 upgrade, wave 5): a response is now only a
- * row of the core data table `sh2_surveyjs_<survey id>`, unfinished or
+ * row of the core data table `tpfwb_surveyjs_<survey id>`, unfinished or
  * finished. The plugin's copies go: `survey_runs`, `survey_answer_links` and
  * `survey_response_drafts`. Uploads are core form files named in the answer,
  * so `survey_files` goes too.
@@ -27,7 +27,7 @@ final class Version20261117132938 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'sh2-shp-survey-js: drop survey_runs, survey_answer_links, survey_response_drafts and survey_files; responses and their uploads live in the core data store.';
+        return 'tpfwb-pl-survey_js: drop survey_runs, survey_answer_links, survey_response_drafts and survey_files; responses and their uploads live in the core data store.';
     }
 
     public function up(Schema $schema): void
