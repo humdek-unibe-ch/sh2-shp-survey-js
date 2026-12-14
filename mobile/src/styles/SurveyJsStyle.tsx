@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  * inside an isolated, self-contained WebView (react-native-webview on native,
  * an iframe on the Expo web export) and drives it with the typed postMessage
  * bridge. This shell:
- *   - owns ALL authenticated backend access via `@selfhelp/shared`
+ *   - owns ALL authenticated backend access via `@tpfwb/shared`
  *     `MobileHostServices` (token + 401-refresh + session-expiry live in the
  *     host; the WebView never sees the token);
  *   - answers the runtime's intents (`LOAD_SURVEY` / `SAVE_PROGRESS` /
@@ -31,8 +31,8 @@ SPDX-License-Identifier: MPL-2.0
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
-import { getMobileHostServices } from '@selfhelp/shared/plugin-sdk';
-import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
+import { getMobileHostServices } from '@tpfwb/shared/plugin-sdk';
+import type { IMobileHostServices } from '@tpfwb/shared/plugin-sdk';
 
 import {
     REASON_STARTED_ELSEWHERE,

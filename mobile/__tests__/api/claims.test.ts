@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
+import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@tpfwb/shared/plugin-sdk';
 
 const ref = { pageId: 494, sectionId: 4141 };
 const claim = { key: 'k'.repeat(32), token: 'a'.repeat(64) };

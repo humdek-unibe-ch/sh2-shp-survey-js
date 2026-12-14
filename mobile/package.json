@@ -1,16 +1,16 @@
 {
-    "name": "@selfhelp/sh2-shp-survey-js-mobile",
-    "version": "0.6.0",
-    "description": "SurveyJS 3 mobile renderer for the SelfHelp plugin ecosystem. Hosts the official SurveyJS web runtime (survey-core + survey-react-ui) in an isolated, self-contained WebView (react-native-webview on native, iframe on web export) driven by a typed postMessage bridge; the native host owns all authenticated API calls.",
+    "name": "@tpfwb/pl-survey_js-mobile",
+    "version": "0.1.0",
+    "description": "SurveyJS 3 mobile renderer for the TPF Workbench plugin ecosystem. Hosts the official SurveyJS web runtime (survey-core + survey-react-ui) in an isolated, self-contained WebView (react-native-webview on native, iframe on web export) driven by a typed postMessage bridge; the native host owns all authenticated API calls.",
     "license": "MPL-2.0",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/humdek-unibe-ch/sh2-shp-survey-js.git",
+        "url": "git+https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js.git",
         "directory": "mobile"
     },
-    "homepage": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js#readme",
+    "homepage": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js#readme",
     "bugs": {
-        "url": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js/issues"
+        "url": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js/issues"
     },
     "main": "dist/index.js",
     "module": "dist/index.mjs",
@@ -39,7 +39,7 @@
         "survey-react-ui": "3.2.5"
     },
     "peerDependencies": {
-        "@selfhelp/shared": "file:../../../sh-selfhelp_shared/selfhelp-shared-1.38.0.tgz",
+        "@tpfwb/shared": "^0.1.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
         "react-native": "^0.83.0",
@@ -52,7 +52,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@selfhelp/shared": "file:../../../sh-selfhelp_shared/selfhelp-shared-1.38.0.tgz",
+        "@tpfwb/shared": "^0.1.0",
         "@types/react": "^19.2.14",
         "dompurify": "3.4.17",
         "eslint": "^10.16.0",

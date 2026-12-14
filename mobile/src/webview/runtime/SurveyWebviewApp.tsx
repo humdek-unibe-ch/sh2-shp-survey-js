@@ -319,15 +319,15 @@ function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, o
             const newResponse = canStartOver ? text(texts?.newResponse) : null;
             if (!title && !message && !newResponse) return null;
             return (
-                <div className="sh2-survey-status" role="status" aria-live="polite">
+                <div className="tpfwb-survey-status" role="status" aria-live="polite">
                     {(title || message) && (
-                        <div className="sh2-survey-status--success">
-                            {title && <div className="sh2-survey-status__title">{title}</div>}
+                        <div className="tpfwb-survey-status--success">
+                            {title && <div className="tpfwb-survey-status__title">{title}</div>}
                             {message && <MessageHtml html={message} onLinkClick={onLinkClick} />}
                         </div>
                     )}
                     {newResponse && (
-                        <button type="button" className="sh2-survey-button" onClick={onStartOver}>
+                        <button type="button" className="tpfwb-survey-button" onClick={onStartOver}>
                             {newResponse}
                         </button>
                     )}
@@ -336,8 +336,8 @@ function StatusView({ lifecycle, statusText, texts, canStartOver, onStartOver, o
         }
         case 'submit-failed':
             return (
-                <div className="sh2-survey-status sh2-survey-status--error" role="alert">
-                    <div className="sh2-survey-status__title">
+                <div className="tpfwb-survey-status tpfwb-survey-status--error" role="alert">
+                    <div className="tpfwb-survey-status__title">
                         {text(texts?.errorTitle)}
                     </div>
                     <MessageHtml html={sectionHtml(texts?.error) ?? sectionHtml(texts?.submitFailedText) ?? ''} onLinkClick={onLinkClick} />
@@ -373,7 +373,7 @@ function MessageHtml({ html, onLinkClick }: { html: string; onLinkClick: (event:
 function Message({ html, onLinkClick }: { html: string | null; onLinkClick: (event: React.MouseEvent<HTMLElement>) => void }): React.ReactElement | null {
     if (html === null) return null;
     return (
-        <div className="sh2-survey-status" role="status" aria-live="polite">
+        <div className="tpfwb-survey-status" role="status" aria-live="polite">
             <MessageHtml html={html} onLinkClick={onLinkClick} />
         </div>
     );
@@ -382,7 +382,7 @@ function Message({ html, onLinkClick }: { html: string | null; onLinkClick: (eve
 /** One of the runtime's own messages (not a section text). */
 function PlainMessage({ text }: { text: string }): React.ReactElement {
     return (
-        <div className="sh2-survey-status" role="status" aria-live="polite">
+        <div className="tpfwb-survey-status" role="status" aria-live="polite">
             {text}
         </div>
     );
@@ -391,9 +391,9 @@ function PlainMessage({ text }: { text: string }): React.ReactElement {
 /** The spinner, with the section's text under it when there is one. */
 function Busy({ label, hiddenLabel }: { label: string | null; hiddenLabel: string }): React.ReactElement {
     return (
-        <div className="sh2-survey-status" role="status" aria-live="polite" aria-busy="true">
-            <span className="sh2-survey-spinner" aria-hidden="true" />
-            {label ? <div>{label}</div> : <span className="sh2-visually-hidden">{hiddenLabel}</span>}
+        <div className="tpfwb-survey-status" role="status" aria-live="polite" aria-busy="true">
+            <span className="tpfwb-survey-spinner" aria-hidden="true" />
+            {label ? <div>{label}</div> : <span className="tpfwb-visually-hidden">{hiddenLabel}</span>}
         </div>
     );
 }

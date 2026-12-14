@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
  * and the native RN shell (host).
  *
  * Security model (enforced by both sides):
- *   - Every message carries `source: 'sh2-surveyjs'` and a known `type`.
+ *   - Every message carries `source: 'tpfwb-surveyjs'` and a known `type`.
  *   - The receiver runs the matching type guard and DROPS anything that does
  *     not match the expected shape (no `eval`, no trusting arbitrary data).
  *   - The WebView NEVER receives the access token and NEVER performs a
@@ -29,7 +29,7 @@ import type {
 import type { ISurveyTexts } from '../styles/section';
 
 /** Protocol tag stamped on every message in both directions. */
-export const BRIDGE_SOURCE = 'sh2-surveyjs' as const;
+export const BRIDGE_SOURCE = 'tpfwb-surveyjs' as const;
 
 /** Bumped when the message contract changes in a breaking way. */
 export const BRIDGE_PROTOCOL_VERSION = 3 as const;

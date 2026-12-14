@@ -22,10 +22,9 @@ SPDX-License-Identifier: MPL-2.0
  * `mobile/src/index.ts#PLUGIN_VERSION` and this test goes red on the
  * "mobile version must match the manifest" assertion.
  *
- * Note: after the ecosystem 0.1.0 reconciliation, the mobile and web
- * entries both declare `pluginApiVersion: '0.6.0'` (the unified pre-release
- * SDK version the shared package exports). We *snapshot* that value rather
- * than asserting equality with the web entry — the snapshot keeps any future
+ * Note: after the TPF Workbench rebrand, the mobile and web entries both
+ * declare `pluginApiVersion: '0.1.0'`. We *snapshot* that value rather than
+ * asserting equality with the web entry — the snapshot keeps any future
  * drift visible in review.
  */
 
@@ -53,7 +52,7 @@ const surveyStyle = styles.find((s) => s.name === 'surveyjs');
 
 describe('SurveyJS mobile registration parity', () => {
     it('identifies as the SurveyJS plugin (constant === manifest id)', () => {
-        expect(PLUGIN_ID).toBe('sh2-shp-survey-js');
+        expect(PLUGIN_ID).toBe('tpfwb-pl-survey_js');
         expect(registration.id).toBe(PLUGIN_ID);
         expect(registration.id).toBe(manifest.id);
     });
@@ -132,8 +131,8 @@ describe('SurveyJS mobile registration parity', () => {
                 "key": "video",
               },
             ],
-            "id": "sh2-shp-survey-js",
-            "pluginApiVersion": "0.6.0",
+            "id": "tpfwb-pl-survey_js",
+            "pluginApiVersion": "0.1.0",
             "styles": [
               {
                 "canHaveChildren": false,

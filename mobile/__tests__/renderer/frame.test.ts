@@ -51,7 +51,7 @@ describe('frame look', () => {
     it('reports a missing or incomplete host instead of a silent plain look', () => {
         expect(hostUi(base as never)).toBeNull();
         expect(hostUi(null)).toBeNull();
-        expect(missingHostFeature(null)).toMatch(/newer SelfHelp mobile app/);
+        expect(missingHostFeature(null)).toMatch(/newer TPF Workbench mobile app/);
         expect(missingHostFeature(base as never)).toMatch(/UI adapters/);
         expect(
             missingHostFeature({ ...base, ui: { MobileCard: component, MobileText: component } } as never),

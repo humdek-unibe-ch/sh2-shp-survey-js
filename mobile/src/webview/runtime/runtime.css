@@ -38,7 +38,7 @@ body {
     padding: 0;
 }
 
-.sh2-survey-status {
+.tpfwb-survey-status {
     padding: 24px 16px;
     text-align: center;
     color: #4a4a4a;
@@ -46,55 +46,55 @@ body {
     line-height: 1.5;
 }
 
-.sh2-survey-status__title {
+.tpfwb-survey-status__title {
     font-weight: 600;
     margin-bottom: 4px;
 }
 
-.sh2-survey-status--success {
+.tpfwb-survey-status--success {
     color: #0e793c;
 }
 
-.sh2-survey-status--error {
+.tpfwb-survey-status--error {
     color: #c20e4d;
 }
 
 /* The app's dark mode (`data-color-scheme`, set from INIT.theme / SET_THEME): HeroUI's dark text, success and danger. */
-html[data-color-scheme='dark'] .sh2-survey-status {
+html[data-color-scheme='dark'] .tpfwb-survey-status {
     color: #d4d4d8;
 }
 
-html[data-color-scheme='dark'] .sh2-survey-status--success {
+html[data-color-scheme='dark'] .tpfwb-survey-status--success {
     color: #45d483;
 }
 
-html[data-color-scheme='dark'] .sh2-survey-status--error {
+html[data-color-scheme='dark'] .tpfwb-survey-status--error {
     color: #f871a0;
 }
 
-.sh2-survey-spinner {
+.tpfwb-survey-spinner {
     display: inline-block;
     width: 24px;
     height: 24px;
     border: 3px solid #e6f1fe;
     border-top-color: #006fee;
     border-radius: 50%;
-    animation: sh2-survey-spin 0.8s linear infinite;
+    animation: tpfwb-survey-spin 0.8s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sh2-survey-spinner {
+    .tpfwb-survey-spinner {
         animation-duration: 2.4s;
     }
 }
 
-@keyframes sh2-survey-spin {
+@keyframes tpfwb-survey-spin {
     to {
         transform: rotate(360deg);
     }
 }
 
-.sh2-survey-button {
+.tpfwb-survey-button {
     margin-top: 16px;
     min-height: 44px;
     padding: 10px 20px;
@@ -106,12 +106,12 @@ html[data-color-scheme='dark'] .sh2-survey-status--error {
     font-weight: 500;
 }
 
-.sh2-survey-button:focus-visible {
+.tpfwb-survey-button:focus-visible {
     outline: 2px solid #006fee;
     outline-offset: 2px;
 }
 
-.sh2-visually-hidden {
+.tpfwb-visually-hidden {
     position: absolute;
     width: 1px;
     height: 1px;

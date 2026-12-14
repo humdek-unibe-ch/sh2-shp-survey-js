@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * tsup build for `@selfhelp/sh2-shp-survey-js-mobile`.
+ * tsup build for `@tpfwb/pl-survey_js-mobile`.
  *
  * Everything the host already provides (react / react-native /
- * @selfhelp/shared) and the heavy SurveyJS runtime (survey-core,
+ * @tpfwb/shared) and the heavy SurveyJS runtime (survey-core,
  * survey-react-ui — pulled in transitively as runtime `dependencies`)
  * stay EXTERNAL. The host bundler (Expo Metro for the web export, EAS
  * for native) resolves them from `node_modules`, so the published dist
@@ -29,7 +29,7 @@ export default defineConfig({
         /^react$/,
         /^react-dom/,
         /^react-native$/,
-        /^@selfhelp\/shared/,
+        /^@tpfwb\/shared/,
         /^survey-core/,
         /^survey-react-ui/,
     ],

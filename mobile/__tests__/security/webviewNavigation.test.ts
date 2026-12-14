@@ -31,7 +31,7 @@ describe('WebView navigation allow-list', () => {
     it('blocks every external / arbitrary navigation', () => {
         const blocked = [
             'https://evil.example.com',
-            'https://cms.example.com/cms-api/v1/plugins/sh2-shp-survey-js/surveys',
+            'https://cms.example.com/cms-api/v1/plugins/tpfwb-pl-survey_js/surveys',
             'http://intranet.local/',
             'file:///etc/passwd',
             'javascript:alert(1)',

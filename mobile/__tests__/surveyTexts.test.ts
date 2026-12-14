@@ -30,9 +30,9 @@ function hostWith(texts: Record<string, string>): ITextHost {
 describe('mobile survey texts', () => {
     it('empty section texts are filled from the host', () => {
         const host = hostWith({
-            'sh2-shp-survey-js.mobile.not_displayed': 'Die Umfrage kann nicht angezeigt werden.',
-            'sh2-shp-survey-js.mobile.unavailable': 'Umfrage nicht verfügbar',
-            'sh2-shp-survey-js.mobile.retry': 'Nochmals',
+            'tpfwb-pl-survey_js.mobile.not_displayed': 'Die Umfrage kann nicht angezeigt werden.',
+            'tpfwb-pl-survey_js.mobile.unavailable': 'Umfrage nicht verfügbar',
+            'tpfwb-pl-survey_js.mobile.retry': 'Nochmals',
         });
 
         const texts = buildSurveyTexts({ id: 3, fields: { label_load_error: '<p></p>' } }, host);
@@ -45,7 +45,7 @@ describe('mobile survey texts', () => {
     });
 
     it('a section text still wins over the host text', () => {
-        const host = hostWith({ 'sh2-shp-survey-js.mobile.retry': 'Nochmals' });
+        const host = hostWith({ 'tpfwb-pl-survey_js.mobile.retry': 'Nochmals' });
 
         const texts = buildSurveyTexts({ id: 3, fields: { btn_retry_label: 'Erneut' } }, host);
 
@@ -58,10 +58,10 @@ describe('mobile survey texts', () => {
         expect(texts.notDisplayed).toBe('The survey could not be displayed.');
         expect(texts.errorTitle).toBe('Your answers could not be sent');
         expect(hostText(null, 'mobile.needs_navigation_to', { target: '/home' })).toBe(
-            'SurveyJS needs host navigation to open "/home". Please update the SelfHelp mobile app.',
+            'SurveyJS needs host navigation to open "/home". Please update the TPF Workbench mobile app.',
         );
         expect(missingHostFeature(null)).toBe(
-            'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.',
+            'SurveyJS needs a newer TPF Workbench mobile app. Please update the app to take this survey.',
         );
     });
 
@@ -75,7 +75,7 @@ describe('mobile survey texts', () => {
         };
 
         expect(hostText(host, 'mobile.needs_navigation_to', { target: '/home' })).toBe('Navigation fehlt für /home');
-        expect(asked).toEqual([['sh2-shp-survey-js.mobile.needs_navigation_to', { target: '/home' }]]);
+        expect(asked).toEqual([['tpfwb-pl-survey_js.mobile.needs_navigation_to', { target: '/home' }]]);
     });
 
     it('every English default equals the declared mobile text', () => {

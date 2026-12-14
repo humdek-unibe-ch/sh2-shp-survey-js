@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  * them on the client.
  */
 
-import { stripHtmlToText } from '@selfhelp/shared/plugin-sdk';
+import { stripHtmlToText } from '@tpfwb/shared/plugin-sdk';
 
 /** SurveyJS keeps the comment of an "Other" choice under `<question><commentSuffix>`
  * (default `-Comment`). Every answer key is a column of the core data table, which
@@ -25,7 +25,7 @@ export function cryptoRandomHex(byteLength: number): string {
 }
 
 /** The path the server gives signed file links: the web BFF, which forwards `/api/*` to `/cms-api/v1/*`. */
-const BFF_FILE_PATH = '/api/plugins/sh2-shp-survey-js/files';
+const BFF_FILE_PATH = '/api/plugins/tpfwb-pl-survey_js/files';
 
 /**
  * A file link the app can open. The server writes the web's BFF path; the app

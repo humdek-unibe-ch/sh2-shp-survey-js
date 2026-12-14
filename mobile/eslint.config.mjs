@@ -10,7 +10,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 const layerMessageSdk =
-  'Rule 7.22: host code comes only from @selfhelp/shared/plugin-sdk.';
+  'Rule 7.22: host code comes only from @tpfwb/shared/plugin-sdk.';
 const layerMessageNetwork =
   'Rule 7.13 / 7.22: mobile requests go only through the host services bridge. Do not call fetch or axios here.';
 
@@ -68,7 +68,7 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'off',
     },
   },
-  // Host package imports: only @selfhelp/shared/plugin-sdk; no axios.
+  // Host package imports: only @tpfwb/shared/plugin-sdk; no axios.
   {
     name: 'surveyjs-plugin-mobile/layers-sdk',
     files: ['src/**/*.{ts,tsx}'],
@@ -89,11 +89,11 @@ export default tseslint.config(
           ],
           patterns: [
             {
-              regex: '^@selfhelp/(?!shared/plugin-sdk(?:/|$)).+',
+              regex: '^@tpfwb/(?!shared/plugin-sdk(?:/|$)).+',
               message: layerMessageSdk,
             },
             {
-              regex: '^@selfhelp/shared$',
+              regex: '^@tpfwb/shared$',
               message: layerMessageSdk,
             },
           ],

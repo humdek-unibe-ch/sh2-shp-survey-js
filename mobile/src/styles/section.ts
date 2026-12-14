@@ -67,7 +67,7 @@ export interface ISurveyTexts extends ISectionTexts {
 }
 
 /** The host prefixes nothing on mobile: a plugin names its texts in full. */
-export const TEXT_KEY_PREFIX = 'sh2-shp-survey-js.';
+export const TEXT_KEY_PREFIX = 'tpfwb-pl-survey_js.';
 
 /**
  * The English default of each mobile text in `plugin.json` `texts` (kept equal
@@ -90,14 +90,14 @@ export const MOBILE_TEXT_DEFAULTS = {
     'mobile.retry': 'Retry',
     'mobile.survey_missing': 'The SurveyJS section is missing a selected survey.',
     'mobile.needs_page': 'SurveyJS needs the typed page from the host (id, locale, colour scheme).',
-    'mobile.needs_newer_app': 'SurveyJS needs a newer SelfHelp mobile app. Please update the app to take this survey.',
-    'mobile.needs_navigation': 'SurveyJS needs host navigation (update the SelfHelp mobile app).',
+    'mobile.needs_newer_app': 'SurveyJS needs a newer TPF Workbench mobile app. Please update the app to take this survey.',
+    'mobile.needs_navigation': 'SurveyJS needs host navigation (update the TPF Workbench mobile app).',
     'mobile.needs_navigation_to':
-        'SurveyJS needs host navigation to open "{{target}}". Please update the SelfHelp mobile app.',
-    'mobile.needs_ui_adapters': 'SurveyJS needs the app UI adapters (update the SelfHelp mobile app).',
-    'mobile.needs_permissions': 'SurveyJS needs host permission requests (update the SelfHelp mobile app).',
-    'mobile.needs_uploads': 'SurveyJS needs host file uploads (update the SelfHelp mobile app).',
-    'mobile.needs_storage': 'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).',
+        'SurveyJS needs host navigation to open "{{target}}". Please update the TPF Workbench mobile app.',
+    'mobile.needs_ui_adapters': 'SurveyJS needs the app UI adapters (update the TPF Workbench mobile app).',
+    'mobile.needs_permissions': 'SurveyJS needs host permission requests (update the TPF Workbench mobile app).',
+    'mobile.needs_uploads': 'SurveyJS needs host file uploads (update the TPF Workbench mobile app).',
+    'mobile.needs_storage': 'SurveyJS needs plugin storage on the device (update the TPF Workbench mobile app).',
 } as const;
 
 export type TMobileTextKey = keyof typeof MOBILE_TEXT_DEFAULTS;

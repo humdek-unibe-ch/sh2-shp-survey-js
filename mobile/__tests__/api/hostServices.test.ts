@@ -18,7 +18,7 @@ import type {
     IMobileHostServices,
     IMobileHostUploadRequest,
     IMobilePluginStorage,
-} from '@selfhelp/shared/plugin-sdk';
+} from '@tpfwb/shared/plugin-sdk';
 import { appFileUrl } from '../../src/runtime/lifecycle';
 import { permissionFor } from '../../src/styles/SurveyJsStyle';
 import { BUILT_IMG_SRC, SURVEYJS_WEBVIEW_HTML, runtimeHtmlFor } from '../../src/webview/htmlAsset';
@@ -62,7 +62,7 @@ describe('a file answer', () => {
     it('is sent to the files route of its page and section, with its response and question, as base64', async () => {
         const { uploadSurveyFile } = await import('../../src/api/surveys');
         const sent: IMobileHostUploadRequest[] = [];
-        const file = { key: 'uploads/form-files/9_ab12cd34_me.png', filename: 'me.png', mimeType: 'image/png', downloadUrl: '/api/plugins/sh2-shp-survey-js/files?k=1' };
+        const file = { key: 'uploads/form-files/9_ab12cd34_me.png', filename: 'me.png', mimeType: 'image/png', downloadUrl: '/api/plugins/tpfwb-pl-survey_js/files?k=1' };
         const upload = async <TData>(req: IMobileHostUploadRequest): Promise<IMobileHostResponse<TData>> => {
             sent.push(req);
             return { ok: true, status: 201, data: { data: file } as TData };
@@ -71,7 +71,7 @@ describe('a file answer', () => {
         const stored = await uploadSurveyFile({ upload }, 'SV_1', ref, { responseId: 'R_1', questionName: 'photo', name: 'me.png', mimeType: 'image/png', base64: 'iVBORw0KGgo=' });
 
         expect(stored).toEqual(file);
-        expect(sent[0]?.path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/SV_1/files');
+        expect(sent[0]?.path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/SV_1/files');
         expect(sent[0]?.query).toMatchObject({ page_id: 494, section_id: 4141 });
         expect(sent[0]?.fields).toEqual({ responseId: 'R_1', questionName: 'photo' });
         expect(sent[0]?.files).toEqual([{ field: 'file', name: 'me.png', type: 'image/png', base64: 'iVBORw0KGgo=' }]);
@@ -119,7 +119,7 @@ describe('the guest key', () => {
         await restoreGuestKey(app);
         await loadPublishedSurvey(app, 'SV_1', ref);
 
-        expect([...new Set(asked)]).toEqual(['sh2-shp-survey-js']);
+        expect([...new Set(asked)]).toEqual(['tpfwb-pl-survey_js']);
         expect(storage.items.guest_key).toMatch(/^[0-9a-f]{32}$/);
         expect(requests[0]?.headers?.['X-SurveyJs-Guest-Key']).toBe(storage.items.guest_key);
     });
@@ -157,15 +157,15 @@ describe('the microphone', () => {
 
 describe('file links in the app', () => {
     it('go to the backend route of the signed link, which needs no token', () => {
-        expect(appFileUrl('https://cms.example.com/', '/api/plugins/sh2-shp-survey-js/files?key=a&expires=1&signature=s')).toBe(
-            'https://cms.example.com/cms-api/v1/plugins/sh2-shp-survey-js/files?key=a&expires=1&signature=s',
+        expect(appFileUrl('https://cms.example.com/', '/api/plugins/tpfwb-pl-survey_js/files?key=a&expires=1&signature=s')).toBe(
+            'https://cms.example.com/cms-api/v1/plugins/tpfwb-pl-survey_js/files?key=a&expires=1&signature=s',
         );
     });
 
     it('are refused for any other link or without a backend', () => {
         expect(appFileUrl('https://cms.example.com', 'https://evil.example/x')).toBeNull();
         expect(appFileUrl('https://cms.example.com', '/api/auth/me')).toBeNull();
-        expect(appFileUrl(null, '/api/plugins/sh2-shp-survey-js/files?key=a')).toBeNull();
+        expect(appFileUrl(null, '/api/plugins/tpfwb-pl-survey_js/files?key=a')).toBeNull();
     });
 });
 

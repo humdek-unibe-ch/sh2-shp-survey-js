@@ -22,7 +22,7 @@ SPDX-License-Identifier: MPL-2.0
  * web-only.
  */
 
-import type { IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
+import type { IMobileHostServices } from '@tpfwb/shared/plugin-sdk';
 
 /** The section's settings, read by the server from the published section. */
 export interface IRuntimeConfig {
@@ -121,7 +121,7 @@ export class SurveyHostError extends Error {
     }
 }
 
-const PLUGIN_API_PATH = '/cms-api/v1/plugins/sh2-shp-survey-js';
+const PLUGIN_API_PATH = '/cms-api/v1/plugins/tpfwb-pl-survey_js';
 
 /**
  * The guest key: a random 128-bit id sent with every call ({@link sectionRequest}).
@@ -132,7 +132,7 @@ const PLUGIN_API_PATH = '/cms-api/v1/plugins/sh2-shp-survey-js';
 let guestKey: string | null = null;
 let guestKeyRestore: Promise<void> | null = null;
 
-const PLUGIN_ID = 'sh2-shp-survey-js';
+const PLUGIN_ID = 'tpfwb-pl-survey_js';
 const GUEST_KEY_ITEM = 'guest_key';
 const CLAIM_ITEM = 'claim_';
 
@@ -150,7 +150,7 @@ export function restoreGuestKey(host: IMobileHostServices): Promise<void> {
     guestKeyRestore ??= (async () => {
         if (typeof host.getPluginStorage !== 'function') {
             throw new SurveyHostError(
-                'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).',
+                'SurveyJS needs plugin storage on the device (update the TPF Workbench mobile app).',
                 500,
                 'host_storage_required',
             );
@@ -181,7 +181,7 @@ async function adoptGuestKey(host: IMobileHostServices, key: string): Promise<vo
 async function store(host: IMobileHostServices, item: string, value: string): Promise<void> {
     if (typeof host.getPluginStorage !== 'function') {
         throw new SurveyHostError(
-            'SurveyJS needs plugin storage on the device (update the SelfHelp mobile app).',
+            'SurveyJS needs plugin storage on the device (update the TPF Workbench mobile app).',
             500,
             'host_storage_required',
         );
@@ -275,7 +275,7 @@ function unwrap<T>(res: {
     return (body?.data ?? null) as T;
 }
 
-/** A refusal's reason: `data.reason` in the SelfHelp envelope (or a bare `reason`). */
+/** A refusal's reason: `data.reason` in the TPF Workbench envelope (or a bare `reason`). */
 function extractReason(body: unknown): string | undefined {
     if (!body || typeof body !== 'object') return undefined;
     const data = (body as { data?: unknown }).data;

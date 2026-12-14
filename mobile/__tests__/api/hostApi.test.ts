@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  * through `IMobileHostServices.request`. These tests use a recording fake host
  * to assert the client:
  *   - targets the correct plugin route + method,
- *   - unwraps the SelfHelp API envelope (`data.data` -> inner payload),
+ *   - unwraps the TPF Workbench API envelope (`data.data` -> inner payload),
  *   - builds the `extraParams[...]` query + the runtime-config echo as a
  *     `config` QUERY param (NOT a custom header — a custom request header
  *     trips the backend CORS allow-list and fails cross-origin with a
@@ -20,7 +20,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import { describe, expect, it } from 'vitest';
 
-import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@selfhelp/shared/plugin-sdk';
+import type { IMobileHostRequest, IMobileHostResponse, IMobileHostServices } from '@tpfwb/shared/plugin-sdk';
 import {
     SurveyHostError,
     discardProgress,
@@ -63,7 +63,7 @@ describe('loadPublishedSurvey', () => {
         expect(published.surveyId).toBe('k');
         const req = calls[0];
         expect(req.method).toBe('GET');
-        expect(req.path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/my%20key');
+        expect(req.path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/my%20key');
         expectSectionQuery(req);
         expect(req.query).not.toHaveProperty('config');
         // Only the declared guest header: anything else would trip the backend CORS allow-list cross-origin.
@@ -90,7 +90,7 @@ describe('saveProgress / fetchDraft', () => {
         const saved = await saveProgress(host, 'k', ref, { responseId: 'R_1', pageNo: 1, payload: { q: 1 } });
         expect(saved.responseId).toBe('R_1');
         expect(calls[0].method).toBe('PUT');
-        expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
+        expect(calls[0].path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/k/progress');
         expectSectionQuery(calls[0]);
 
         const draft = await fetchDraft(host, 'k', ref, 'R_1');
@@ -106,7 +106,7 @@ describe('discardProgress', () => {
         await discardProgress(host, 'k', ref, 'R_7');
 
         expect(calls[0].method).toBe('DELETE');
-        expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/progress');
+        expect(calls[0].path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/k/progress');
         expectSectionQuery(calls[0], { responseId: 'R_7' });
     });
 });
@@ -118,12 +118,12 @@ describe('submitSurvey', () => {
 
         expect(result.responseId).toBe('R_9');
         expect(calls[0].method).toBe('POST');
-        expect(calls[0].path).toBe('/cms-api/v1/plugins/sh2-shp-survey-js/published/k/submit');
+        expect(calls[0].path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/k/submit');
         expectSectionQuery(calls[0]);
         expect(calls[0].body).toEqual({ answers: { q1: 'a' }, enforce: { responseId: 'R_9', editMode: false, progress: { pageNo: 2 } } });
     });
 
-    it('reads a refusal reason from the SelfHelp envelope', async () => {
+    it('reads a refusal reason from the TPF Workbench envelope', async () => {
         const { host } = recordingHost(() => ({
             ok: false,
             status: 409,
