@@ -2,7 +2,7 @@
 
 Audience: Plugin developers and technical operators.
 Status: active.
-Applies to: `sh2-shp-survey-js`.
+Applies to: `tpfwb-pl-survey_js`.
 Last verified: 2026-12-08 (structure checks named; task `2026-12-07-structure-checks`).
 Source of truth: `backend/src/`, `frontend/src/`, `mobile/src/`, and `plugin.json`.
 

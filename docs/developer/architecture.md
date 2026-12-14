@@ -1,18 +1,18 @@
-# sh2-shp-survey-js — Architecture
+# tpfwb-pl-survey_js — Architecture
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-10 (plugin texts through the host, host sanitizer for section HTML, error codes; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: empty Deptrac baseline, `ServiceException` in PluginApi, request context, F588 path prefixes); 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
+Last verified: 2026-12-12 (rebrand names; generated plugin-bundles file referred to without the host path that P2 still renames); 2026-12-10 (plugin texts through the host, host sanitizer for section HTML, error codes; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: empty Deptrac baseline, `ServiceException` in PluginApi, request context, F588 path prefixes); 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
-This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the SelfHelp host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
+This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the TPF Workbench host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
 
 ## High-level layout
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  SurveyJS plugin (sh2-shp-survey-js)                           │
+│  SurveyJS plugin (tpfwb-pl-survey_js)                           │
 │                                                                │
 │  ┌──────────────┐    ┌────────────────┐    ┌────────────────┐  │
 │  │  backend/    │    │  frontend/     │    │  mobile/       │  │
@@ -33,7 +33,7 @@ This document describes the moving parts of the SurveyJS v3 plugin and how they 
 
 ## Backend bundle
 
-The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically by the host's `config/selfhelp_plugin_bundles.php`. The host installer regenerates that file when the plugin is installed / enabled / disabled. The bundle does not need to know how it is registered; it just provides:
+The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically by the host's generated plugin-bundles PHP file. The host installer regenerates that file when the plugin is installed / enabled / disabled. The bundle does not need to know how it is registered; it just provides:
 
 | Component                                | Purpose                                                              |
 | ---------------------------------------- | -------------------------------------------------------------------- |
@@ -46,13 +46,13 @@ The bundle exposes a single `HumdekSurveyJsBundle` class registered dynamically 
 | `Service\SurveyJsLicense`                | The SurveyJS licence key from the plugin settings (C14). |
 | `Service\SurveyAnswerNormalizer`         | One cell per question; a complex answer stays whole (JSON).          |
 | `Service\SurveyJsHtmlSanitizer`          | Whitelist-based HTML sanitization for rich-text answers.             |
-| `Service\SurveyResponseStore`            | The one home of responses: rows of the core data table `sh2_surveyjs_<survey id>`, created through the table door (C31), written through the record writer (C20: `saveFor` for a signed-in participant, `saveWithoutOwner` for a guest, each write naming the survey version, C19), files through the files door (C32), read through `DataQueryEngine`. |
+| `Service\SurveyResponseStore`            | The one home of responses: rows of the core data table `tpfwb_surveyjs_<survey id>`, created through the table door (C31), written through the record writer (C20: `saveFor` for a signed-in participant, `saveWithoutOwner` for a guest, each write naming the survey version, C19), files through the files door (C32), read through `DataQueryEngine`. |
 | `Service\SurveyResponseService`          | Submit: limits, then the response saved as `finished`.               |
 | `Service\SurveyResponseDraftService`     | Progress: the same row saved as `started` / `updated`, resume, discard. |
 | `Service\SurveyDashboardService`         | Totals and chart rows for the Answers tab, read from the store.      |
 | `Service\SurveyPdfService`               | One response as a PDF (dompdf when installed, else a printable page). |
 | `Service\SurveyFileAnswers`              | File answers: keys stored without links, links added on load, keys of other responses dropped (the files door decides what is a file key). |
-| `Service\SurveyJsHealthCheck`            | Subchecks (database, licence key) in the host's plugin health report, tagged `selfhelp.plugin.health_check`. |
+| `Service\SurveyJsHealthCheck`            | Subchecks (database, licence key) in the host's plugin health report, tagged `tpfwb.plugin.health_check`. |
 | `Service\SurveyJsRealtimePublisher`      | Wraps the host's `App\Plugin\Realtime\PluginRealtimePublisherInterface`. |
 | `EventSubscriber\SurveyJsStyleRegistrySubscriber`| Contributes `surveyjs` + `gpx-map` styles to the admin catalog. |
 | `EventSubscriber\SurveyJsLookupRegistrySubscriber`| Declares `surveyJsTheme` as `plugin_owned`.                   |
@@ -73,7 +73,7 @@ The bundle depends on host contracts, not concrete host services:
 
 ## Structure rules and checks
 
-The plugin follows the same layers as the core (rule 7.22). Backend layers inside `Humdek\SurveyJsBundle\` (`Controller`, `Service`, `Repository`, `Entity`) match rule 1.4b: controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository (naming `repositoryClass` in the Doctrine mapping is not a call). From `App\` the plugin may use only the host plugin API (plugins.md section 2a; host docs: `sh-selfhelp_backend/docs/plugins/developer-guide.md` “Structure rules” and the list in plugins.md): everything under `App\Plugin\`, `App\Exception\ServiceException` (decided 2026-12-08; announced with plugin API 0.6.0), `CacheService`, `DataQueryEngine` and its value objects, `PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, and `ApiResponseFormatter`. Every other `App\` class is `HostInternal` and fails the check.
+The plugin follows the same layers as the core (rule 7.22). Backend layers inside `Humdek\SurveyJsBundle\` (`Controller`, `Service`, `Repository`, `Entity`) match rule 1.4b: controllers call services only; services never take the request or build a response (`Response` status codes and `UploadedFile` are allowed); repositories call no service; entities call no service or repository (naming `repositoryClass` in the Doctrine mapping is not a call). From `App\` the plugin may use only the host plugin API (plugins.md section 2a; host docs: `tpfwb-backend/docs/plugins/developer-guide.md` “Structure rules” and the list in plugins.md): everything under `App\Plugin\`, `App\Exception\ServiceException` (decided 2026-12-08; announced with plugin API 0.6.0), `CacheService`, `DataQueryEngine` and its value objects, `PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, and `ApiResponseFormatter`. Every other `App\` class is `HostInternal` and fails the check.
 
 Request facts for services come from `Http\SurveyJsRequestContext` (Infrastructure): guest-key header, visitor cookie, claim token, section params, body content. Controllers answer through `Http\SurveyJsReplies` (wraps `ApiResponseFormatter`). `SurveyJsApi` only validates request schemas. The survey entity stores the published revision and definition as plain fields; `SurveyVersion::of($survey)` builds the value object in the service layer.
 
@@ -85,14 +85,14 @@ composer deptrac
 
 Config: `deptrac.yaml` (paths `backend/src/`). `deptrac.baseline.yaml` is empty (F578 fixed in task `2026-12-08-architecture-cleanup` part 4) — never add a skip; fix the break. Unconstrained folders (`Http`, `EventSubscriber`, `Migrations`, `Exception`, `DependencyInjection`, Resources, the bundle root) sit in an `Infrastructure` layer and are not checked as Controllers/Services/Repositories/Entities. CI runs `composer deptrac` after PHPStan in `.github/workflows/validate-plugin.yml` (job `backend`).
 
-Frontend layer rules: host packages only from `@selfhelp/shared/plugin-sdk`; `fetch` / default `axios` only in `frontend/src/api/**` (licence health check: `probeLicenseHealth` in `frontend/src/api/surveys-admin.ts`). Config `frontend/eslint.config.mjs`, gate `npm run lint -- --max-warnings=0` in `frontend/`. Exception list empty. Mobile: see [mobile-architecture.md](mobile-architecture.md).
+Frontend layer rules: host packages only from `@tpfwb/shared/plugin-sdk`; `fetch` / default `axios` only in `frontend/src/api/**` (licence health check: `probeLicenseHealth` in `frontend/src/api/surveys-admin.ts`). Config `frontend/eslint.config.mjs`, gate `npm run lint -- --max-warnings=0` in `frontend/`. Exception list empty. Mobile: see [mobile-architecture.md](mobile-architecture.md).
 
 ## Frontend package
 
 The npm package's entry point (`src/index.ts`) returns an `IPluginRegistration` from `definePlugin()`:
 
 - **Styles**: `surveyjs` (runtime), `gpx-map` (route map from `sample_points`).
-- **Admin page**: one page, `/admin/plugins-host/sh2-shp-survey-js/surveys`, opened with `surveyjs.survey.read` (see "Admin screens").
+- **Admin page**: one page, `/admin/plugins-host/tpfwb-pl-survey_js/surveys`, opened with `surveyjs.survey.read` (see "Admin screens").
 - **Menu items**: one entry under the host's `admin` section.
 - **Feature flags**: `gpx`, `video`, `microphone`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
 - **Realtime topics**: `surveys/{surveyId}/editing`, `surveys/{surveyId}/responses`.
@@ -125,9 +125,9 @@ The plugin lists no responses and exports nothing: that is the core Data screen 
 
 **Rights in the screen.** A plugin cannot read the user's permissions, so the list and detail replies carry them: `canCreate` on the list, and per survey `rights: {update, publish, delete}` and `dataTableId` (null before the first response or without the grant on the table). `SurveyAccessService::rightsFor()` reads the caller's permissions (`UserPermissionService`) and their grants in one query, without an audit row per check; an action needs its route permission and the matching grant bit (publishing: the update grant). The screen only hides what will be refused; every call is still checked on the server.
 
-**Look.** A plugin may import only `@selfhelp/shared/plugin-sdk` from the host, not its components. `admin/ui/AdminUi.tsx` and `admin/ui/admin-ui.css` rebuild the host's `PageHeader`, `ModalWrapper`, `EmptyState` and admin table with the same Mantine props; keep them in step with the host.
+**Look.** A plugin may import only `@tpfwb/shared/plugin-sdk` from the host, not its components. `admin/ui/AdminUi.tsx` and `admin/ui/admin-ui.css` rebuild the host's `PageHeader`, `ModalWrapper`, `EmptyState` and admin table with the same Mantine props; keep them in step with the host.
 
-To work on the look, run `npm --prefix frontend run dev:theme` and open `http://localhost:5175`. The page shows every question type next to real Mantine controls and needs no SelfHelp host. URL parameters fix a state: `scheme=light|dark`, `primary=<mantine colour>`, `page=<number>`, `single=1`, `errors=1`, `view=creator`. `frontend/tests/mantineAdapter.test.ts` fails when a SurveyJS or Mantine update renames a variable the adapter uses.
+To work on the look, run `npm --prefix frontend run dev:theme` and open `http://localhost:5175`. The page shows every question type next to real Mantine controls and needs no TPF Workbench host. URL parameters fix a state: `scheme=light|dark`, `primary=<mantine colour>`, `page=<number>`, `single=1`, `errors=1`, `view=creator`. `frontend/tests/mantineAdapter.test.ts` fails when a SurveyJS or Mantine update renames a variable the adapter uses.
 
 ## Survey versioning workflow
 
@@ -231,11 +231,11 @@ time the comparison modal opens.
 
 ## Mobile package
 
-The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`, `readonly: false`) contributes the interactive `surveyjs` style. A React Native shell hosts the official SurveyJS runtime (`survey-core` + `survey-react-ui`, the web's custom questions) in an isolated WebView and talks to it over a typed bridge (protocol 3). The native host performs every authenticated call (load, progress, upload, submit); the WebView never sees the token. The survey follows the page's language and the app's light/dark mode. Details: [mobile-architecture.md](mobile-architecture.md). A missing or incompatible mobile package falls back to the host's `OpenOnWebFallback`.
+The mobile package (`@tpfwb/pl-survey_js-mobile`, `readonly: false`) contributes the interactive `surveyjs` style. A React Native shell hosts the official SurveyJS runtime (`survey-core` + `survey-react-ui`, the web's custom questions) in an isolated WebView and talks to it over a typed bridge (protocol 3). The native host performs every authenticated call (load, progress, upload, submit); the WebView never sees the token. The survey follows the page's language and the app's light/dark mode. Details: [mobile-architecture.md](mobile-architecture.md). A missing or incompatible mobile package falls back to the host's `OpenOnWebFallback`.
 
 ## Realtime topics
 
-Two topics scoped under `selfhelp/plugin/sh2-shp-survey-js/`:
+Two topics scoped under `tpfwb/plugin/tpfwb-pl-survey_js/`:
 
 - `surveys/{surveyId}/editing` — `presence`, `draft_saved` and `version_published`, consumed by the Design tab. Granted for every survey the user may edit.
 - `surveys/{surveyId}/responses` — `response_submitted`, consumed by the Answers tab. Granted for every survey the user sees in the admin list.
@@ -243,7 +243,7 @@ Two topics scoped under `selfhelp/plugin/sh2-shp-survey-js/`:
 Two things must hold for an event to reach a screen (checked 2026-11-23):
 
 1. **Grant.** The host subscribes a user's stream only to topics a `PluginRealtimePermissionEvent` listener allows (deny by default). `SurveyJsRealtimeGrantSubscriber` allows them with the admin list's rules. The topic registry (`SurveyJsRealtimeTopicSubscriber`) only lists them; it grants nothing.
-2. **Event name.** `usePluginRealtime` listens for the SSE event `plugin/<pluginId>/<topic with params filled in>`, for example `plugin/sh2-shp-survey-js/surveys/18/editing`. `SurveyJsRealtimePublisher` sends every event under that name; the payload's `type` tells them apart.
+2. **Event name.** `usePluginRealtime` listens for the SSE event `plugin/<pluginId>/<topic with params filled in>`, for example `plugin/tpfwb-pl-survey_js/surveys/18/editing`. `SurveyJsRealtimePublisher` sends every event under that name; the payload's `type` tells them apart.
 
 The Design tab loads a draft saved elsewhere when it has no unsaved edits; with unsaved edits it keeps them, warns, and offers the saved version (saving still asks before overwriting). No polling. The Answers tab fetches a snapshot once and reloads on each `response_submitted` event.
 
@@ -252,12 +252,12 @@ Local development: if the hub listens on IPv4 only and the frontend reaches Symf
 ## Data flow on submission
 
 1. The host frontend renders the `surveyjs` style for a public page.
-2. The style fetches `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…` and renders the SurveyJS model. Every public call names the page and the section it is drawn on (the host passes `page` to plugin styles), with `language_id`, `preview` and `route[...]`. `SurveySectionResolver` lets the core check the caller may use that section (`PublicSectionAccessService`, H4) and reads every setting from the published section into `SurveySectionSettings`; nothing that limits a participant comes from the request. The survey's `{{variables}}` are filled with the section's variables (H1). The reply is never cached.
-3. On submit, the style POSTs to `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}/submit` (same query); it sends only which response it is (response id, edit mode, page reached, language). The server applies login needed, open hours and once per user or window, the window in the participant's timezone.
+2. The style fetches `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}?page_id=…&section_id=…` and renders the SurveyJS model. Every public call names the page and the section it is drawn on (the host passes `page` to plugin styles), with `language_id`, `preview` and `route[...]`. `SurveySectionResolver` lets the core check the caller may use that section (`PublicSectionAccessService`, H4) and reads every setting from the published section into `SurveySectionSettings`; nothing that limits a participant comes from the request. The survey's `{{variables}}` are filled with the section's variables (H1). The reply is never cached.
+3. On submit, the style POSTs to `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}/submit` (same query); it sends only which response it is (response id, edit mode, page reached, language). The server applies login needed, open hours and once per user or window, the window in the participant's timezone.
 4. `SurveysPublicController::submit()` calls `SurveyResponseService::submit()` which:
    - checks the once-per-user and schedule limits,
    - normalizes + sanitizes the answers (`SurveyAnswerNormalizer` + `SurveyJsHtmlSanitizer`),
-   - saves the response through `SurveyResponseStore` as one row of the data table `sh2_surveyjs_<survey id>` with trigger `finished` (the participant's own unfinished row when they saved progress before),
+   - saves the response through `SurveyResponseStore` as one row of the data table `tpfwb_surveyjs_<survey id>` with trigger `finished` (the participant's own unfinished row when they saved progress before),
    - publishes `surveys/{surveyId}/responses` on Mercure.
 5. An open Answers tab receives the SSE event and reloads — no polling, no manual refresh.
 
@@ -281,7 +281,7 @@ Uploaded files are core form files of the response's row, stored through the fil
 
 ## Replies and requests
 
-Every reply is the standard SelfHelp envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`), built by `Http\SurveyJsReplies` with the core's `ApiResponseFormatter`. An error answer carries a code in `error` (`[a-z][a-z0-9_]*`, for example `not_found`, `body_not_json`, `request_invalid`, `too_many_uploads`, `section_other_survey`) and the text a person reads in `message`: `SurveyJsReplies::failure($error, $message, $status, $reason)` for the plugin's own refusals (English texts), `SurveyJsReplies::refused($serviceException, $status)` for a caught `ServiceException`, whose catalogue key (`meta.message_key`) the host resolves in the caller's language. A refusal's machine-readable reason stays in `data.reason` (for example `already_submitted_once`, `not_active`, `authentication_required`) and is also its code. Clients show `message`, never `error`. Every write request is checked against a JSON Schema in `backend/src/Resources/schemas/requests/` before the action runs; a body that breaks it gets 400 with the field errors.
+Every reply is the standard TPF Workbench envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`), built by `Http\SurveyJsReplies` with the core's `ApiResponseFormatter`. An error answer carries a code in `error` (`[a-z][a-z0-9_]*`, for example `not_found`, `body_not_json`, `request_invalid`, `too_many_uploads`, `section_other_survey`) and the text a person reads in `message`: `SurveyJsReplies::failure($error, $message, $status, $reason)` for the plugin's own refusals (English texts), `SurveyJsReplies::refused($serviceException, $status)` for a caught `ServiceException`, whose catalogue key (`meta.message_key`) the host resolves in the caller's language. A refusal's machine-readable reason stays in `data.reason` (for example `already_submitted_once`, `not_active`, `authentication_required`) and is also its code. Clients show `message`, never `error`. Every write request is checked against a JSON Schema in `backend/src/Resources/schemas/requests/` before the action runs; a body that breaks it gets 400 with the field errors.
 
 ## Storage-key contract (host issue #56)
 
@@ -311,7 +311,7 @@ label). SurveyJS maps onto that contract as follows:
 ## File layout
 
 ```
-sh2-shp-survey-js/
+tpfwb-pl-survey_js/
 ├── plugin.json
 ├── AGENTS.md
 ├── README.md

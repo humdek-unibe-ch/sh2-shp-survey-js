@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Operators and deployers.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
 Last verified: 2026-12-01 (versioning, mobile compatibility and npm publish); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
@@ -16,20 +16,20 @@ the host admin UI under **Plugins → Available** (Option 1 of
 [`install.md`](./install.md)).
 
 > **You only need to publish once per version.** After that, every
-> SelfHelp instance that has the official registry as a source can
+> TPF Workbench instance that has the official registry as a source can
 > install your plugin with a single click.
 
 ## The official registry
 
-SelfHelp plugins are published to the **official Humdek registry**:
+TPF Workbench plugins are published to the **official Humdek registry**:
 
 | Field                | Value                                                         |
 | -------------------- | ------------------------------------------------------------- |
-| Source repo          | <https://github.com/humdek-unibe-ch/sh2-plugin-registry>      |
-| Published catalogue  | <https://humdek-unibe-ch.github.io/sh2-plugin-registry/>      |
-| Seeded as            | `humdek-public` plugin source on every SelfHelp install       |
+| Source repo          | <https://github.com/humdek-unibe-ch/tpfwb-registry>      |
+| Published catalogue  | <https://humdek-unibe-ch.github.io/tpfwb-registry/>      |
+| Seeded as            | `humdek-public` plugin source on every TPF Workbench install       |
 
-Every SelfHelp host already has this registry seeded by host
+Every TPF Workbench host already has this registry seeded by host
 migration `Version20260522110723`. Admins do not have to add it
 manually — the row is marked as system-managed and cannot be edited
 or deleted (only toggled enabled/disabled).
@@ -39,7 +39,7 @@ or deleted (only toggled enabled/disabled).
 The registry repository has exactly this shape:
 
 ```text
-sh2-plugin-registry/
+tpfwb-registry/
 ├── README.md
 ├── registry.json                          ← published index
 ├── registry.schema.json                   ← validation schema (CI)
@@ -56,7 +56,7 @@ pipeline as a manual paste.
 
 ## Archive modes — connected vs standalone
 
-Every `.shplugin` we publish ships in one of two modes. The default
+Every `.tpfwbplugin` we publish ships in one of two modes. The default
 is `connected`. Use `--mode standalone` when you need the host to
 install the plugin's backend Composer package from the archive
 itself instead of Packagist.
@@ -67,7 +67,7 @@ itself instead of Packagist.
 | `standalone` | Connected layout **plus** `backend/package/` (the plugin's Symfony bundle Composer package). | Promotes `backend/package/` into `installed/`, registers a Composer **path** repository pointing at it (with `options.symlink=false`), then `composer require humdek/<id>:<ver>` from the path repo. Third-party PHP deps (symfony/*, doctrine/*, …) are still pulled from Packagist. | Air-gapped / restricted-network hosts, deterministic vendored distributions, snapshot deployments. |
 
 Trigger by passing `--mode <connected|standalone>` to
-`scripts/build-shplugin.mjs` (and to
+`scripts/build-tpfwbplugin.mjs` (and to
 `scripts/publish-to-registry.mjs`, which forwards the flag). The CLI
 flag wins over `plugin.json#archive.mode`.
 
@@ -77,7 +77,7 @@ under `backend/` and is autoloaded from there.
 
 ### Publisher contract for standalone archives
 
-`scripts/build-shplugin.mjs --mode standalone` enforces three rules
+`scripts/build-tpfwbplugin.mjs --mode standalone` enforces three rules
 before staging the backend slot. The host's
 `PluginArchiveValidator` enforces the same rules at install time, so
 publishing a non-conforming archive fails twice — once locally, once
@@ -92,7 +92,7 @@ on every host.
 3. The repo-root `composer.json#scripts` must be empty (or unset).
    Composer scripts can run arbitrary shell on `composer require` —
    the host validator rejects them unless the operator sets
-   `SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` (advanced, not
+   `TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` (advanced, not
    recommended).
 
 `backend/vendor/` is **never** included by the build script — the
@@ -104,7 +104,7 @@ air-gapped hosts must arrange for Packagist mirroring separately.
 Every plugin we own ships two pieces:
 
 1. `scripts/publish-to-registry.mjs` — single cross-platform Node
-   script that builds the signed `.shplugin`, copies the manifest +
+   script that builds the signed `.tpfwbplugin`, copies the manifest +
    runtime artifacts into the registry checkout, splices the signed
    entry into `registry.json`, commits, and (with `--push`) pushes.
 2. `.github/workflows/publish-to-registry.yml` — CI workflow that
@@ -116,8 +116,8 @@ Clone the registry repo as a sibling of the plugin checkout:
 
 ```text
 plugins/
-├── sh2-shp-survey-js/        ← this plugin
-└── sh2-plugin-registry/      ← https://github.com/humdek-unibe-ch/sh2-plugin-registry
+├── tpfwb-pl-survey_js/        ← this plugin
+└── tpfwb-registry/      ← https://github.com/humdek-unibe-ch/tpfwb-registry
 ```
 
 Drop your signing key + paths into `<plugin>/.env` (gitignored, see
@@ -135,16 +135,16 @@ What the script does:
 
 1. Reads `plugin.json` for `id`, `version`, `name`, `description`,
    `homepage`, and `security.trustLevel`.
-2. Calls `node scripts/build-shplugin.mjs` to build + sign the
-   `.shplugin` install artifact (the backend downloads + extracts it
+2. Calls `node scripts/build-tpfwbplugin.mjs` to build + sign the
+   `.tpfwbplugin` install artifact (the backend downloads + extracts it
    and self-hosts the runtime).
-3. Computes the `.shplugin` SHA-256, then calls the registry repo's
+3. Computes the `.tpfwbplugin` SHA-256, then calls the registry repo's
    `scripts/build-plugin-release.mjs` + `scripts/sign-release.mjs` to
    emit a signed `releases/plugins/<id>-<version>.json` document.
 4. Copies `plugin.json` to
    `<registry>/manifests/<plugin-id>-<version>.json`.
-5. Copies `dist/<id>-<ver>.shplugin` to
-   `<registry>/artifacts/<id>-<ver>.shplugin`.
+5. Copies `dist/<id>-<ver>.tpfwbplugin` to
+   `<registry>/artifacts/<id>-<ver>.tpfwbplugin`.
 6. Adds / updates the release **ref** in `<registry>/registry.json`
    `plugins[]` (multi-version: other versions kept, same id+version
    replaced), with refreshed `publishedAt`.
@@ -158,13 +158,13 @@ Available flags:
 
 | Flag                | Description                                                                |
 | ------------------- | -------------------------------------------------------------------------- |
-| `--registry <path>` | Override the registry repo location (or set `SELFHELP_REGISTRY_PATH`).     |
+| `--registry <path>` | Override the registry repo location (or set `TPFWB_REGISTRY_PATH`).     |
 | `--channel <name>`  | `stable` (default), `beta`, `nightly`, or `test`.                          |
-| `--mode <name>`     | Archive mode: `connected` (default) or `standalone`. Forwarded to `build-shplugin.mjs`. See the table above. |
+| `--mode <name>`     | Archive mode: `connected` (default) or `standalone`. Forwarded to `build-tpfwbplugin.mjs`. See the table above. |
 | `--dry-run`         | Print planned changes without writing or committing.                       |
 | `--push`            | `git push` the registry commit to origin.                                  |
-| `--release`         | Also run `gh release create v<version> dist/<id>-<ver>.shplugin --notes-file CHANGELOG.md`. |
-| `--skip-build`      | Skip the local frontend rebuild inside `build-shplugin.mjs`.               |
+| `--release`         | Also run `gh release create v<version> dist/<id>-<ver>.tpfwbplugin --notes-file CHANGELOG.md`. |
+| `--skip-build`      | Skip the local frontend rebuild inside `build-tpfwbplugin.mjs`.               |
 | `-h`, `--help`      | Print usage.                                                               |
 
 ### CI publish (recommended)
@@ -181,9 +181,9 @@ Trigger:
 Setup once:
 
 1. Generate a fine-scoped PAT with `contents:write` on
-   `humdek-unibe-ch/sh2-plugin-registry`.
+   `humdek-unibe-ch/tpfwb-registry`.
 2. Add it as a repo secret named `REGISTRY_PUSH_TOKEN` on
-   `humdek-unibe-ch/sh2-shp-survey-js`.
+   `humdek-unibe-ch/tpfwb-pl-survey_js`.
 
 After that, releasing a new version is a single command:
 
@@ -217,7 +217,7 @@ validates but skips the publish step and emits a CI warning.
 ### Mobile compatibility axis
 
 The mobile renderer is gated by the mobile renderer contract
-(`@selfhelp/shared` `MOBILE_RENDERER_VERSION`). When the mobile renderer
+(`@tpfwb/shared` `MOBILE_RENDERER_VERSION`). When the mobile renderer
 contract changes, raise `plugin.json#compatibility.mobile` to the first
 renderer version that ships the feature (currently `>=0.4.0`: uploads,
 permission requests and device storage; `0.2.0` was the typed
@@ -231,29 +231,30 @@ compatibility range.
 
 ## Publishing the npm packages
 
-The `.shplugin` carries the runtime ESM bundle directly (see
-[`shplugin-archive.md`](../../../../sh-selfhelp_backend/docs/plugins/shplugin-archive.md)),
+The `.tpfwbplugin` carries the runtime ESM bundle directly (host archive
+format: `tpfwb-backend/docs/plugins/`, see
+[`installation.md`](../../../../tpfwb-backend/docs/plugins/installation.md)),
 so the **frontend** runtime does not need an npm publish.
 
 The **mobile** renderer is different: the host mobile build bundles it
-at build time. `sh-selfhelp_mobile/scripts/plugins-sync.mjs` adds
-`@selfhelp/sh2-shp-survey-js-mobile@<version>` to the mobile app's
+at build time. `tpfwb-mobile/scripts/plugins-sync.mjs` adds
+`@tpfwb/pl-survey_js-mobile@<version>` to the mobile app's
 `dependencies` and `npm install` resolves it from the public npm
-registry (the `selfhelp-mobile-preview` image pins the same version in
-`web-preview/preview-plugins.json`). **The selfhelp-mobile-preview build
+registry (the `tpfwb-mobile-preview` image pins the same version in
+`web-preview/preview-plugins.json`). **The tpfwb-mobile-preview build
 fails with an npm `E404` until this package is on npm.**
 
 The mobile package hosts the official SurveyJS runtime inside a
 self-contained WebView, so its build first bundles that runtime:
-`npm run build` runs `build:webview` (Vite + `scripts/wrap-webview-html.mjs`,
-which inlines SurveyJS JS/CSS into `src/webview/generated/runtimeHtml.ts`)
+`npm run build` runs `build:webview` (Vite + `mobile/scripts/wrap-webview-html.mjs`,
+which inlines SurveyJS JS/CSS into `mobile/src/webview/generated/runtimeHtml.ts`)
 **before** `tsup`. Never publish without running the full `npm run build`,
 or the package ships only the tiny placeholder runtime.
 
 The mobile package also declares `react-native-webview` as a
 **peerDependency** (the host provides the native module — a plugin npm
 package cannot autolink native code). The host
-(`sh-selfhelp_mobile`) and the `selfhelp-mobile-preview` image must have
+(`tpfwb-mobile`) and the `tpfwb-mobile-preview` image must have
 `react-native-webview` installed; the host already does (Expo-pinned).
 
 CI handles the mobile publish automatically: `publish-mobile.yml` runs on
@@ -272,17 +273,17 @@ package), run from the plugin root after the registry push:
 
 That gives consumers:
 
-- `@selfhelp/sh2-shp-survey-js-mobile@<version>` on the public npm registry (required by the mobile build)
-- `@selfhelp/sh2-shp-survey-js@<version>` on the public npm registry (optional)
+- `@tpfwb/pl-survey_js-mobile@<version>` on the public npm registry (required by the mobile build)
+- `@tpfwb/tpfwb-pl-survey_js@<version>` on the public npm registry (optional)
 
 > **Release order matters.** The mobile renderer depends on
-> `@selfhelp/shared` (the host-services bridge). Publish in this order:
+> `@tpfwb/shared` (the host-services bridge). Publish in this order:
 >
-> 1. **Publish `@selfhelp/shared`** at the version the mobile package
+> 1. **Publish `@tpfwb/shared`** at the version the mobile package
 >    builds against (`^1.31.0` in `mobile/package.json`; `MOBILE_RENDERER_VERSION`
 >    is 0.4.0). It must be on npm first.
 > 2. **Regenerate the mobile lock**: in `mobile/`, run `npm install` so
->    `mobile/package-lock.json` resolves the new `@selfhelp/shared`
+>    `mobile/package-lock.json` resolves the new `@tpfwb/shared`
 >    (and `react-native-webview`) versions, then commit it. CI uses
 >    `npm ci`, which **fails** if the lock is out of sync with
 >    `mobile/package.json` — this is the most common first-release
@@ -290,7 +291,7 @@ That gives consumers:
 > 3. **Tag the plugin** (`git tag vX.Y.Z`), which publishes the mobile
 >    npm package via `publish-mobile.yml` (npm Trusted Publishing / OIDC,
 >    no stored token).
-> 4. **Tag `sh-selfhelp_mobile`** (whose preview image installs that
+> 4. **Tag `tpfwb-mobile`** (whose preview image installs that
 >    exact version and must also carry `react-native-webview`).
 
 ### Bundling into the mobile preview
@@ -298,12 +299,12 @@ That gives consumers:
 After the mobile package is on npm, make the CMS mobile preview render
 the survey natively (instead of falling back to "Open on web"):
 
-1. In `sh-selfhelp_mobile/web-preview/preview-plugins.json`, set
+1. In `tpfwb-mobile/web-preview/preview-plugins.json`, set
    `mobileRendererVersion` to the shared `MOBILE_RENDERER_VERSION`
    (`0.4.0`) and add/update the SurveyJS entry with the published
    `version` + `mobilePackageVersion`.
-2. Tag `sh-selfhelp_mobile` so the `selfhelp-mobile-preview` image
-   rebuilds, bundling `@selfhelp/sh2-shp-survey-js-mobile` at that
+2. Tag `tpfwb-mobile` so the `tpfwb-mobile-preview` image
+   rebuilds, bundling `@tpfwb/pl-survey_js-mobile` at that
    version (it must also carry `react-native-webview`).
 3. Verify in CMS mobile preview: fill → validate → submit → a real
    response row is created in the survey's data table → completion shown →
@@ -316,11 +317,11 @@ the survey natively (instead of falling back to "Open on web"):
 
 The backend bundle is a normal Composer package. Submit the GitHub
 repo once at <https://packagist.org/packages/submit>. After that,
-every tag pushed to `humdek-unibe-ch/sh2-shp-survey-js` is picked up
+every tag pushed to `humdek-unibe-ch/tpfwb-pl-survey_js` is picked up
 by Packagist automatically. Users install the bundle with:
 
 ```bash
-composer require humdek/sh2-shp-survey-js:^0.1
+composer require humdek/tpfwb-pl-survey_js:^0.1
 ```
 
 ## Trust levels
@@ -333,10 +334,10 @@ The host enforces the `security.trustLevel` field at install time:
 | `reviewed`  | Installs with a short info notice.                                                                            |
 | `untrusted` | Installer asks for explicit confirmation **per capability** (e.g. "this plugin wants `writeDataTables`").    |
 
-Plugins published from `humdek-unibe-ch/sh2-plugin-registry` should
+Plugins published from `humdek-unibe-ch/tpfwb-registry` should
 use `official`. To use any other trust level on your own private
 registry, sign the manifest with Ed25519 keys (see
-[`trust-levels.md`](../../../../sh-selfhelp_backend/docs/plugins/trust-levels.md)
+[`trust-levels.md`](../../../../tpfwb-backend/docs/plugins/trust-levels.md)
 in the host repo).
 
 ## Adding additional plugin sources (optional)
@@ -370,7 +371,7 @@ Commit to git:
 - `frontend/src/**`, `frontend/package.json`, `frontend/tsconfig.json`.
 - `backend/src/**`, root `composer.json`.
 - `mobile/src/**`, `mobile/package.json`.
-- `scripts/build-shplugin.mjs`, `scripts/install-local.mjs`, `scripts/publish-to-registry.mjs`.
+- `scripts/build-tpfwbplugin.mjs`, `scripts/install-local.mjs`, `scripts/publish-to-registry.mjs`.
 - `.env.example` (template; never commit `.env`).
 - `.github/workflows/*.yml`.
 

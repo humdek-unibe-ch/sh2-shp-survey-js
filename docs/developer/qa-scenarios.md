@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
 Last verified: 2026-12-01 (mobile language and light/dark, versions, automated coverage commands); admin screens 2026-11-19; the rest 2026-06-24.
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document captures the manual QA scenarios that the legacy
 `sh-shp-survey_js` plugin was validated against and that the new
-`sh2-shp-survey-js` plugin must continue to pass. Each scenario
+`tpfwb-pl-survey_js` plugin must continue to pass. Each scenario
 includes preconditions, steps, and the expected behaviour.
 
 Automated coverage:
@@ -29,7 +29,7 @@ Automated coverage:
 1. Sign in as a regular user.
 2. Open a published survey page.
 3. Complete every required question and click _Complete_.
-4. Verify a new `finished` row appears in the survey's data table (`sh2_surveyjs_<survey id>`) with the user's id,
+4. Verify a new `finished` row appears in the survey's data table (`tpfwb_surveyjs_<survey id>`) with the user's id,
    `status = completed`, and a non-null `completed_at`.
 5. Verify each answer is materialised in the host `dataTables` row
    with the SurveyJS question name as the column.
@@ -236,8 +236,8 @@ the scenario.
 ### 6.1 REQUIRED — CMS mobile-preview acceptance smoke (release gate)
 
 This is the gating acceptance for every mobile renderer release. Run it
-in the CMS mobile preview (the `selfhelp-mobile-preview` image bundling
-`@selfhelp/sh2-shp-survey-js-mobile` at the published version) after the
+in the CMS mobile preview (the `tpfwb-mobile-preview` image bundling
+`@tpfwb/pl-survey_js-mobile` at the published version) after the
 package is on npm and the preview image is rebuilt.
 
 Preconditions:
@@ -273,7 +273,7 @@ Automated coverage of each leg (runs in CI, no live stack):
   hints: `backend/tests/Service/SurveyResponseServiceTest.php`
   (`testMobileOriginSubmitStoresRealRunAndIgnoresPreviewHints`).
 - The preview snapshot bundles SurveyJS at the renderer contract:
-  `sh-selfhelp_mobile/__tests__/unit/pluginHostServices.test.mjs`.
+  `tpfwb-mobile/__tests__/unit/pluginHostServices.test.mjs`.
 
 The live run remains required because only an end-to-end CMS preview
 exercises the published npm package + rebuilt image + real browser

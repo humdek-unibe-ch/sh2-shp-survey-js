@@ -2,7 +2,7 @@
 
 Audience: Plugin developers and integrators.
 Status: active.
-Applies to: `sh2-shp-survey-js`.
+Applies to: `tpfwb-pl-survey_js`.
 Last verified: 2026-06-03.
 Source of truth: `plugin.json`, `backend/src/`, and the host plugin schema.
 

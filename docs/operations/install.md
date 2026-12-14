@@ -3,12 +3,12 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 -->
 
-# Installing the SurveyJS plugin (`sh2-shp-survey-js`)
+# Installing the SurveyJS plugin (`tpfwb-pl-survey_js`)
 
 Audience: Operators and deployers.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
-Last verified: 2026-12-01 (version and host requirement); the rest 2026-06-03.
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
+Last verified: 2026-12-12 (rebrand version 0.1.0 / plugin API 0.1.0); 2026-12-01 (version and host requirement); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 This is the **simplest possible** guide. Pick **one** of the three options below.
@@ -21,18 +21,18 @@ You **don't** need to restart the backend or rebuild the frontend by hand — ev
 | Install your own local copy that lives on disk             | **Option 2** — UI → Install plugin button                        |
 | Install from a terminal in one command                     | **Option 3** — `node scripts/install-local.mjs` (every OS)       |
 
-> The plugin's version is the `version` in `plugin.json`. It needs a SelfHelp core of at least the `compatibility.selfhelp` floor in `plugin.json` (plugin API 0.3.0) and, for the mobile part, an app with renderer `compatibility.mobile` or newer.
+> The plugin's version is the `version` in `plugin.json`. It needs a TPF Workbench core in the `compatibility.tpfwb` range in `plugin.json` (`>=0.1.0 <0.2.0`, plugin API `0.1.0`) and, for the mobile part, an app with renderer `compatibility.mobile` or newer.
 
 ### Install vs Enable
 
 The host treats install and enable as two distinct lifecycle steps:
 
 - **Install** runs the migration, registers permissions/styles/lookups/api_routes, writes the `plugins` row, and stops. The plugin is in the database but **inactive** — its admin pages, menu items, and styles do not load yet.
-- **Enable** flips `plugins.enabled = 1`, invalidates the relevant Redis caches, regenerates `config/selfhelp_plugin_bundles.php`, and publishes a Mercure event so the admin UI refreshes without a page reload.
+- **Enable** flips `plugins.enabled = 1`, invalidates the relevant Redis caches, regenerates the host's generated plugin-bundles PHP file, and publishes a Mercure event so the admin UI refreshes without a page reload.
 
 Why the split? Because production hosts run an admin review between the two steps — trust level, capabilities, permissions, and external hosts are all things a security-minded admin will want to inspect on the **Installed** tab before turning the plugin on. The UI **Install plugin** modal has an *Enable plugin after install* switch that defaults to ON for convenience; tick it off to install without enabling.
 
-The development workflow (Option 3 with `--symlink`) already runs `php bin/console selfhelp:plugin:enable <plugin-id>` for you, so a fresh checkout shows the plugin in the side menu immediately.
+The development workflow (Option 3 with `--symlink`) already runs `php bin/console tpfwb:plugin:enable <plugin-id>` for you, so a fresh checkout shows the plugin in the side menu immediately.
 
 ---
 
@@ -40,8 +40,8 @@ The development workflow (Option 3 with `--symlink`) already runs `php bin/conso
 
 Make sure these are running locally **once**:
 
-1. The host backend dev server (`composer dev` from `sh-selfhelp_backend`).
-2. The host frontend dev server (`npm run dev` from `sh-selfhelp_frontend`).
+1. The host backend dev server (`composer dev` from `tpfwb-backend`).
+2. The host frontend dev server (`npm run dev` from `tpfwb-frontend`).
 3. You are logged in as an **admin** in the frontend at `http://localhost:3000/admin`.
 4. The plugin checkout exists somewhere on your machine (the directory that contains this repo's `plugin.json`).
 
@@ -51,10 +51,10 @@ That's it. The three options below assume this baseline.
 
 ## Option 1 — Install from the official registry (UI)
 
-Recommended for production hosts. Every SelfHelp instance already
+Recommended for production hosts. Every TPF Workbench instance already
 ships with the official Humdek registry seeded as a system source
 called `humdek-public` pointing at
-<https://humdek-unibe-ch.github.io/sh2-plugin-registry/>. You do not
+<https://humdek-unibe-ch.github.io/tpfwb-registry/>. You do not
 have to add it manually.
 
 **Steps:**
@@ -76,7 +76,7 @@ That's it. The host:
   required.
 
 You can now create surveys at `Admin → Surveys` (see
-[`docs/user-guide.md`](../user/user-guide.md)).
+[`docs/user/user-guide.md`](../user/user-guide.md)).
 
 ### Optional — adding additional plugin sources
 
@@ -119,7 +119,7 @@ whichever is fastest:
 2. Click **Install plugin** in the top right.
 3. Load the manifest using one of the three options above. The
    plugin's `plugin.json` lives at
-   `<your-workspace>/plugins/sh2-shp-survey-js/plugin.json`.
+   `<your-workspace>/plugins/tpfwb-pl-survey_js/plugin.json`.
 4. Leave **Enable plugin after install** on.
 5. Click **Request install**, then **Finalize**.
 
@@ -139,10 +139,10 @@ is no `.ps1` / `.sh` split.
 
 ### What the script does
 
-By default (`.shplugin` upload mode):
+By default (`.tpfwbplugin` upload mode):
 
-1. Builds the signed `.shplugin` via `node scripts/build-shplugin.mjs`.
-2. Uploads the `.shplugin` to the local host's
+1. Builds the signed `.tpfwbplugin` via `node scripts/build-tpfwbplugin.mjs`.
+2. Uploads the `.tpfwbplugin` to the local host's
    `/cms-api/v1/admin/plugins/install` endpoint.
 3. Drains the `plugin_ops` Messenger queue inline
    (`php bin/console messenger:consume plugin_ops --limit=1
@@ -154,8 +154,8 @@ With `--symlink` (dev fast-path):
 1. Writes a temporary development `plugin.json` whose
    `backend.composer.repository` points at this checkout's repo root,
    where the Composer package manifest now lives.
-2. Calls `php bin/console selfhelp:plugin:install <temp>/plugin.json`
-   or `selfhelp:plugin:update` if a different version is already installed.
+2. Calls `php bin/console tpfwb:plugin:install <temp>/plugin.json`
+   or `tpfwb:plugin:update` if a different version is already installed.
    If the same version is already installed, it now does an
    `uninstall -> install` reattach so the local checkout always wins.
 3. Drains the Messenger queue. The host worker installs the backend
@@ -165,22 +165,22 @@ With `--symlink` (dev fast-path):
 5. Prints the runtime dev-server command.
 
 The dev fast-path deliberately does **not** edit
-`sh-selfhelp_backend/composer.json`, `composer.lock`, `symfony.lock`, or
+`tpfwb-backend/composer.json`, `composer.lock`, `symfony.lock`, or
 `config/bundles.php`. Those files are release-critical host files and
 must not receive local plugin path repositories.
 
 ### Quick start (every OS)
 
 ```bash
-cd plugins/sh2-shp-survey-js
+cd plugins/tpfwb-pl-survey_js
 
 # 1. Copy the env defaults (admin token, signing key, paths).
 cp .env.example .env
 # Edit .env and set at least:
-# SELFHELP_ADMIN_TOKEN=<paste an admin JWT>
-# SELFHELP_PLUGIN_DEV_SIGNING_KEY=<base64 from sign.mjs keygen>
+# TPFWB_ADMIN_TOKEN=<paste an admin JWT>
+# TPFWB_PLUGIN_DEV_SIGNING_KEY=<base64 from sign.mjs keygen>
 
-# 2. Default flow — .shplugin upload + queue drain:
+# 2. Default flow — .tpfwbplugin upload + queue drain:
 node scripts/install-local.mjs
 
 # Or, the dev fast-path that uses the isolated plugin Composer root:
@@ -198,22 +198,22 @@ npm --prefix frontend run dev:runtime
 `vite build --watch`, so normal edits no longer wait for a full plugin
 library rebuild before the browser can request updated modules.
 
-`SELFHELP_ADMIN_TOKEN` can also be passed via `--token <jwt>`; real
+`TPFWB_ADMIN_TOKEN` can also be passed via `--token <jwt>`; real
 process-env values always override `.env`.
 
 ### What if the host repos are somewhere else?
 
 ```bash
 node scripts/install-local.mjs \
-    --backend "/abs/path/to/sh-selfhelp_backend" \
+    --backend "/abs/path/to/tpfwb-backend" \
     --api-base "http://localhost:8000"
 ```
 
 Equivalents in `.env`:
 
 ```dotenv
-SELFHELP_BACKEND_PATH=/abs/path/to/sh-selfhelp_backend
-SELFHELP_API_BASE=http://localhost:8000
+TPFWB_BACKEND_PATH=/abs/path/to/tpfwb-backend
+TPFWB_API_BASE=http://localhost:8000
 ```
 
 ### Useful flags
@@ -221,11 +221,11 @@ SELFHELP_API_BASE=http://localhost:8000
 | Flag                  | Effect                                                                     |
 | --------------------- | -------------------------------------------------------------------------- |
 | `--symlink`           | Skip the upload, attach the local backend through the isolated plugin Composer root, and invoke the CLI installer/updater. |
-| `--skip-build`        | Skip the `npm run build:runtime` step inside `build-shplugin.mjs`.         |
+| `--skip-build`        | Skip the `npm run build:runtime` step inside `build-tpfwbplugin.mjs`.         |
 | `--skip-consume`      | Skip `messenger:consume`. Useful if a long-running worker is already up. Not supported when `--symlink` must relink an already-installed same version. |
-| `--token <jwt>`       | Admin JWT (overrides `SELFHELP_ADMIN_TOKEN`).                              |
+| `--token <jwt>`       | Admin JWT (overrides `TPFWB_ADMIN_TOKEN`).                              |
 | `--api-base <url>`    | Local host base URL (default `http://localhost:8000`).                     |
-| `--backend <path>`    | Path to the `sh-selfhelp_backend` checkout.                                |
+| `--backend <path>`    | Path to the `tpfwb-backend` checkout.                                |
 | `-h`, `--help`        | Print usage.                                                               |
 
 ### What gets reloaded automatically?
@@ -239,27 +239,27 @@ SELFHELP_API_BASE=http://localhost:8000
 After the one-time attach you should **not** need to rebuild an archive,
 reinstall the plugin, or restart the host frontend for normal SurveyJS
 admin UI edits. The browser imports
-`http://localhost:5174/sh2-shp-survey-js/plugin.esm.js` and reloads it
+`http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js` and reloads it
 when the plugin dev runtime emits a change event.
 
 ---
 
-## Air-gapped / restricted-network installs (standalone `.shplugin`)
+## Air-gapped / restricted-network installs (standalone `.tpfwbplugin`)
 
 If the target host cannot reach Packagist for the plugin itself
 (corporate firewall, vendored deployment snapshot, offline-first
-demo), build the `.shplugin` in **standalone** mode. The archive
+demo), build the `.tpfwbplugin` in **standalone** mode. The archive
 then carries the plugin's backend Composer package inside it.
 
 ```bash
-cd plugins/sh2-shp-survey-js
-node scripts/build-shplugin.mjs --mode standalone
-# → dist/sh2-shp-survey-js-<ver>.shplugin
+cd plugins/tpfwb-pl-survey_js
+node scripts/build-tpfwbplugin.mjs --mode standalone
+# → dist/tpfwb-pl-survey_js-<ver>.tpfwbplugin
 ```
 
 What changes compared to the default connected archive:
 
-- The `.shplugin` includes `backend/package/` with `composer.json`,
+- The `.tpfwbplugin` includes `backend/package/` with `composer.json`,
   `src/`, `config/`, and `migrations/` (the same files Packagist
   would serve for the plugin).
 - The host install pipeline registers a Composer **path repository**
@@ -274,15 +274,15 @@ What changes compared to the default connected archive:
   bundle `vendor/`. For fully air-gapped hosts you still need a
   Packagist mirror or a pre-populated `vendor/` directory.
 
-Upload the standalone `.shplugin` through the same admin UI path as
-any other archive (**Plugins → Install plugin → Upload .shplugin**),
+Upload the standalone `.tpfwbplugin` through the same admin UI path as
+any other archive (**Plugins → Install plugin → Upload .tpfwbplugin**),
 or POST it from the CLI:
 
 ```bash
 curl --fail-with-body \
-  -H "Authorization: Bearer $SELFHELP_ADMIN_TOKEN" \
+  -H "Authorization: Bearer $TPFWB_ADMIN_TOKEN" \
   -F "source=archive" \
-  -F "archive=@dist/sh2-shp-survey-js-<ver>.shplugin" \
+  -F "archive=@dist/tpfwb-pl-survey_js-<ver>.tpfwbplugin" \
   "$HOST/cms-api/v1/admin/plugins/install"
 ```
 
@@ -307,7 +307,7 @@ Open `http://localhost:3000/admin/surveys` and you should see the Survey Designe
 If anything is wrong, run the doctor command from the backend folder:
 
 ```bash
-php bin/console selfhelp:plugin:doctor
+php bin/console tpfwb:plugin:doctor
 ```
 
 It checks: lock-file parity, Composer/npm package presence, Mercure reachability, and each plugin's own health endpoint.
@@ -319,9 +319,9 @@ It checks: lock-file parity, Composer/npm package presence, Mercure reachability
 | Problem                                                          | Fix                                                                                             |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | **"Composer not found"** during queue drain                        | Install Composer 2 globally; the host Messenger worker uses Composer inside `var/plugin-composer/`. |
-| **"1 plugin could not be mounted — Plugin package import failed"** | The host stored a dev runtime URL (`http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`) but the dev server is down. Start `npm --prefix frontend run dev:runtime`, wait for the first `built in <Ns>` line, then hard-refresh the admin page (`Ctrl+Shift+R`). |
+| **"1 plugin could not be mounted — Plugin package import failed"** | The host stored a dev runtime URL (`http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js`) but the dev server is down. Start `npm --prefix frontend run dev:runtime`, wait for the first `built in <Ns>` line, then hard-refresh the admin page (`Ctrl+Shift+R`). |
 | **"Expected v\<version\>"** in the mount-failure banner            | The host already knows the plugin; the loaded ESM bundle just hasn't reported its version yet (because it never loaded). The expected value comes from `plugins.version` in the host DB, captured at install time from `plugin.json#version`. Fix the import failure above and the banner clears. Bumping `plugin.json#version` without re-running `install-local.mjs` is the only way to make the two numbers diverge intentionally. |
-| **Frontend tab still shows the plugin as missing**                | Start `npm --prefix frontend run dev:runtime`, verify `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js` loads, then hard-refresh the admin page (`Ctrl+Shift+R`). |
+| **Frontend tab still shows the plugin as missing**                | Start `npm --prefix frontend run dev:runtime`, verify `http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js` loads, then hard-refresh the admin page (`Ctrl+Shift+R`). |
 | **Backend says "Class … not found"** after install               | Restart the Symfony dev server once so the Composer autoloader regenerates.                     |
 | **Available tab is empty even though a Source is configured**     | Verify the registry's `<URL>/registry.json` endpoint returns valid JSON. The "Available" tab calls `GET /cms-api/v1/admin/plugins/available` which walks every enabled Source. |
 | **Doctor reports the plugin backend package is missing**           | Re-run `node scripts/install-local.mjs --symlink` and drain the `plugin_ops` queue so `var/plugin-composer/` is rebuilt. |
@@ -334,16 +334,16 @@ It checks: lock-file parity, Composer/npm package presence, Mercure reachability
 
 When the install completes, the host writes the following:
 
-- **Database**: 1 plugin-owned table (`surveys`); survey versions are in the core revision journal. Responses, unfinished or submitted, are rows of plugin-owned host `data_tables` created on demand with the `sh2_surveyjs_` prefix. `surveys.survey_id` and each response's `response_id` cell are generated stable keys.
+- **Database**: 1 plugin-owned table (`surveys`); survey versions are in the core revision journal. Responses, unfinished or submitted, are rows of plugin-owned host `data_tables` created on demand with the `tpfwb_surveyjs_` prefix. `surveys.survey_id` and each response's `response_id` cell are generated stable keys.
 - **Files**: uploads are core form files in `var/form-files/` (a kept volume), named in the response's row.
 - **Permissions**: `surveyjs.survey.{create, update, publish, delete}` (admin role by default), plus per-survey grants (resource type `surveyjs_survey`). Earlier versions' `surveyjs.surveys.{manage, view-responses, export-pdf, delete-responses, export-csv, export-xlsx, export-json, upload-files}` — all linked to the `admin` role by the plugin's migration so administrators get the full surface out of the box.
 - **Lookups**: `surveyJsTheme` (default / modern / high-contrast).
 - **Styles**: `surveyjs`, `gpx-map` (available in the page builder; declared in the manifest, written by the installer).
 - **Admin pages**: `Surveys`, `Survey Designer`, `Responses`, `Dashboard`, `Settings`.
-- **API routes**: 31 routes under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/*` and `/cms-api/v1/plugins/sh2-shp-survey-js/*`. The host's `PluginApiRouteSynchronizer` reads `plugin.json#apiRoutes` and persists each entry as a row in `api_routes` (tagged with `id_plugins`) linked to its permissions through `rel_api_routes_permissions`.
+- **API routes**: 31 routes under `/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/*` and `/cms-api/v1/plugins/tpfwb-pl-survey_js/*`. The host's `PluginApiRouteSynchronizer` reads `plugin.json#apiRoutes` and persists each entry as a row in `api_routes` (tagged with `id_plugins`) linked to its permissions through `rel_api_routes_permissions`.
 - **Feature flags**: `gpx`, `video`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`.
-- **Symfony bundle**: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle` (added to `config/selfhelp_plugin_bundles.php`).
-- **Lock file**: a new entry in `selfhelp.plugins.lock.json` so the install is reproducible.
+- **Symfony bundle**: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle` (added to the host's generated plugin-bundles PHP file).
+- **Lock file**: a new entry in `tpfwb.plugins.lock.json` so the install is reproducible.
 
 If you uninstall the plugin from the same UI, every item above is reversed cleanly. Use **Purge** (red button) only if you also want the plugin-owned tables dropped — purges are destructive and ask for typed confirmation.
 
@@ -354,4 +354,4 @@ If you uninstall the plugin from the same UI, every item above is reversed clean
 - [User guide for survey authors](../user/user-guide.md)
 - [Mobile experience guide](../user/mobile-guide.md)
 - [How to publish this plugin so others can install via Option 1](./publish.md)
-- [Plugin architecture overview (host repo)](../../../../sh-selfhelp_backend/docs/plugins/architecture.md) — only if you want to understand what the host runs under the hood.
+- [Plugin architecture overview (host repo)](../../../../tpfwb-backend/docs/plugins/architecture.md) — only if you want to understand what the host runs under the hood.

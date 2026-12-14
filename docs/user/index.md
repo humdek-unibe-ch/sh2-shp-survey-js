@@ -2,7 +2,7 @@
 
 Audience: Non-technical survey authors, CMS admins, and operators.
 Status: active.
-Applies to: `sh2-shp-survey-js`.
+Applies to: `tpfwb-pl-survey_js`.
 Last verified: 2026-06-03.
 Source of truth: Observable behavior of the current plugin build (admin Survey Creator, runtime style, and mobile renderer).
 

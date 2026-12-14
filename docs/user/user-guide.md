@@ -2,12 +2,12 @@
 
 Audience: Non-technical users, admins, and operators.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
 Last verified: 2026-12-10 (the plugin's default texts are system texts); 2026-12-01.
 Source of truth: Observable product behavior of the current build.
 
 This guide walks an editor through everything they can do with the
-SurveyJS plugin once it is installed in their SelfHelp CMS:
+SurveyJS plugin once it is installed in their TPF Workbench CMS:
 
 1. [Find your surveys](#1-find-your-surveys)
 2. [Create a survey](#2-create-a-survey)
@@ -277,8 +277,8 @@ The default texts ("Your answers could not be sent", "Survey unavailable",
 the plugin's other messages) are the plugin's own texts. They follow the
 visitor's language: translate them once for every survey on the **System
 texts** or **Translations** screen, where they are listed under
-`sh2-shp-survey-js` (for example `sh2-shp-survey-js.runtime.unavailable` on
-web, `sh2-shp-survey-js.mobile.unavailable` in the app). A text set on the
+`tpfwb-pl-survey_js` (for example `tpfwb-pl-survey_js.runtime.unavailable` on
+web, `tpfwb-pl-survey_js.mobile.unavailable` in the app). A text set on the
 section still wins.
 
 ---
@@ -342,7 +342,7 @@ to see the survey.
 
 ## 10. Mobile experience
 
-The mobile package (`@selfhelp/sh2-shp-survey-js-mobile`) hosts the
+The mobile package (`@tpfwb/pl-survey_js-mobile`) hosts the
 **official SurveyJS runtime** inside a self-contained WebView, so the
 mobile app and CMS mobile preview work like web for almost everything:
 mobile users fill in every question type, get the same validation and

@@ -7,9 +7,9 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin developers and technical operators.
 Status: active.
-Applies to: `@selfhelp/sh2-shp-survey-js-mobile` >= 0.6.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions, device storage, navigate and ui — required, not degraded; bridge protocol 3).
-Last verified: 2026-12-10 (plugin texts through the optional `host.text`, `INIT` texts without English in the WebView; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: ESLint exception list empty; `stripHtmlToText` from plugin-sdk); 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
-Source of truth: `mobile/src/`, the WebView runtime bundle, `@selfhelp/shared` `plugin-sdk`, and the host `sh-selfhelp_mobile`.
+Applies to: `@tpfwb/pl-survey_js-mobile` >= 0.1.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions, device storage, navigate and ui — required, not degraded; bridge protocol 3).
+Last verified: 2026-12-12 (rebrand package version 0.1.0); 2026-12-10 (plugin texts through the optional `host.text`, `INIT` texts without English in the WebView; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: ESLint exception list empty; `stripHtmlToText` from plugin-sdk); 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
+Source of truth: `mobile/src/`, the WebView runtime bundle, `@tpfwb/shared` `plugin-sdk`, and the host `tpfwb-mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
 (`survey-core` + `survey-react-ui` — the same library the web frontend
@@ -26,13 +26,13 @@ never sees the access token.
 
 ## Structure rules (lint)
 
-Rule 7.22 / 7.13: host packages come only from `@selfhelp/shared/plugin-sdk`; requests go only through the host services bridge — no `fetch` and no `axios` anywhere under `mobile/src/` (tests excluded). Config: `mobile/eslint.config.mjs`. Gate: `npm run lint -- --max-warnings=0` in `mobile/` (also a blocking step of `validate-plugin` after Type-check). Generated WebView HTML (`src/webview/generated/**`) is ignored. Exception list empty (F578 fixed in task `2026-12-08-architecture-cleanup` part 4: `lifecycle.ts` imports `stripHtmlToText` from `@selfhelp/shared/plugin-sdk`). A new break is fixed, not exempted.
+Rule 7.22 / 7.13: host packages come only from `@tpfwb/shared/plugin-sdk`; requests go only through the host services bridge — no `fetch` and no `axios` anywhere under `mobile/src/` (tests excluded). Config: `mobile/eslint.config.mjs`. Gate: `npm run lint -- --max-warnings=0` in `mobile/` (also a blocking step of `validate-plugin` after Type-check). Generated WebView HTML (`src/webview/generated/**`) is ignored. Exception list empty (F578 fixed in task `2026-12-08-architecture-cleanup` part 4: `lifecycle.ts` imports `stripHtmlToText` from `@tpfwb/shared/plugin-sdk`). A new break is fixed, not exempted.
 
 ## Components
 
 ```mermaid
 flowchart TD
-  subgraph host["sh-selfhelp_mobile (native host)"]
+  subgraph host["tpfwb-mobile (native host)"]
     PR["PageRenderer + BasicStyle"] --> Shell["SurveyJsStyle.tsx (RN shell)"]
     HostSvc["MobileHostServices<br/>(services/pluginHostServices.ts)<br/>apiBaseUrl + token + 401 refresh"] --> Shell
     Shell --> WV["react-native-webview (native)<br/>iframe (web export)"]
@@ -43,7 +43,7 @@ flowchart TD
   end
   Shell -- "INIT (section texts/locale, no token)" --> Bridge
   Bridge -- "LOAD_SURVEY / SAVE_PROGRESS / DISCARD_PROGRESS / SUBMIT_SURVEY / RESIZE / REQUEST_REDIRECT" --> Shell
-  Shell -- "host.request -> /published, /progress, /submit" --> BE[("SelfHelp backend")]
+  Shell -- "host.request -> /published, /progress, /submit" --> BE[("TPF Workbench backend")]
   Shell -- "SURVEY_LOADED / PROGRESS_SAVED / SUBMIT_RESULT / SESSION_EXPIRED" --> Bridge
   Shell -- "redirect to CMS keyword" --> Router["expo-router"]
 ```
@@ -59,7 +59,7 @@ flowchart TD
 | Lifecycle helpers | `mobile/src/runtime/lifecycle.ts` | Pure helpers: response id, the `_Comment` suffix, a section text as plain text. |
 | WebView app | `mobile/src/webview/runtime/SurveyWebviewApp.tsx` | Browser-side React app that mounts `survey-react-ui`, wires the bridge + controller, and shows the section's texts for each step (loading, done, not active, time up, sending, sent, failed, new response). |
 | WebView HTML | `mobile/src/webview/generated/runtimeHtml.ts` | GENERATED single self-contained HTML (SurveyJS JS + CSS inlined). Built by `npm run build:webview`. |
-| Host services | `sh-selfhelp_mobile/services/pluginHostServices.ts` | The host's `IMobileHostServices` implementation backed by the app's axios `getApiClient()` (baseURL + bearer token + single 401-refresh retry). Registered at boot in `providers/NativeBootstrap.tsx`. |
+| Host services | `tpfwb-mobile/services/pluginHostServices.ts` | The host's `IMobileHostServices` implementation backed by the app's axios `getApiClient()` (baseURL + bearer token + single 401-refresh retry). Registered at boot in `providers/NativeBootstrap.tsx`. |
 
 ## Typed bridge protocol
 
@@ -93,7 +93,7 @@ WebView neither sees the token nor performs a refresh.
 ## Auth / network decision
 
 All protected calls go through the native host-services bridge
-(`@selfhelp/shared` `set/getMobileHostServices`):
+(`@tpfwb/shared` `set/getMobileHostServices`):
 
 - `apiBaseUrl()` — current server base URL (from the host server store).
 - `getAccessToken()` — read-only, for non-sensitive bootstrapping; the
@@ -105,7 +105,7 @@ All protected calls go through the native host-services bridge
   person reads; the envelope's `error` is a code).
 - `text?(key, params)` — optional (an older app has none): a plugin text in
   the participant's language, by its full key
-  (`sh2-shp-survey-js.mobile.<key>`); an unknown key comes back as the key.
+  (`tpfwb-pl-survey_js.mobile.<key>`); an unknown key comes back as the key.
   `hostText` in `styles/section.ts` then shows the English default of
   `MOBILE_TEXT_DEFAULTS`, which `__tests__/surveyTexts.test.ts` keeps equal
   to `plugin.json` ([Texts](../reference/manifest.md#texts)).
@@ -118,7 +118,7 @@ token-bearing call off-origin.
 
 `mobile/src/api/surveys.ts` maps each route:
 
-- load → `GET /cms-api/v1/plugins/sh2-shp-survey-js/published/{key}?page_id=…&section_id=…` (guest key in a header in the app, in the query in a browser)
+- load → `GET /cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}?page_id=…&section_id=…` (guest key in a header in the app, in the query in a browser)
 - progress → `GET` (draft), `PUT` (save), `DELETE` (discard) `.../published/{key}/progress`
 - upload → `POST .../published/{key}/files` through `host.upload` (C27), after a progress save
 - submit → `POST .../published/{key}/submit`
@@ -216,7 +216,7 @@ resolved). An older app passes only `values` (`values.language`,
   imported at build time; it has only type imports, so no second
   `survey-core`, no Leaflet). The GPX answer shows no map in the app (Leaflet
   and online tiles stay web-only; open point F442 in `findings.md` of
-  `sh2-concepts`). Rich text is a plain text box (the host's
+  `tpfwb-concepts`). Rich text is a plain text box (the host's
   editor is web-only). The texts of these questions (record, stop, choose a
   file, the video's watch message, ...) are localizable question properties
   with English defaults; the author translates them in the Creator's
@@ -267,7 +267,7 @@ Enforced in the shell + transports and covered by tests:
 
 ## Compatibility / versioning (dual axis)
 
-- `@selfhelp/shared` `MOBILE_RENDERER_VERSION` = `0.4.0` (`0.2.0` added the typed
+- `@tpfwb/shared` `MOBILE_RENDERER_VERSION` = `0.4.0` (`0.2.0` added the typed
   host-services bridge; `0.3.0` the optional `IMobileHostServices.navigate`
   host-navigation capability; `0.4.0` uploads, permission requests and the
   plugins' device storage). The plugin sets `compatibility.mobile` to
@@ -279,7 +279,7 @@ Enforced in the shell + transports and covered by tests:
 - Bump the version together in `plugin.json` (`version`,
   `mobile.version`, `backend.composer.version`), `composer.json`,
   `mobile/package.json`, and `mobile/src/index.ts#PLUGIN_VERSION`.
-- The host preview snapshot (`sh-selfhelp_mobile/web-preview/preview-plugins.json`)
+- The host preview snapshot (`tpfwb-mobile/web-preview/preview-plugins.json`)
   advertises `mobileRendererVersion: 0.4.0` and bundles the SurveyJS
   mobile package at the matching version.
 - Fallbacks: a **missing/incompatible mobile package** → `OpenOnWebFallback`
@@ -297,7 +297,7 @@ Enforced in the shell + transports and covered by tests:
   registration parity (`__tests__/renderer/`, `__tests__/parity/`).
 - Backend (PHPUnit): mobile-origin submit stores a real run
   (`backend/tests/Service/SurveyResponseServiceTest.php`).
-- Host (`sh-selfhelp_mobile`, node:test): host shared bridge availability
+- Host (`tpfwb-mobile`, node:test): host shared bridge availability
   + curated preview snapshot
   (`__tests__/unit/pluginHostServices.test.mjs`).
 

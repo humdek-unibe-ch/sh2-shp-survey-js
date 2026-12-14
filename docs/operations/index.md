@@ -2,7 +2,7 @@
 
 Audience: Operators, release managers, and developers.
 Status: active.
-Applies to: `sh2-shp-survey-js`.
+Applies to: `tpfwb-pl-survey_js`.
 Last verified: 2026-06-03.
 Source of truth: `scripts/`, `.github/workflows/`, `plugin.json`, and `.env.example`.
 

@@ -2,9 +2,9 @@
 
 - **Audience:** everyone who decides, builds or reviews the SurveyJS 3 upgrade.
 - **Status:** all questions are decided; waves 1 and 5 to 9 are built on the branch (unreleased). Temporary: archived once the upgrade is released.
-- **Applies to:** `sh2-shp-survey-js` 0.3.4 and its upgrade to SurveyJS 3. Also touches `sh-selfhelp_backend`, `sh-selfhelp_shared` and `sh-selfhelp_frontend`, and the mobile app (`sh-selfhelp_mobile`).
+- **Applies to:** `tpfwb-pl-survey_js` 0.3.4 and its upgrade to SurveyJS 3. Also touches `tpfwb-backend`, `tpfwb-shared` and `tpfwb-frontend`, and the mobile app (`tpfwb-mobile`).
 - **Last verified:** 2026-12-07 (install migration without catalogue seeding, from the code and a fresh install of 0.5.0); 2026-12-01 (survey language, light/dark mode, question texts); 2026-11-30 (plugin API 0.3.0, wave 9 uploads); 2026-11-19 (wave 8); 2026-11-17 from the code of 0.3.4, one test submission on a local instance, and core `main` at 0.1.44.
-- **Source of truth:** the code for what is wrong today; [concept.md](concept.md) for where the upgrade goes; `concepts.md`, `rules.md`, `plugins.md` and `findings.md` in the `sh2-concepts` repository for the rules.
+- **Source of truth:** the code for what is wrong today; [concept.md](concept.md) for where the upgrade goes; `concepts.md`, `rules.md`, `plugins.md` and `findings.md` in the `tpfwb-concepts` repository for the rules.
 
 ## 1. Goal
 
@@ -21,7 +21,7 @@ Web first, mobile after. Point 3 is the largest part.
 | Theme | Web always uses the site's Mantine theme, for now. Field `survey-js-theme` dropped. Mobile close to HeroUI |
 | `dynamic_replacement` | Dropped. Authors write `{{variables}}` in the survey; all variables of the section work |
 | `close_modal_at_end` | Becomes `close_modal_on_save`, works like the core form |
-| `update_based_on`, `auto_session_key` | Added to SH2, work as in SelfHelp 1 |
+| `update_based_on`, `auto_session_key` | Added to TPF Workbench, work as in SelfHelp 1 |
 | `allow_anonymous` | Stays. Off means a login is needed, even on an open page |
 | Map style | Finished in this upgrade; reads `sample_points` as in SelfHelp 1 |
 | Renames | `survey-js` to `survey_js`, `gpxMap` to `gpx-map`, in place by migration (section 4) |
@@ -40,7 +40,7 @@ Web first, mobile after. Point 3 is the largest part.
 | Core catalogue rows | Follow rule 7.8: the host installer writes the plugin's styles, fields and permissions from the manifest (H3), built first as its own task |
 | Core additions | H1 to H7 (section 5) |
 | Licence | The SurveyJS licence covers the developers, not the instances or their users. No question to SurveyJS needed |
-| Rules | The upgrade and all new SH2 work follow `concepts.md`, `rules.md`, `plugins.md` |
+| Rules | The upgrade and all new TPF Workbench work follow `concepts.md`, `rules.md`, `plugins.md` |
 
 ## 3. What is wrong today
 
@@ -64,7 +64,7 @@ Rows marked "new" are tracked by this plan and fixed by its waves; they are not 
 
 Proposed for `findings.md`, a core problem this plan does not fix: after a development install, the backend's compiled container did not contain the plugin's services until `cache:clear` was run. Seen once, not reproduced.
 
-**Core work this plan must follow.** Core changes from the form-list and CMS-app tasks, merged into `main` on 2026-11-17 (core 0.1.44, `@selfhelp/shared` 1.24.0), that the plugin runs on:
+**Core work this plan must follow.** Core changes from the form-list and CMS-app tasks, merged into `main` on 2026-11-17 (core 0.1.44, `@tpfwb/shared` 1.24.0), that the plugin runs on:
 
 - Every save of a data record keeps a revision in `data_revisions`, and an interactive change must name the version it saw (`expected_version`); an older one is refused with `409` (rule 2.13, F143). A survey that autosaves into its data row creates a revision on each autosave and must carry the row's version: check both before wave 5, they may decide how often progress is saved.
 - One query engine reads the data store for every reader (`DataQueryEngine`, F20 to F22). The plugin's dashboard and per-response view read through it.
@@ -103,7 +103,7 @@ The work ships in waves, not as one large change. Each wave:
 
 - is one reviewable change per repository, with its own tests and documents;
 - leaves every repository working and releasable when it is merged;
-- updates the version pins (`supports.core`, `compatibility.selfhelp`) when it couples plugin and core.
+- updates the version pins (`supports.core`, `compatibility.tpfwb`) when it couples plugin and core.
 
 | Wave | What | Repositories | Depends on |
 | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Drop
 - **Texts (2026-11-19):** every text the participant sees is a translatable section field; empty shows nothing, only the error texts have a default.
 - **Mobile (done 2026-11-27, see wave 9):** the mobile part never uploaded files (the host sends JSON only), so there was no file id to change; a file question now refuses the file with a message until the plugin SDK can upload. It shows the section's texts.
 - **Uploads as core files (2026-11-19, checked live):** signed in and as a guest, upload, a refused type, submit with a key of another response (dropped), answers with links, a tampered link (403), the Data screen file columns and the core delivery and zip, and deleting the survey (table and files of both gone).
-- **Core role problems found while testing** are in `sh2-concepts/findings.md` (F208 to F218). The SurveyJS roles popup that lists only the caller's surveys (F215) is reverted until F210 is fixed.
+- **Core role problems found while testing** are in `tpfwb-concepts/findings.md` (F208 to F218). The SurveyJS roles popup that lists only the caller's surveys (F215) is reverted until F210 is fixed.
 
 ### Wave 8 as built (2026-11-19)
 
@@ -149,7 +149,7 @@ Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Drop
 - **Open:** `language_id` and route parameters are not sent (labels fall back to the stored text); guest resume lasts one app run; the WebView page background is SurveyJS's default.
 - **Brought up to date (2026-11-27)** with waves 8 and the pre-PR review, after merging `feature/surveyjs-3-mantine` into the mobile branch. The client reads only the survey key and the texts from the section; every setting comes from the server's `runtimeConfig` and "not active" from `state.notActive` (the client window check and the limits in `enforce` are gone; the submit sends `submission`: response id, edit mode, progress). `_Comment` comment suffix. All 11 participant texts as on web, plain text (`stripHtmlToText`), empty shows nothing, error texts have a default. Autosave interval and the time limit run in the WebView and stop after a submit; the time limit drops the progress (`DISCARD_PROGRESS`, `DELETE /progress`). After a submit the success texts show, also with once per user; **new response** starts a fresh survey (hidden with once per user or schedule). A login-required load shows `label_login_required`. Bridge protocol 2. Shared `^1.30.0`.
 - **Checked (2026-11-27):** mobile typecheck, 44 unit tests, the build, and the built WebView page driven headless through its bridge (Other comment saved as `colour_Comment`, file refused with the message and no base64 in the answers, submit without limits, success texts and new response, not active, already answered, once per user, empty texts, failed submit). **Not checked:** the app on a device or simulator, the CMS mobile preview.
-- **Checked in the app (2026-11-27, Expo web on `localhost:8081`, signed in):** survey 2 loads with page, section and guest key, resumes the saved page, the file question shows the message with no file in the answer, "Other" stored as `radiogroup_Comment` (data row 206), submit 201, the frame follows the content. Found and fixed: the participant routes lacked `"public": true` (rule 4.9), so guests got 401 on web and mobile; a never-signed-in guest saw "session expired"; the frame never shrank. The dev database got the flag through the host's route sync (`PluginApiRouteSynchronizer::sync`; `selfhelp:plugin:update` refuses the same version) and a cache clear.
+- **Checked in the app (2026-11-27, Expo web on `localhost:8081`, signed in):** survey 2 loads with page, section and guest key, resumes the saved page, the file question shows the message with no file in the answer, "Other" stored as `radiogroup_Comment` (data row 206), submit 201, the frame follows the content. Found and fixed: the participant routes lacked `"public": true` (rule 4.9), so guests got 401 on web and mobile; a never-signed-in guest saw "session expired"; the frame never shrank. The dev database got the flag through the host's route sync (`PluginApiRouteSynchronizer::sync`; `tpfwb:plugin:update` refuses the same version) and a cache clear.
 - **Waiting for the plugin SDK (Stefan, 2026-11-27):** uploads through the app, section HTML with formatting (`parseInlineRich`), and app storage for the guest key. The microphone permission is already declared by the app. The plugin's own question types (rich text, GPX, video, microphone) are not registered in the WebView and do not show in the app.
 - **SDK adopted (2026-11-30):** the backend moved to the plugin API 0.3.0 (Stefan's brief of 2026-11-25 plus the doors added for this plugin on `feature/plugin-api-records-files-tables` in the backend, `feature/plugin-api-0.3.0` in shared; host hooks C20 additions, C31 to C33). In the app: uploads through `host.upload` after a progress save, the plugin's question types registered in the WebView with the web's code (GPX without the map, rich text as a plain box), a recording asks the app for the microphone first, the section messages as HTML (bundled DOMPurify with the host's inline rules), the guest key in the plugin's device storage. Bridge protocol 3. Open: recording in a native WebView needs a device run (F329; the page loads from a string, so `getUserMedia` may be missing on a platform).
 - **Language, light/dark mode and question texts (2026-12-01).** The host passes the typed `page` to plugin styles on web and in the app (`IPluginStylePage` of the shared SDK: `locale` the language code, `colorScheme` `light`/`dark`). The survey takes its language from `page.locale` (the app falls back to `values.language` on an older host) and switches when the participant does (`SET_LOCALE`); SurveyJS's own words ship for de/fr/it. The app survey follows the app's light/dark mode (`INIT.theme`, `SET_THEME`, SurveyJS default themes without brand colours). The Creator shows the Translation tab with every language SurveyJS ships. The custom questions mount inside the question content with `sd-action` buttons; their texts are localizable properties with English defaults, translated in the Creator (the built-in de/fr/it texts of the video message are gone). Feature flags: the admin's global switch reaches the web manifest; the app ignores flags.
@@ -181,7 +181,7 @@ Waves 1, 2, 4 and 5 do not depend on each other; H6 in wave 3 needs wave 2. Drop
 
 ### Wave 5 as built (2026-11-17)
 
-- **Store.** `SurveyResponseStore` is the only code that touches responses: one row per response in `sh2_surveyjs_<survey id>`, trigger `started` (first progress save), `updated` (later saves), `finished` (submit). Reserved columns: `response_id`, `survey_revision`, `guest_key`, `language`, `page_no`; publishing refuses a question with one of these names or a core row column (`422`).
+- **Store.** `SurveyResponseStore` is the only code that touches responses: one row per response in `tpfwb_surveyjs_<survey id>`, trigger `started` (first progress save), `updated` (later saves), `finished` (submit). Reserved columns: `response_id`, `survey_revision`, `guest_key`, `language`, `page_no`; publishing refuses a question with one of these names or a core row column (`422`).
 - **Version check (rule 2.13).** The plugin writes as a trusted system writer (`RecordWriteContext` with no expected version), like other plugin writes: the participant never edits a row by number, only through the plugin, which finds the row itself. Every save still keeps a revision; progress is saved on page change and on the optional autosave interval, so the number of revisions follows those settings.
 - **Guest key.** The visitor cookie never reached a browser: the BFF drops cookies the backend sets. The web runtime now keeps a random 128-bit guest key in `localStorage` and sends it as `X-SurveyJs-Guest-Key`; the backend still accepts the signed cookie from clients that call it directly. A row keeps the guest key only when a guest wrote it. Open point for review: this is a plugin-side choice, a core way for plugins to keep a guest identity (for example a BFF-managed cookie) would replace it.
 - **Exports.** The plugin's CSV, Excel and JSON export routes and buttons are removed in this wave already (they read the dropped tables); the response list, detail, PDF and delete stay and read the store until wave 8. The `export-*` and response permissions stay until wave 6.

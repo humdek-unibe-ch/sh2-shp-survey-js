@@ -2,13 +2,13 @@
 
 - **Audience:** everyone who designs, builds or reviews the SurveyJS plugin.
 - **Status:** the design the SurveyJS 3 upgrade builds to; waves 1 and 5 to 9 are built on the branch (web and mobile) and unreleased, so the released 0.3.4 differs in several places. The differences, the decisions and the order of work are in the [upgrade plan](upgrade-plan.md).
-- **Applies to:** `sh2-shp-survey-js` from the SurveyJS 3 upgrade on (web and mobile).
+- **Applies to:** `tpfwb-pl-survey_js` from the SurveyJS 3 upgrade on (web and mobile).
 - **Last verified:** 2026-12-04 (required `file_url_secret` / `visitor_secret`); 2026-12-03.
-- **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `sh2-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
+- **Source of truth:** the workspace documents `concepts.md`, `rules.md` and `plugins.md` in `tpfwb-concepts`. Where this page disagrees with them, they win. Once the upgrade is built, the code.
 
 ## 1. In short
 
-An editor builds a survey in the SurveyJS Creator, publishes it, and places it on a page as a `surveyjs` section. Participants fill it in; their answers land in the SelfHelp data store like the answers of any form.
+An editor builds a survey in the SurveyJS Creator, publishes it, and places it on a page as a `surveyjs` section. Participants fill it in; their answers land in the TPF Workbench data store like the answers of any form.
 
 ## 2. Who owns what
 
@@ -46,7 +46,7 @@ Publishing refuses to rename or remove a question that already has answers, so a
 | --- | --- | --- |
 | Survey, draft, live copy | Plugin table `surveys` | Structure, no user data |
 | Survey versions | Core revision journal (C8), kind `res:surveyjs_survey` | History, compare, and the version a participant started on |
-| Answers, finished or not | Data store, table `sh2_surveyjs_<survey id>`, one row per response | What a user enters never gets its own SQL table. Export, data access, actions and user cleanup then need no plugin code |
+| Answers, finished or not | Data store, table `tpfwb_surveyjs_<survey id>`, one row per response | What a user enters never gets its own SQL table. Export, data access, actions and user cleanup then need no plugin code |
 | Which version a response used, the guest key, the language | Reserved columns in the response row | To redraw old answers with the right version. No plugin table holds user data |
 | When a response started, changed and finished | Core data history and the row's trigger (`started`, `updated`, `finished`) | The core keeps the history of every data row |
 | Uploaded files | Core form files of the response's row (`var/form-files`), named by key in the answer | The core keeps, delivers, exports and erases them like a form's files; the folder is kept on update and backed up |
@@ -100,7 +100,7 @@ The server decides, the client draws.
 - The creator's roles that hold `surveyjs.survey.create` get all four rights on a new survey. A non-admin cannot leave a survey with no role that manages it. Sharing a survey means granting it to another role.
 - Who may see, export or delete a survey's answers is the grant on its data table, through the core data screens. When the survey creates its table, the roles that can edit the survey get the grant on the table. After that the two grants are independent. Deleting a survey marks its data table deleted through the core: the answers, their history and files stay, and an admin restores the table or erases its content in the core Data screen (rule 5.6c). Once the table exists, deleting the survey also needs the delete grant on the table. Deleting one response is the core soft delete: the row, its history and its files stay until explicit erasure (rule 2.5).
 - Placing a survey on a page needs the update right on the page and a view grant on the survey. The core checks it on save and on import from the style's `resourceFields` (C8); the plugin has no check of its own.
-- Every request is checked against a JSON Schema, and every reply uses the standard SelfHelp envelope.
+- Every request is checked against a JSON Schema, and every reply uses the standard TPF Workbench envelope.
 
 One accepted exception: the rules say no style fetches its own data from the client, and this one does. `plugins.md` decided that a public plugin endpoint behaves like a core form, and lock state and progress must not be cached with the page.
 

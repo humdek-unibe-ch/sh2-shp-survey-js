@@ -4,9 +4,9 @@ SPDX-License-Identifier: MPL-2.0
 -->
 # SurveyJS Plugin Documentation
 
-Audience: Plugin developers, SelfHelp technical operators, survey authors, and AI coding agents.
+Audience: Plugin developers, TPF Workbench technical operators, survey authors, and AI coding agents.
 Status: active.
-Applies to: `sh2-shp-survey-js` plugin documentation.
+Applies to: `tpfwb-pl-survey_js` plugin documentation.
 Last verified: 2026-12-05.
 Source of truth: Plugin source code, `plugin.json`, host plugin docs, and this repository's `AGENTS.md`.
 
@@ -18,7 +18,7 @@ Navigation entrypoint for the SurveyJS plugin documentation, organized by audien
 | --- | --- |
 | Create, publish, restore, embed, and configure surveys | [user/user-guide.md](user/user-guide.md) |
 | Run surveys on the mobile app / CMS mobile preview | [user/mobile-guide.md](user/mobile-guide.md) |
-| Install the plugin into a SelfHelp host | [operations/install.md](operations/install.md) |
+| Install the plugin into a TPF Workbench host | [operations/install.md](operations/install.md) |
 | Publish a plugin release | [operations/publish.md](operations/publish.md) |
 | Understand plugin internals | [developer/architecture.md](developer/architecture.md) |
 | Understand the mobile WebView renderer | [developer/mobile-architecture.md](developer/mobile-architecture.md) |

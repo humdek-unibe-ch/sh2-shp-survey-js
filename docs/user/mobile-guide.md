@@ -7,11 +7,11 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Non-technical users, admins, and operators.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (`sh2-shp-survey-js`), mobile renderer `@selfhelp/sh2-shp-survey-js-mobile` >= 0.4.0.
+Applies to: TPF Workbench SurveyJS plugin (`tpfwb-pl-survey_js`), mobile renderer `@tpfwb/pl-survey_js-mobile` >= 0.4.0.
 Last verified: 2026-12-05.
 Source of truth: Observable product behaviour of the current build (`mobile/src/`, the WebView runtime, and the host mobile shell).
 
-This guide explains what the SurveyJS plugin does on the SelfHelp
+This guide explains what the SurveyJS plugin does on the TPF Workbench
 mobile app and the CMS **mobile preview**, and how to configure it.
 
 ## What ships today

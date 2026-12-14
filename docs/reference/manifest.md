@@ -2,8 +2,8 @@
 
 Audience: Plugin developers and integrators.
 Status: active.
-Applies to: `sh2-shp-survey-js`.
-Last verified: 2026-12-10 (`compatibility.selfhelp` `>=0.3.0`, fix 2); 2026-12-10 (plugin API 0.6.0: `texts`, error codes; task `2026-12-04-text-store` part 7); 2026-12-05 (plugin API 0.5.0, route `permissions` only, no host degrade); 2026-12-04 (required `file_url_secret` / `visitor_secret`; request headers); 2026-12-03.
+Applies to: `tpfwb-pl-survey_js`.
+Last verified: 2026-12-12 (rebrand: version `0.1.0`, plugin API `0.1.0`, `compatibility.tpfwb` `>=0.1.0 <0.2.0`, `@tpfwb/shared` `^0.1.0`); 2026-12-10 (`compatibility.tpfwb` `>=0.3.0`, fix 2); 2026-12-10 (plugin API 0.6.0: `texts`, error codes; task `2026-12-04-text-store` part 7); 2026-12-05 (plugin API 0.5.0, route `permissions` only, no host degrade); 2026-12-04 (required `file_url_secret` / `visitor_secret`; request headers); 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -12,11 +12,11 @@ This page summarizes the plugin's declared contract. `plugin.json` is authoritat
 
 | Field | Value |
 | --- | --- |
-| `id` | `sh2-shp-survey-js` |
+| `id` | `tpfwb-pl-survey_js` |
 | `name` | SurveyJS |
-| `version` | 0.6.0 |
-| `pluginApiVersion` | 0.6.0 (the backend uses only the host plugin API: record writer, data tables, record files, caller, resource service, public-section helpers, `ServiceException`; 0.4.0 added `security.requestHeaders`; 0.5.0 is the breaking manifest shape: route `permissions` only, no `compatibility.core` / `compatibility.pluginApi` aliases; 0.6.0 adds `texts`, see [Texts](#texts)). The web host loads it only with `@selfhelp/shared` 1.38.0 or newer |
-| `compatibility.selfhelp` | `>=0.3.0` (an open floor: core 0.3.0 is the first core with plugin API 0.6.0, the plugin texts and the error contract, code in `error` and text in `message`; the plugin-API axis, not the core axis, is the breakage contract). |
+| `version` | 0.1.0 |
+| `pluginApiVersion` | 0.1.0 (restarted with the product; same host plugin API surface as before: record writer, data tables, record files, caller, resource service, public-section helpers, `ServiceException`, `security.requestHeaders`, route `permissions` only, `texts` — see [Texts](#texts)). The web host loads it only with `@tpfwb/shared` 0.1.0 or newer |
+| `compatibility.tpfwb` | `>=0.1.0 <0.2.0` (rebrand range between parts; the plugin-API axis, not the core axis, is the breakage contract). |
 | `compatibility` (runtime) | php `^8.4`, node `^22`, react `^19`, reactNative `^0.83`, expoSdk `^55`, mobile `>=0.4.0` (mobile renderer contract: navigate, ui, requestPermission, upload, plugin storage are required; a missing one is a visible error) |
 | `archive.mode` | `connected` (PHP bundle installed by Composer from this repo; registry ships discovery metadata + frontend artifacts) |
 
@@ -24,13 +24,13 @@ It declares a conflict with the legacy `sh-shp-survey_js` plugin (replaced by th
 
 ## Backend, frontend, mobile
 
-- Backend bundle: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle`; migrations namespace `Humdek\SurveyJsBundle\Migrations`; Composer package `humdek/sh2-shp-survey-js`.
-- Frontend runtime: `dist/plugin.esm.js` + `dist/plugin.css` (format `esm`); dev entrypoint `http://localhost:5174/sh2-shp-survey-js/plugin.esm.js`.
-- Mobile: `@selfhelp/sh2-shp-survey-js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage, navigate, ui; a missing host feature is a visible error, not a silent fallback) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
+- Backend bundle: `Humdek\SurveyJsBundle\HumdekSurveyJsBundle`; migrations namespace `Humdek\SurveyJsBundle\Migrations`; Composer package `humdek/tpfwb-pl-survey_js`.
+- Frontend runtime: `dist/plugin.esm.js` + `dist/plugin.css` (format `esm`); dev entrypoint `http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js`.
+- Mobile: `@tpfwb/pl-survey_js-mobile`, interactive WebView renderer (`readonly: false`); hosts the official SurveyJS runtime via a typed host-services bridge. Requires `compatibility.mobile` `>=0.4.0` (renderer 0.4.0: uploads, microphone permission, device storage, navigate, ui; a missing host feature is a visible error, not a silent fallback) and the host-provided `react-native-webview` peer. The WebView bridge is protocol 3.
 
 ## Texts
 
-The plugin's own messages (the ones a section field does not set) are system texts declared in `plugin.json` `texts` (plugin API 0.6.0; host rule: `sh-selfhelp_backend/docs/plugins/developer-guide.md` [Texts and translatable settings](../../../../sh-selfhelp_backend/docs/plugins/developer-guide.md#texts-and-translatable-settings-plugin-api-060)). The host prefixes the plugin id (`runtime.unavailable` is `sh2-shp-survey-js.runtime.unavailable`); administrators translate them on the System texts and Translations screens. All are `format: text`.
+The plugin's own messages (the ones a section field does not set) are system texts declared in `plugin.json` `texts` (plugin API 0.1.0; host rule: `tpfwb-backend/docs/plugins/developer-guide.md` [Texts and translatable settings](../../../../tpfwb-backend/docs/plugins/developer-guide.md#texts-and-translatable-settings-plugin-api-060)). The host prefixes the plugin id (`runtime.unavailable` is `tpfwb-pl-survey_js.runtime.unavailable`); administrators translate them on the System texts and Translations screens. All are `format: text`.
 
 - **`audience: web`, `runtime.*`** (10): the web runtime (`frontend/src/runtime/SurveyRuntime.tsx`) reads them through `api.text(key, params)`: `unavailable`, `submit_failed_title`, `submit_failed_text`, `loading`, `started_elsewhere`, `save_pdf`, `config_error_title`, `survey_missing`, `load_failed` and `not_available` (placeholder `detail`).
 - **`audience: mobile`, `mobile.*`** (22): the app shell (`mobile/src/styles/SurveyJsStyle.tsx`) reads them through the optional `host.text` with the full key and posts them to the WebView in `INIT`: `unavailable`, `submit_failed_title`, `submit_failed_text`, `started_elsewhere`, `not_displayed`, `loading`, `sending`, `app_not_ready`, `upload_failed`, `submission_failed`, `session_expired`, `session_expired_reopen`, `retry`, `survey_missing`, `needs_page`, `needs_newer_app`, `needs_navigation`, `needs_navigation_to` (placeholder `target`), `needs_ui_adapters`, `needs_permissions`, `needs_uploads`, `needs_storage`.
@@ -62,7 +62,7 @@ Surveys are the data-access resource type `surveyjs_survey` (declared under
 data tables and assets. The admin role may do everything and gets no grants.
 
 Who may see, export or delete a survey's answers is the grant on its data
-table (`sh2_surveyjs_<survey id>`), through the core data screens; the plugin's
+table (`tpfwb_surveyjs_<survey id>`), through the core data screens; the plugin's
 dashboard, responses and PDF need one of the four permissions plus that grant.
 When the data table is created, the roles that may edit the survey get a grant
 on it; after that the two grants are independent.
@@ -74,8 +74,8 @@ import; the plugin has no placing check of its own.
 
 ## Data access
 
-- Owned tables: `surveys` (Doctrine entity `Survey`). Survey versions are in the core revision journal. Uploads are core form files. Responses are rows of the core data tables `sh2_surveyjs_<survey id>`.
-- Owned data-table prefix: `sh2_surveyjs_`.
+- Owned tables: `surveys` (Doctrine entity `Survey`). Survey versions are in the core revision journal. Uploads are core form files. Responses are rows of the core data tables `tpfwb_surveyjs_<survey id>`.
+- Owned data-table prefix: `tpfwb_surveyjs_`.
 - Reads host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`, `lookups`, `languages`.
 - Writes host tables: `data_tables`, `data_rows`, `data_cols`, `data_cells`.
 
@@ -115,7 +115,7 @@ Entry `surveyjs_survey` in the core lookup `resourceTypes` (data access, H6).
 
 ## API routes
 
-Admin routes are mounted under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` and public routes under `/cms-api/v1/plugins/sh2-shp-survey-js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions). The participant routes (`published`, `progress`, `submit`, `edit`, `files`) say `"public": true` and name no permission: the host refuses a route that does neither (rule 4.9), and the plugin's controller decides who may use the section (page ACL, the section's settings).
+Admin routes are mounted under `/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/...` and public routes under `/cms-api/v1/plugins/tpfwb-pl-survey_js/...`. See `plugin.json#apiRoutes` for the authoritative list (controllers, methods, requirements, and per-route permissions). The participant routes (`published`, `progress`, `submit`, `edit`, `files`) say `"public": true` and name no permission: the host refuses a route that does neither (rule 4.9), and the plugin's controller decides who may use the section (page ACL, the section's settings).
 
 | Group | Base path | Permission |
 | --- | --- | --- |
@@ -133,7 +133,7 @@ The plugin has no route that lists, exports or deletes responses (removed in wav
 
 The list reply is `{items, canCreate}`; every survey in it and the single-survey reply carry `rights: {update, publish, delete}` (route permission plus grant) and `dataTableId` (null before the first response or without the read grant on the table), so the admin screen shows only the actions that will succeed. An error answer carries a code in `error` and the text an admin reads in `message` (host rule, plugin API 0.6.0); a refusal with a reason uses it as its code. A refused save or publish says why in `data.reason`: `draft_conflict` (409, someone else saved the draft), `answered_question_renamed` (409, a question with answers renamed or removed; the draft is saved), `reserved_question_name` (422; the draft is saved).
 
-No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tagged `selfhelp.plugin.health_check`, and the host's report (`GET /admin/plugins/sh2-shp-survey-js/health`, the plugin's Health tab) runs it in process.
+No own health route and no manifest `health` block: `SurveyJsHealthCheck` is tagged `tpfwb.plugin.health_check`, and the host's report (`GET /admin/plugins/tpfwb-pl-survey_js/health`, the plugin's Health tab) runs it in process.
 
 ## Configuration
 
@@ -143,4 +143,4 @@ The licence key is the plugin setting `license_key` (manifest `settings`, a secr
 
 ## Versioning
 
-Follows SelfHelp plugin SemVer: `patch` ships no DB change/migration, `minor` always ships a migration, `major` is a breaking change.
+Follows TPF Workbench plugin SemVer: `patch` ships no DB change/migration, `minor` always ships a migration, `major` is a breaking change.

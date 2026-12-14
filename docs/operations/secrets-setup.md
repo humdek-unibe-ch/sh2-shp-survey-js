@@ -7,21 +7,21 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Operators and deployers.
 Status: active.
-Applies to: SelfHelp2 SurveyJS plugin (sh2-shp-survey-js).
+Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
 Last verified: 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 Walk-through for configuring the three secrets that
 `.github/workflows/publish-to-registry.yml` consumes on every `v*`
-tag push. The same recipe works for every SelfHelp plugin repo.
+tag push. The same recipe works for every TPF Workbench plugin repo.
 
 > **Local-only?** Skip this whole page. Drop
-> `SELFHELP_PLUGIN_DEV_SIGNING_KEY=<base64>` into a gitignored
+> `TPFWB_PLUGIN_DEV_SIGNING_KEY=<base64>` into a gitignored
 > `<plugin>/.env` (copy [`.env.example`](../../.env.example) and edit),
-> then run `node scripts/build-shplugin.mjs`. The dev key produces a
-> `.shplugin` with `keyId="dev"`. For an `official` / `reviewed`
+> then run `node scripts/build-tpfwbplugin.mjs`. The dev key produces a
+> `.tpfwbplugin` with `keyId="dev"`. For an `official` / `reviewed`
 > plugin the host accepts that **only when `APP_ENV=dev`** and the
-> matching public key is in `SELFHELP_PLUGIN_TRUSTED_KEYS`
+> matching public key is in `TPFWB_PLUGIN_TRUSTED_KEYS`
 > (`dev=<base64-public-key>`). On `APP_ENV=prod` / `APP_ENV=test`
 > the host refuses `keyId="dev"` regardless of trusted-keys — use
 > a real CI keypair instead.
@@ -36,10 +36,10 @@ shape required:
 
 ```bash
 # Clone the registry repo once (sibling to your plugin checkout).
-git clone https://github.com/humdek-unibe-ch/sh2-plugin-registry ../sh2-plugin-registry
+git clone https://github.com/humdek-unibe-ch/tpfwb-registry ../tpfwb-registry
 
 # Generate a keypair.
-node ../sh2-plugin-registry/scripts/sign.mjs keygen
+node ../tpfwb-registry/scripts/sign.mjs keygen
 # → { "publicKey": "...", "privateKey": "..." }
 ```
 
@@ -50,17 +50,17 @@ For local development drop the `privateKey` into the gitignored
 
 ```dotenv
 # <plugin>/.env (copy from .env.example, never commit)
-SELFHELP_PLUGIN_DEV_SIGNING_KEY=<privateKey>
+TPFWB_PLUGIN_DEV_SIGNING_KEY=<privateKey>
 ```
 
-`scripts/build-shplugin.mjs`, `install-local.mjs` and
+`scripts/build-tpfwbplugin.mjs`, `install-local.mjs` and
 `publish-to-registry.mjs` all auto-load this file via Node 22's
 `process.loadEnvFile`, so you do not have to export the secret in
 every shell. Real `process.env` values still win, so CI secrets
 override `.env` automatically.
 
 For CI, paste the `privateKey` into a GitHub secret (step 2 below) and
-the `publicKey` into the host's `SELFHELP_PLUGIN_TRUSTED_KEYS` env
+the `publicKey` into the host's `TPFWB_PLUGIN_TRUSTED_KEYS` env
 (step 5).
 
 > **Do not** generate the key with `crypto.randomBytes(64)` — that
@@ -70,26 +70,26 @@ the `publicKey` into the host's `SELFHELP_PLUGIN_TRUSTED_KEYS` env
 ## 1. Open the plugin repository
 
 Browse to your plugin repo on GitHub, e.g.
-<https://github.com/humdek-unibe-ch/sh2-shp-survey-js>.
+<https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js>.
 
 Click **Settings → Secrets and variables → Actions**.
 
-## 2. Add `SELFHELP_SIGNING_KEY`
+## 2. Add `TPFWB_SIGNING_KEY`
 
 | Field  | Value                                                            |
 |--------|------------------------------------------------------------------|
-| Name   | `SELFHELP_SIGNING_KEY`                                    |
+| Name   | `TPFWB_SIGNING_KEY`                                    |
 | Secret | Base64 of the raw 64-byte Ed25519 secret key (output of step 0). |
 
 This is the private half of the signing keypair. Treat it like a
 production password: rotate when an author leaves, never echo to a
 chat or paste into another repo. The host never sees this value.
 
-## 3. Add `SELFHELP_SIGNING_KEY_ID`
+## 3. Add `TPFWB_SIGNING_KEY_ID`
 
 | Field  | Value                                                                                                |
 |--------|------------------------------------------------------------------------------------------------------|
-| Name   | `SELFHELP_SIGNING_KEY_ID`                                                                     |
+| Name   | `TPFWB_SIGNING_KEY_ID`                                                                     |
 | Secret | A short identifier the host recognises, e.g. `humdek-2026-01` (vendor + year + rotation generation). |
 
 The `keyId` is **not** a secret in the cryptographic sense — it is
@@ -105,7 +105,7 @@ env.
 ## 4. Add `REGISTRY_PUSH_TOKEN` (optional)
 
 The plugin's publish workflow needs write access to the public
-registry repo (`humdek-unibe-ch/sh2-plugin-registry`) to splice the
+registry repo (`humdek-unibe-ch/tpfwb-registry`) to splice the
 new entry into `registry.json`. GitHub Actions tokens are scoped to
 the **current** repo by default, so we need a Personal Access Token
 that scopes to the registry repo too.
@@ -113,10 +113,10 @@ that scopes to the registry repo too.
 1. Click your GitHub avatar → **Settings** → **Developer settings**
    → **Personal access tokens** → **Fine-grained tokens** →
    **Generate new token**.
-2. Token name: `selfhelp-plugin-registry-publish`. Expiration: as
+2. Token name: `tpfwb-plugin-registry-publish`. Expiration: as
    short as the rotation policy allows (1 year is reasonable).
 3. **Repository access**: *Only selected repositories* →
-   `humdek-unibe-ch/sh2-plugin-registry`.
+   `humdek-unibe-ch/tpfwb-registry`.
 4. **Repository permissions**: **Contents: Read and write**.
 5. Generate and copy the token. (You only see it once.)
 6. Back in the plugin repo's **Actions secrets**, click *New
@@ -128,22 +128,22 @@ that scopes to the registry repo too.
 | Secret | The fine-grained PAT generated above.            |
 
 > Without `REGISTRY_PUSH_TOKEN` the workflow **still builds the
-> `.shplugin` and attaches it to the GitHub Release**. Only the
+> `.tpfwbplugin` and attaches it to the GitHub Release**. Only the
 > registry-side push is skipped (and the workflow logs a warning
 > summary).
 
 ## 5. Tell the host about the public key
 
 This is the step many people miss. The host validates every signed
-payload against `SELFHELP_PLUGIN_TRUSTED_KEYS` — if your `keyId` is
+payload against `TPFWB_PLUGIN_TRUSTED_KEYS` — if your `keyId` is
 not in that env var the install fails with `signature key not
 trusted (keyId=<id>)`.
 
-On every SelfHelp host that should accept your plugin, edit
+On every TPF Workbench host that should accept your plugin, edit
 `.env.local` (or your secret manager):
 
 ```bash
-SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-2026-01=<base64-public-key>;another-keyId=<base64-public-key2>
+TPFWB_PLUGIN_TRUSTED_KEYS=humdek-2026-01=<base64-public-key>;another-keyId=<base64-public-key2>
 ```
 
 The format is `keyId=base64Public; keyId=base64Public; …` (one
@@ -157,11 +157,11 @@ worker so Symfony picks up the new env var.
 # - drop the production keypair into <plugin>/.env (gitignored), OR
 # - export them inline like below.
 
-SELFHELP_SIGNING_KEY=<your-secret> \
-SELFHELP_SIGNING_KEY_ID=humdek-2026-01 \
-node scripts/build-shplugin.mjs
+TPFWB_SIGNING_KEY=<your-secret> \
+TPFWB_SIGNING_KEY_ID=humdek-2026-01 \
+node scripts/build-tpfwbplugin.mjs
 
-# → dist/sh2-shp-survey-js-<version>.shplugin signed with the
+# → dist/tpfwb-pl-survey_js-<version>.tpfwbplugin signed with the
 # production key. Upload it to a staging host and confirm it
 # installs without "signature key not trusted".
 ```
@@ -175,24 +175,24 @@ git push origin v0.1.1
 
 The workflow log should show:
 
-1. `Build .shplugin (signed)` step succeeds.
+1. `Build .tpfwbplugin (signed)` step succeeds.
 2. `Publish to registry` step pushes a commit to the registry repo
    under `manifests/<id>-<version>.json` and `artifacts/<id>-<version>/`.
-3. `Create GitHub Release` step attaches the `.shplugin` as a release
+3. `Create GitHub Release` step attaches the `.tpfwbplugin` as a release
    asset and uses the per-version `CHANGELOG.md` section as the body.
 4. The registry repo's own `build-registry.yml` workflow re-validates
    and republishes the static catalogue at
-   <https://humdek-unibe-ch.github.io/sh2-plugin-registry/>.
+   <https://humdek-unibe-ch.github.io/tpfwb-registry/>.
 
 ## Rotating the signing key
 
 1. Generate a new keypair (step 0).
 2. Add the new keyId + public key to the host's
-   `SELFHELP_PLUGIN_TRUSTED_KEYS` alongside the old one.
-3. Update the plugin's `SELFHELP_SIGNING_KEY` +
-   `SELFHELP_SIGNING_KEY_ID` secrets.
+   `TPFWB_PLUGIN_TRUSTED_KEYS` alongside the old one.
+3. Update the plugin's `TPFWB_SIGNING_KEY` +
+   `TPFWB_SIGNING_KEY_ID` secrets.
 4. Wait one release cycle for all hosts to pick up the new pub key.
-5. Remove the old keyId from `SELFHELP_PLUGIN_TRUSTED_KEYS`.
+5. Remove the old keyId from `TPFWB_PLUGIN_TRUSTED_KEYS`.
 
 The host doctor warns when a plugin's recorded `signing.keyId` no
 longer appears in the trusted-keys env.
@@ -201,17 +201,17 @@ longer appears in the trusted-keys env.
 
 | Symptom                                                       | Fix                                                                                                 |
 |---------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| `signature key not trusted (keyId=<id>)`                      | Add the public key to the host's `SELFHELP_PLUGIN_TRUSTED_KEYS` and restart the host worker.        |
-| `signature verification failed`                               | The secret in `SELFHELP_SIGNING_KEY` does not match the public key. Regenerate the pair.     |
+| `signature key not trusted (keyId=<id>)`                      | Add the public key to the host's `TPFWB_PLUGIN_TRUSTED_KEYS` and restart the host worker.        |
+| `signature verification failed`                               | The secret in `TPFWB_SIGNING_KEY` does not match the public key. Regenerate the pair.     |
 | `Signing key must be 64 bytes (got N)`                        | The key was generated with `randomBytes(64)` instead of `sign.mjs keygen`. Re-generate using keygen.|
 | Workflow exits with `REGISTRY_PUSH_TOKEN is not set` warning  | Expected when running without the token. Add the token to enable auto-publish to the registry repo. |
-| `vite: not found` during local build                          | Run `node scripts/build-shplugin.mjs` — it auto-installs `frontend/node_modules` if `vite` is missing.|
-| `SHA256SUMS entry "<file>" must be archive-root-relative`     | You're running an old `build-shplugin.mjs`. Pull the latest plugin scripts; the canonical layout writes `<hash>  artifacts/<file>`. |
+| `vite: not found` during local build                          | Run `node scripts/build-tpfwbplugin.mjs` — it auto-installs `frontend/node_modules` if `vite` is missing.|
+| `SHA256SUMS entry "<file>" must be archive-root-relative`     | You're running an old `build-tpfwbplugin.mjs`. Pull the latest plugin scripts; the canonical layout writes `<hash>  artifacts/<file>`. |
 | Workflow run says *No jobs were run*                          | The publish workflow only triggers on `v*` tags. Use `workflow_dispatch` from the Actions UI for ad-hoc runs. |
 
 ## See also
 
-- [`docs/publish.md`](./publish.md) — full publish guide.
-- [Host backend `signing.md`](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/blob/main/docs/plugins/signing.md) — cryptographic contract.
-- [Host backend `trusted-keys.md`](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/blob/main/docs/plugins/trusted-keys.md) — `SELFHELP_PLUGIN_TRUSTED_KEYS` env reference.
-- [Host backend `publishing-workflow.md`](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/blob/main/docs/plugins/publishing-workflow.md) — author lifecycle reference.
+- [`docs/operations/publish.md`](./publish.md) — full publish guide.
+- [Host backend `signing.md`](https://github.com/humdek-unibe-ch/tpfwb-backend/blob/main/docs/plugins/signing.md) — cryptographic contract.
+- [Host backend `trusted-keys.md`](https://github.com/humdek-unibe-ch/tpfwb-backend/blob/main/docs/plugins/trusted-keys.md) — `TPFWB_PLUGIN_TRUSTED_KEYS` env reference.
+- [Host backend `publishing-workflow.md`](https://github.com/humdek-unibe-ch/tpfwb-backend/blob/main/docs/plugins/publishing-workflow.md) — author lifecycle reference.
