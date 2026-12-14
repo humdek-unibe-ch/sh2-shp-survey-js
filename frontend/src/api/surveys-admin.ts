@@ -6,7 +6,7 @@ SPDX-License-Identifier: MPL-2.0
  * Admin Surveys API client.
  *
  * Used by the survey admin screens mounted under
- * `/admin/plugins-host/sh2-shp-survey-js/surveys`. Calls go through the
+ * `/admin/plugins-host/tpfwb-pl-survey_js/surveys`. Calls go through the
  * host's BFF proxy (below); the pages stay free of HTTP boilerplate.
  */
 
@@ -71,7 +71,7 @@ export interface IAdminSurveyVersionDetail extends IAdminSurveyVersion {
 // Browser-side admin calls go through the host's Next.js BFF proxy
 // (`src/app/api/[...path]/route.ts`), which:
 //   - validates the CSRF double-submit cookie for unsafe methods,
-//   - attaches the httpOnly `sh_auth` (or `sh_impersonate`) JWT as
+//   - attaches the httpOnly `tpfwb_auth` (or `tpfwb_impersonate`) JWT as
 //     `Authorization: Bearer ...` before forwarding,
 //   - prepends `/cms-api/v1` and points the request at the Symfony
 //     backend (`SYMFONY_INTERNAL_URL`).
@@ -83,7 +83,7 @@ export interface IAdminSurveyVersionDetail extends IAdminSurveyVersion {
 // sync with the admin entries in `plugin.json#apiRoutes` — those
 // are the single source of truth the host installer persists into
 // `api_routes`.
-const BASE = '/api/admin/plugins/sh2-shp-survey-js';
+const BASE = '/api/admin/plugins/tpfwb-pl-survey_js';
 
 /**
  * A refused admin call. `reason` is the server's `data.reason` when it gives

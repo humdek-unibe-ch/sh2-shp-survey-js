@@ -11,7 +11,7 @@ describe('LocalDraftStore', () => {
 
     beforeEach(() => {
         window.localStorage.clear();
-        store = new LocalDraftStore('sh2-test');
+        store = new LocalDraftStore('tpfwb-test');
     });
 
     afterEach(() => {
@@ -33,11 +33,11 @@ describe('LocalDraftStore', () => {
     });
 
     it('gives a draft back only to the person who wrote it', () => {
-        new LocalDraftStore('sh2-test', 'user:7').save({ responseId: 'r1', data: { name: 'teste' }, pageNo: 0 });
+        new LocalDraftStore('tpfwb-test', 'user:7').save({ responseId: 'r1', data: { name: 'teste' }, pageNo: 0 });
 
-        expect(new LocalDraftStore('sh2-test', 'guest').loadLatest(), 'the next person after logout').toBeNull();
-        expect(new LocalDraftStore('sh2-test', 'user:8').load('r1'), 'another user').toBeNull();
-        expect(new LocalDraftStore('sh2-test', 'user:7').loadLatest()?.data).toEqual({ name: 'teste' });
+        expect(new LocalDraftStore('tpfwb-test', 'guest').loadLatest(), 'the next person after logout').toBeNull();
+        expect(new LocalDraftStore('tpfwb-test', 'user:8').load('r1'), 'another user').toBeNull();
+        expect(new LocalDraftStore('tpfwb-test', 'user:7').loadLatest()?.data).toEqual({ name: 'teste' });
     });
 
     it('clear removes only the targeted draft', () => {

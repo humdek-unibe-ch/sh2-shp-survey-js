@@ -8,25 +8,25 @@
  * Customisation is expected to happen via the section-level `css` field.
  */
 
-.sh2-cq-host > :not(.sh2-cq-mount) {
+.tpfwb-cq-host > :not(.tpfwb-cq-mount) {
     display: none;
 }
 
 /* The look comes from the SurveyJS `sd-action` classes on the same button. */
-.sh2-cq-button .sd-action__title {
+.tpfwb-cq-button .sd-action__title {
     display: inline-flex;
     align-items: center;
     gap: 8px;
 }
 
-.sh2-cq-hint {
+.tpfwb-cq-hint {
     font-size: 0.875em;
     color: var(--sjs2-color-fg-basic-secondary, rgba(0, 0, 0, 0.6));
 }
 
 /* Video */
 
-.sh2-video-question {
+.tpfwb-video-question {
     display: block;
     width: 100%;
     max-width: 100%;
@@ -35,54 +35,54 @@
     background: #000;
 }
 
-.sh2-video-placeholder {
+.tpfwb-video-placeholder {
     font-style: italic;
     color: rgba(0, 0, 0, 0.6);
 }
 
 /* GPX */
 
-.sh2-gpx-question {
+.tpfwb-gpx-question {
     display: flex;
     flex-direction: column;
     gap: 8px;
     min-width: 0;
 }
 
-.sh2-gpx-question__picker {
+.tpfwb-gpx-question__picker {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
 }
 
-.sh2-gpx-question__map {
+.tpfwb-gpx-question__map {
     border-radius: var(--sjs2-radius-semantic-form, 8px);
     overflow: hidden;
     border: 1px solid var(--sjs2-color-border-basic-secondary, rgba(0, 0, 0, 0.15));
 }
 
-.sh2-gpx-question__meta:empty {
+.tpfwb-gpx-question__meta:empty {
     display: none;
 }
 
 /* Voice recording */
 
-.sh2-microphone-question {
+.tpfwb-microphone-question {
     display: flex;
     flex-direction: column;
     gap: 12px;
     min-width: 0;
 }
 
-.sh2-microphone-question__controls {
+.tpfwb-microphone-question__controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
 }
 
-.sh2-microphone-question__dot {
+.tpfwb-microphone-question__dot {
     flex: none;
     width: 10px;
     height: 10px;
@@ -90,25 +90,25 @@
     background: currentColor;
 }
 
-.sh2-microphone-question.is-recording .sh2-microphone-question__dot {
+.tpfwb-microphone-question.is-recording .tpfwb-microphone-question__dot {
     background: var(--sjs2-color-border-alert-primary, #e60a3e);
 }
 
-.sh2-microphone-question.is-recording .sh2-microphone-question__status {
+.tpfwb-microphone-question.is-recording .tpfwb-microphone-question__status {
     color: var(--sjs2-color-border-alert-primary, #e60a3e);
 }
 
-.sh2-microphone-question audio {
+.tpfwb-microphone-question audio {
     width: 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .sh2-microphone-question.is-recording .sh2-microphone-question__dot {
-        animation: sh2-recording-pulse 1.2s ease-in-out infinite;
+    .tpfwb-microphone-question.is-recording .tpfwb-microphone-question__dot {
+        animation: tpfwb-recording-pulse 1.2s ease-in-out infinite;
     }
 }
 
-@keyframes sh2-recording-pulse {
+@keyframes tpfwb-recording-pulse {
     50% {
         opacity: 0.3;
     }

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionIcon, Alert, Badge, Button, Group, Loader, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
-import { usePluginRealtime } from '@selfhelp/shared/plugin-sdk';
+import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
 
 import {
     fetchLicenseKey,
@@ -133,7 +133,7 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
     const normalizedPublishedRef = useRef<{ source: unknown; value: Record<string, unknown> | null } | null>(null);
 
     const realtime = usePluginRealtime<IEditingEvent>({
-        pluginId: 'sh2-shp-survey-js',
+        pluginId: 'tpfwb-pl-survey_js',
         topic: 'surveys/{surveyId}/editing',
         topicParams: { surveyId: String(surveyId) },
         enabled: true,

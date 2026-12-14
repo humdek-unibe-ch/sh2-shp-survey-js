@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 import { describe, expect, it } from 'vitest';
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 import { customQuestionOptions } from '../src/custom-questions/customQuestionFlags';
 

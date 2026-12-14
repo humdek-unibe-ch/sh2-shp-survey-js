@@ -6,7 +6,7 @@ SPDX-License-Identifier: MPL-2.0
  * Reference-plugin release-contract test (plan MEDIUM 9 / CRITICAL 5).
  *
  * Asserts the SurveyJS `plugin.json` is internally consistent and that its
- * SelfHelp compatibility range resolves against the CURRENT core version scheme
+ * TPF Workbench compatibility range resolves against the CURRENT core version scheme
  * (pre-release 0.1.x), not the legacy 8.x/1.x schemes. This is the
  * official-plugin guardrail: if a core/version-scheme change ever breaks
  * resolution, this test fails before a broken manifest is published to the
@@ -25,7 +25,7 @@ const manifest = JSON.parse(
     version: string;
     pluginApiVersion: string;
     compatibility: {
-        selfhelp: string;
+        tpfwb: string;
         reactNative?: string;
         expoSdk?: string;
         mobile?: string;
@@ -39,8 +39,8 @@ const manifest = JSON.parse(
     apiRoutes: Array<{ name: string; path: string; methods: string[]; public?: boolean; permission?: string; permissions?: string[] }>;
 };
 
-/** The first core with the texts and the error contract this version uses (plugin API 0.6.0). */
-const CURRENT_CORE = '0.3.0';
+/** Current core after the TPF Workbench rebrand (plugin API 0.1.0). */
+const CURRENT_CORE = '0.1.0';
 
 interface Semver { major: number; minor: number; patch: number; pre?: string }
 
@@ -78,7 +78,7 @@ function satisfies(version: string, range: string): boolean {
 
 describe('SurveyJS plugin.json release contract', () => {
     it('is the official, signed-policy reference plugin', () => {
-        expect(manifest.id).toBe('sh2-shp-survey-js');
+        expect(manifest.id).toBe('tpfwb-pl-survey_js');
         expect(manifest.security.trustLevel).toBe('official');
         expect(typeof manifest.security.signing.required).toBe('boolean');
     });
@@ -89,31 +89,27 @@ describe('SurveyJS plugin.json release contract', () => {
     });
 
     it('resolves against the current 0.x core version scheme (not legacy 8.x/1.x)', () => {
-        expect(satisfies(CURRENT_CORE, manifest.compatibility.selfhelp)).toBe(true);
-        // A later core patch still resolves; a core without the text store does not.
-        expect(satisfies('0.3.99', manifest.compatibility.selfhelp)).toBe(true);
-        expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(false);
-        expect(satisfies('0.1.52', manifest.compatibility.selfhelp)).toBe(false);
+        expect(satisfies(CURRENT_CORE, manifest.compatibility.tpfwb)).toBe(true);
+        // Within the rebrand range; at or above the next minor does not.
+        expect(satisfies('0.1.99', manifest.compatibility.tpfwb)).toBe(true);
+        expect(satisfies('0.2.0', manifest.compatibility.tpfwb)).toBe(false);
+        expect(satisfies('0.0.9', manifest.compatibility.tpfwb)).toBe(false);
     });
 
-    it('declares an OPEN-ENDED core range (ecosystem compatibility policy)', () => {
-        // Policy (backend docs/developer/26-plugin-compatibility-rules.md): the core
-        // axis is an open-ended minimum; breaking plugin-facing changes are
-        // signalled via pluginApiVersion, and retroactive breakage via the registry
-        // blocked flag / advisories. A closed upper bound would wrongly block every
-        // future core minor. The floor is the first core with the plugin API 0.6.0
-        // texts and the error contract this version uses.
-        expect(manifest.compatibility.selfhelp.trim()).toBe('>=0.3.0');
-        expect(satisfies('0.3.0', manifest.compatibility.selfhelp)).toBe(true);
-        expect(satisfies('1.0.0', manifest.compatibility.selfhelp)).toBe(true);
-        // Below the declared floor still fails.
-        expect(satisfies('0.2.0', manifest.compatibility.selfhelp)).toBe(false);
+    it('declares the rebrand core range (>=0.1.0 <0.2.0)', () => {
+        // Rebrand D2: every compatibility range between parts restarts at
+        // >=0.1.0 <0.2.0. Plugin-API breakage stays on pluginApiVersion (bare 0.1.0).
+        expect(manifest.compatibility.tpfwb.trim()).toBe('>=0.1.0 <0.2.0');
+        expect(satisfies('0.1.0', manifest.compatibility.tpfwb)).toBe(true);
+        expect(satisfies('0.1.99', manifest.compatibility.tpfwb)).toBe(true);
+        expect(satisfies('0.2.0', manifest.compatibility.tpfwb)).toBe(false);
+        expect(satisfies('0.0.9', manifest.compatibility.tpfwb)).toBe(false);
     });
 
     it('declares the dual-axis mobile compatibility for the Manager gate', () => {
-        // The SelfHelp Manager gates this plugin's mobile package on BOTH the
+        // The TPF Workbench Manager gates this plugin's mobile package on BOTH the
         // platform axes (reactNative / expoSdk) AND the host mobile-renderer
-        // contract (`compatibility.mobile`, mirrors @selfhelp/shared
+        // contract (`compatibility.mobile`, mirrors @tpfwb/shared
         // MOBILE_RENDERER_VERSION; 0.4.0 has upload, permissions and device storage).
         // `build-plugin-release.mjs` maps this field into the published release
         // descriptor the gate reads.
@@ -130,7 +126,7 @@ describe('SurveyJS plugin.json release contract', () => {
             expect(route.public === true || permissions.length > 0, route.name).toBe(true);
             expect(route.public === true && permissions.length > 0, route.name).toBe(false);
         }
-        const participant = manifest.apiRoutes.filter((route) => route.path.startsWith('/plugins/sh2-shp-survey-js/'));
+        const participant = manifest.apiRoutes.filter((route) => route.path.startsWith('/plugins/tpfwb-pl-survey_js/'));
         expect(participant.length).toBeGreaterThan(0);
         for (const route of participant) {
             expect(route.public, route.name).toBe(true);
@@ -139,7 +135,7 @@ describe('SurveyJS plugin.json release contract', () => {
 
     it('declares owned tables under its reserved data-table prefix', () => {
         expect(manifest.dataAccess.ownedTables.length).toBeGreaterThan(0);
-        expect(manifest.dataAccess.ownedDataTablePrefix).toMatch(/^sh2_surveyjs_/);
+        expect(manifest.dataAccess.ownedDataTablePrefix).toMatch(/^tpfwb_surveyjs_/);
     });
 
     it('opens the admin screens with surveyjs.survey.read and keeps changes behind the other permissions', () => {

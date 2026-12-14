@@ -9,16 +9,16 @@ SPDX-License-Identifier: MPL-2.0
  * field, and the option list docked under the field at its width, like the
  * admin sidebar's "Search functions & pages" results
  * (`NavigationSearch.module.css` in the host frontend). Every rule is
- * scoped to `.shp-sjs-dashboard`, the panel's root, so the survey and the
+ * scoped to `.tpfwb-pl-sjs-dashboard`, the panel's root, so the survey and the
  * Creator keep their own dropdowns. Re-check on a survey-analytics update.
  */
 
-.shp-sjs-dashboard .sa-dropdown-container {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-container {
     position: relative;
 }
 
 /* The field: Mantine Input, size sm. */
-.shp-sjs-dashboard .sa-dropdown-header {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header {
     align-items: center;
     gap: 0;
     height: calc(2.25rem * var(--mantine-scale));
@@ -30,8 +30,8 @@ SPDX-License-Identifier: MPL-2.0
     transition: border-color 150ms ease;
 }
 
-.shp-sjs-dashboard .sa-dropdown-header:focus,
-.shp-sjs-dashboard .sa-dropdown-header.sa-dropdown--opened {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header:focus,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header.sa-dropdown--opened {
     border-color: var(--mantine-primary-color-filled);
     border-radius: var(--mantine-radius-default);
     background: var(--mantine-color-default);
@@ -39,35 +39,35 @@ SPDX-License-Identifier: MPL-2.0
 }
 
 /* While the list is open, field and list read as one surface. */
-.shp-sjs-dashboard .sa-dropdown-header.sa-dropdown--opened {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header.sa-dropdown--opened {
     border-bottom-color: transparent;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }
 
-.shp-sjs-dashboard .sa-dropdown-header-content {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header-content {
     align-items: center;
     padding: 0 calc(0.75rem * var(--mantine-scale));
 }
 
-.shp-sjs-dashboard .sa-dropdown-header-text,
-.shp-sjs-dashboard .sa-dropdown-placeholder {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header-text,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-placeholder {
     font-weight: 400;
     font-size: var(--mantine-font-size-sm);
 }
 
-.shp-sjs-dashboard .sa-dropdown-header-text {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-header-text {
     color: var(--mantine-color-text);
 }
 
-.shp-sjs-dashboard .sa-dropdown-placeholder {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-placeholder {
     color: var(--mantine-color-placeholder);
 }
 
 /* The chevron (and the clear button) sit in the field's right section, with no box. */
-.shp-sjs-dashboard .sa-dropdown-action,
-.shp-sjs-dashboard .sa-dropdown-action:hover,
-.shp-sjs-dashboard .sa-dropdown--opened .sa-dropdown-arrow {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-action,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-action:hover,
+.tpfwb-pl-sjs-dashboard .sa-dropdown--opened .sa-dropdown-arrow {
     width: calc(2.25rem * var(--mantine-scale) - 2px);
     padding: 0;
     flex-shrink: 0;
@@ -76,25 +76,25 @@ SPDX-License-Identifier: MPL-2.0
     color: var(--mantine-color-gray-6);
 }
 
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-action {
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-action {
     color: var(--mantine-color-dark-3);
 }
 
-.shp-sjs-dashboard .sa-dropdown-action svg {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-action svg {
     width: calc(1.125rem * var(--mantine-scale));
     height: calc(1.125rem * var(--mantine-scale));
 }
 
-.shp-sjs-dashboard .sa-dropdown-action svg use {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-action svg use {
     fill: currentColor;
 }
 
 /* Mantine Select's up/down chevron (`Combobox.Chevron`) in place of SurveyJS's single one. */
-.shp-sjs-dashboard .sa-dropdown-arrow svg {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-arrow svg {
     display: none;
 }
 
-.shp-sjs-dashboard .sa-dropdown-arrow::before {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-arrow::before {
     content: '';
     width: calc(1.125rem * var(--mantine-scale));
     height: calc(1.125rem * var(--mantine-scale));
@@ -104,7 +104,7 @@ SPDX-License-Identifier: MPL-2.0
 }
 
 /* The list: docked flush under the field, the field's width. */
-.shp-sjs-dashboard .sa-dropdown-list {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-list {
     top: calc(100% - 1px);
     left: 0;
     right: 0;
@@ -121,7 +121,7 @@ SPDX-License-Identifier: MPL-2.0
     transition: none;
 }
 
-.shp-sjs-dashboard .sa-dropdown-item {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item {
     width: auto;
     min-width: 0;
     max-width: none;
@@ -134,44 +134,44 @@ SPDX-License-Identifier: MPL-2.0
     transition: background-color 120ms ease;
 }
 
-.shp-sjs-dashboard .sa-dropdown-item + .sa-dropdown-item {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item + .sa-dropdown-item {
     margin-top: 2px;
 }
 
-.shp-sjs-dashboard .sa-dropdown-item:hover,
-.shp-sjs-dashboard .sa-dropdown-item:focus,
-.shp-sjs-dashboard .sa-dropdown-item--focused {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item:hover,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item:focus,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item--focused {
     outline: none;
     background-color: var(--mantine-color-gray-0);
 }
 
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item:hover,
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item:focus,
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item--focused {
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item:hover,
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item:focus,
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item--focused {
     background-color: var(--mantine-color-dark-6);
 }
 
 /* The chosen option: Mantine Select's check mark, not a filled pill. */
-.shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected {
     background-color: transparent;
     color: var(--mantine-color-text);
     font-weight: 400;
     font-size: var(--mantine-font-size-sm);
 }
 
-.shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:hover,
-.shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:focus,
-.shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected.sa-dropdown-item--focused {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:hover,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:focus,
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected.sa-dropdown-item--focused {
     background-color: var(--mantine-color-gray-0);
 }
 
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:hover,
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:focus,
-[data-mantine-color-scheme='dark'] .shp-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected.sa-dropdown-item--focused {
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:hover,
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected:focus,
+[data-mantine-color-scheme='dark'] .tpfwb-pl-sjs-dashboard .sa-dropdown-item.sa-dropdown-item--selected.sa-dropdown-item--focused {
     background-color: var(--mantine-color-dark-6);
 }
 
-.shp-sjs-dashboard .sa-dropdown-item--selected::before {
+.tpfwb-pl-sjs-dashboard .sa-dropdown-item--selected::before {
     content: '';
     flex-shrink: 0;
     width: 0.8em;
@@ -183,8 +183,8 @@ SPDX-License-Identifier: MPL-2.0
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .shp-sjs-dashboard .sa-dropdown-header,
-    .shp-sjs-dashboard .sa-dropdown-item {
+    .tpfwb-pl-sjs-dashboard .sa-dropdown-header,
+    .tpfwb-pl-sjs-dashboard .sa-dropdown-item {
         transition: none;
     }
 }

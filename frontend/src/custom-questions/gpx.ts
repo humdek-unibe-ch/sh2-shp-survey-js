@@ -39,7 +39,7 @@ export function registerGpxQuestion({ componentCollection, serializer }: IRegist
         },
         onLoaded(question) {
             const target = question as { setPropertyValue: (name: string, value: unknown) => void };
-            target.setPropertyValue('renderAs', 'sh2-gpx-question');
+            target.setPropertyValue('renderAs', 'tpfwb-gpx-question');
         },
     });
     // After the component: it creates the `gpx` class the property belongs to.
@@ -130,18 +130,18 @@ export async function mountGpxQuestion(
 ): Promise<void> {
     container.innerHTML = '';
     const wrap = document.createElement('div');
-    wrap.className = 'sh2-gpx-question';
+    wrap.className = 'tpfwb-gpx-question';
     container.appendChild(wrap);
 
     const mapEl = document.createElement('div');
     if (args.renderMap) {
-        mapEl.className = 'sh2-gpx-question__map';
+        mapEl.className = 'tpfwb-gpx-question__map';
         mapEl.style.minHeight = '320px';
         mapEl.style.height = '320px';
     }
 
     const meta = document.createElement('div');
-    meta.className = 'sh2-gpx-question__meta sh2-cq-hint';
+    meta.className = 'tpfwb-gpx-question__meta tpfwb-cq-hint';
     meta.setAttribute('role', 'status');
 
     const showTrack = (track: IGpxTrack): void => {
@@ -153,18 +153,18 @@ export async function mountGpxQuestion(
 
     if (!question.readOnly) {
         const picker = document.createElement('div');
-        picker.className = 'sh2-gpx-question__picker';
+        picker.className = 'tpfwb-gpx-question__picker';
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.gpx,application/gpx+xml,application/xml';
         input.hidden = true;
         const choose = document.createElement('button');
         choose.type = 'button';
-        choose.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border sh2-cq-button';
+        choose.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border tpfwb-cq-button';
         const chooseLabel = actionTitle(customText(question, 'chooseFileText'));
         choose.append(chooseLabel);
         const fileName = document.createElement('span');
-        fileName.className = 'sh2-cq-hint';
+        fileName.className = 'tpfwb-cq-hint';
         fileName.textContent = customText(question, 'noFileText');
         choose.addEventListener('click', () => input.click());
         picker.append(choose, fileName, input);

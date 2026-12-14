@@ -129,11 +129,11 @@ export function SurveyAnalyticsPanel({ results }: ISurveyAnalyticsPanelProps): R
     }
     // The first two classes are SurveyJS's theme root: they give the charts the
     // design tokens that `theme/mantine-adapter.css` points at Mantine.
-    // `shp-sjs-dashboard` scopes `dashboard.css` (host-like dropdowns).
+    // `tpfwb-pl-sjs-dashboard` scopes `dashboard.css` (host-like dropdowns).
     return (
         <div
             ref={containerRef}
-            className="sd-theme-root sjs-theme-overrides shp-sjs-dashboard"
+            className="sd-theme-root sjs-theme-overrides tpfwb-pl-sjs-dashboard"
             style={{ minHeight: 320 }}
         />
     );

@@ -13,7 +13,7 @@ SPDX-License-Identifier: MPL-2.0
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Anchor, Button, Card, Group, Loader, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { IconEye } from '@tabler/icons-react';
-import { usePluginRealtime } from '@selfhelp/shared/plugin-sdk';
+import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
 
 import { fetchDashboard, fetchDashboardResults, type IAdminSurveyDetail, type IDashboardResults } from '../api/surveys-admin';
 import { SurveyAnalyticsPanel } from './dashboard/SurveyAnalyticsPanel';
@@ -38,7 +38,7 @@ export function SurveyAnswersPage({ survey }: ISurveyAnswersPageProps): React.Re
     const [openResponse, setOpenResponse] = useState<string | null>(null);
 
     const realtime = usePluginRealtime<{ type: string }>({
-        pluginId: 'sh2-shp-survey-js',
+        pluginId: 'tpfwb-pl-survey_js',
         topic: 'surveys/{surveyId}/responses',
         topicParams: { surveyId: String(survey.id) },
         enabled: canRead,

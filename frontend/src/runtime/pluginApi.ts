@@ -13,7 +13,7 @@ SPDX-License-Identifier: MPL-2.0
  * Always call `setPluginApi()` at the top of `register()` so all
  * downstream consumers see the same instance.
  */
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 let captured: IPluginApi | null = null;
 

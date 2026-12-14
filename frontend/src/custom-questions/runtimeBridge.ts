@@ -53,11 +53,11 @@ export function uploadErrorMessage(error: unknown): string {
  */
 export function customQuestionMount(questionElement: HTMLElement): HTMLElement {
     const content = questionElement.querySelector<HTMLElement>('.sd-question__content') ?? questionElement;
-    content.classList.add('sh2-cq-host');
-    let mount = content.querySelector<HTMLElement>(':scope > .sh2-cq-mount');
+    content.classList.add('tpfwb-cq-host');
+    let mount = content.querySelector<HTMLElement>(':scope > .tpfwb-cq-mount');
     if (!mount) {
         mount = document.createElement('div');
-        mount.className = 'sh2-cq-mount';
+        mount.className = 'tpfwb-cq-mount';
         content.appendChild(mount);
     }
     return mount;

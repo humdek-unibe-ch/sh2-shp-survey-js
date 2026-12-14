@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 import manifest from '../../plugin.json';
 import { SurveyUnavailable, runtimeText } from '../src/runtime/SurveyRuntime';
@@ -21,7 +21,7 @@ import { setPluginApi } from '../src/runtime/pluginApi';
 
 function hostWith(texts: Record<string, string>): void {
     setPluginApi({
-        pluginId: 'sh2-shp-survey-js',
+        pluginId: 'tpfwb-pl-survey_js',
         sanitizeHtml: (html: string) => html,
         text: (key: string) => texts[key] ?? key,
     } as unknown as IPluginApi);

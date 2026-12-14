@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 */
 /**
- * `@humdek/sh2-shp-survey-js` — SurveyJS v3 frontend plugin entry.
+ * `@tpfwb/pl-survey_js` — SurveyJS v3 frontend plugin entry.
  *
  * Mounted by the host `PluginRuntime` at app boot. The runtime calls
  * `register(api)`; we return an `IPluginRegistration` describing every
@@ -40,8 +40,8 @@ import './custom-questions/custom-questions.css';
 import './admin/ui/admin-ui.css';
 import './admin/dashboard/dashboard.css';
 
-import { definePlugin } from '@selfhelp/shared/plugin-sdk';
-import type { IPluginApi, IPluginRegistration } from '@selfhelp/shared/plugin-sdk';
+import { definePlugin } from '@tpfwb/shared/plugin-sdk';
+import type { IPluginApi, IPluginRegistration } from '@tpfwb/shared/plugin-sdk';
 
 import { probeLicenseHealth } from './api/surveys-admin';
 import { SurveyJsStyle } from './runtime/SurveyRuntime';
@@ -50,7 +50,7 @@ import { SurveyAdminPage } from './admin/SurveyAdminPage';
 import { SurveyJsSurveySelectField } from './field-renderers/SurveyJsSurveySelectField';
 import { setPluginApi } from './runtime/pluginApi';
 
-export const PLUGIN_ID = 'sh2-shp-survey-js';
+export const PLUGIN_ID = 'tpfwb-pl-survey_js';
 /**
  * Must match `plugin.json#version` and `package.json#version`. The host
  * `PluginRuntime.registerOne()` refuses to apply a registration whose
@@ -59,7 +59,7 @@ export const PLUGIN_ID = 'sh2-shp-survey-js';
  * for every release; the publish script (`scripts/publish-to-registry.mjs`)
  * already enforces the same alignment server-side.
  */
-export const PLUGIN_VERSION = '0.6.0';
+export const PLUGIN_VERSION = '0.1.0';
 
 /**
  * Called by `PluginRuntime.registerOne()`. The runtime captures the
@@ -75,7 +75,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
     return definePlugin({
         id: PLUGIN_ID,
         version: PLUGIN_VERSION,
-        pluginApiVersion: '0.6.0',
+        pluginApiVersion: '0.1.0',
         styles: [
             {
                 name: 'surveyjs',
@@ -127,7 +127,7 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 key: 'surveyjs.surveys',
                 label: 'SurveyJS',
                 icon: 'tabler-clipboard-list',
-                href: '/admin/plugins-host/sh2-shp-survey-js/surveys',
+                href: '/admin/plugins-host/tpfwb-pl-survey_js/surveys',
                 permission: 'surveyjs.survey.read',
                 position: { section: 'admin', order: 300 },
             },

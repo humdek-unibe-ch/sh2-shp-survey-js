@@ -81,7 +81,7 @@ export function SurveyResponseView({ surveyId, responseRef, fallbackDefinition, 
                 {view && (
                     <Button
                         component="a"
-                        href={`/api/admin/plugins/sh2-shp-survey-js/surveys/${surveyId}/responses/${encodeURIComponent(view.response.responseId)}/pdf`}
+                        href={`/api/admin/plugins/tpfwb-pl-survey_js/surveys/${surveyId}/responses/${encodeURIComponent(view.response.responseId)}/pdf`}
                         target="_blank"
                         rel="noopener noreferrer"
                         variant="light"

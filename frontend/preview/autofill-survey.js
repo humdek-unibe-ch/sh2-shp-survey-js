@@ -47,7 +47,7 @@ SPDX-License-Identifier: MPL-2.0
             case 'datetime-local': return `${today}T09:30`;
             case 'time': return '09:30';
             case 'month': return today.slice(0, 7);
-            case 'email': return 'qa.user@selfhelp.test';
+            case 'email': return 'qa.user@tpfwb.test';
             case 'tel': return '+41 31 000 00 00';
             case 'url': return 'https://example.org';
             case 'color': return '#228be6';

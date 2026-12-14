@@ -13,7 +13,7 @@ SPDX-License-Identifier: MPL-2.0
  * page only: the guest can still answer and submit, but not resume later.
  */
 
-const STORAGE_KEY = 'sh2-surveyjs:guest-key';
+const STORAGE_KEY = 'tpfwb-surveyjs:guest-key';
 export const GUEST_KEY_HEADER = 'X-SurveyJs-Guest-Key';
 
 let pageKey: string | null = null;

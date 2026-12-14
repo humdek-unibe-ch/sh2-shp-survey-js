@@ -29,7 +29,7 @@ export function HostUsageList({ surveyId, warnBeforeDelete = false }: IHostUsage
     if (List === undefined) {
         return (
             <Text size="sm" c="dimmed">
-                This SelfHelp version cannot show where the survey is used.
+                This TPF Workbench version cannot show where the survey is used.
             </Text>
         );
     }

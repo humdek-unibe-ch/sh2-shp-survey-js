@@ -4,12 +4,12 @@ SPDX-License-Identifier: MPL-2.0
 */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 import { setPluginApi } from '../src/runtime/pluginApi';
 import { stateMessageHtml } from '../src/runtime/stateMessage';
 
 function hostWith(sanitizeHtml?: (html: string, mode: 'inline' | 'block') => string): void {
-    setPluginApi({ pluginId: 'sh2-shp-survey-js', sanitizeHtml } as unknown as IPluginApi);
+    setPluginApi({ pluginId: 'tpfwb-pl-survey_js', sanitizeHtml } as unknown as IPluginApi);
 }
 
 describe('stateMessageHtml', () => {

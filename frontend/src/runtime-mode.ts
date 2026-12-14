@@ -20,7 +20,7 @@ SPDX-License-Identifier: MPL-2.0
  * URL against the host origin, so the entry origin matches the host
  * and the result is `false`.
  *
- * This avoids touching the `@selfhelp/shared` IPluginApi contract:
+ * This avoids touching the `@tpfwb/shared` IPluginApi contract:
  * the plugin can answer the dev-mode question on its own, without
  * needing a new SDK field. It also stays correct after dev live
  * reload because every re-import gets a fresh `import.meta.url`.

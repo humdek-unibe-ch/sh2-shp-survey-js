@@ -41,7 +41,7 @@ export function registerVideoQuestion({ componentCollection, serializer }: IRegi
             const target = question as {
                 setPropertyValue: (name: string, value: unknown) => void;
             };
-            target.setPropertyValue('renderAs', 'sh2-video-question');
+            target.setPropertyValue('renderAs', 'tpfwb-video-question');
         },
     });
     // After the component: it creates the `video` class the properties belong to.
@@ -80,7 +80,7 @@ export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, 
     if (!url) {
         container.innerHTML = '';
         const placeholder = document.createElement('p');
-        placeholder.className = 'sh2-video-placeholder';
+        placeholder.className = 'tpfwb-video-placeholder';
         placeholder.textContent = customText(question, 'noVideoUrl');
         container.appendChild(placeholder);
         return;
@@ -92,7 +92,7 @@ export function mountVideoQuestion(model: ISurveyModel, container: HTMLElement, 
 
     container.innerHTML = '';
     const player = document.createElement('video');
-    player.className = 'sh2-video-question';
+    player.className = 'tpfwb-video-question';
     player.src = url;
     player.controls = !question.readOnly;
     player.preload = 'metadata';

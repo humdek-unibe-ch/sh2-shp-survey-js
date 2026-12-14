@@ -11,7 +11,7 @@ SPDX-License-Identifier: MPL-2.0
  * Without storage (private mode) a token lives for the page only.
  */
 
-const STORAGE_PREFIX = 'sh2-surveyjs:claim:';
+const STORAGE_PREFIX = 'tpfwb-surveyjs:claim:';
 export const CLAIM_TOKEN_HEADER = 'X-SurveyJs-Claim-Token';
 
 export interface ISurveyClaim {

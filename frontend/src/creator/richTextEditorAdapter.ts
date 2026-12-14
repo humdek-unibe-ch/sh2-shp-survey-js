@@ -27,7 +27,7 @@ SPDX-License-Identifier: MPL-2.0
  *   us compatible with whichever Creator subversion the host loads.
  */
 
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 interface IPropertyGridEditor {
     fit: (prop: { name?: string; type?: string }, context?: unknown) => boolean;
@@ -44,7 +44,7 @@ interface ICreatorModule {
     };
 }
 
-const TIPTAP_REGISTERED_KEY = '__sh2_shp_survey_js_tiptap_registered__';
+const TIPTAP_REGISTERED_KEY = '__tpfwb_pl_survey_js_tiptap_registered__';
 
 const TIPTAP_PROPERTIES: Array<{ name: string; format: 'markdown' | 'sanitized-html' | 'prosemirror-json' }> = [
     { name: 'description', format: 'sanitized-html' },

@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 import { MessageHtml } from '../src/runtime/SurveyRuntime';
 import { setPluginApi } from '../src/runtime/pluginApi';
@@ -43,7 +43,7 @@ describe('MessageHtml', () => {
 
     it('host sanitizer is used', () => {
         const sanitizeHtml = vi.fn(testSanitizer);
-        setPluginApi({ pluginId: 'sh2-shp-survey-js', sanitizeHtml } as unknown as IPluginApi);
+        setPluginApi({ pluginId: 'tpfwb-pl-survey_js', sanitizeHtml } as unknown as IPluginApi);
 
         const container = draw(CLOSED_LABEL);
 
@@ -56,7 +56,7 @@ describe('MessageHtml', () => {
     });
 
     it('draws nothing without the host', () => {
-        setPluginApi({ pluginId: 'sh2-shp-survey-js' } as unknown as IPluginApi);
+        setPluginApi({ pluginId: 'tpfwb-pl-survey_js' } as unknown as IPluginApi);
 
         const container = draw(CLOSED_LABEL);
 

@@ -1,7 +1,7 @@
 {
-    "name": "@humdek/sh2-shp-survey-js",
-    "version": "0.6.0",
-    "description": "SurveyJS v3 frontend integration for the SelfHelp CMS plugin ecosystem.",
+    "name": "@tpfwb/pl-survey_js",
+    "version": "0.1.0",
+    "description": "SurveyJS v3 frontend integration for the TPF Workbench CMS plugin ecosystem.",
     "license": "MPL-2.0",
     "private": true,
     "type": "module",
@@ -25,7 +25,7 @@
     "peerDependencies": {
         "@mantine/core": "^9.0.0",
         "@mantine/hooks": "^9.0.0",
-        "@selfhelp/shared": "file:../../../sh-selfhelp_shared/selfhelp-shared-1.38.0.tgz",
+        "@tpfwb/shared": "^0.1.0",
         "@tabler/icons-react": "^3.0.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
@@ -39,7 +39,7 @@
         "@mantine/core": "^9.0.2",
         "@mantine/hooks": "^9.0.2",
         "@playwright/test": "^1.65.2",
-        "@selfhelp/shared": "file:../../../sh-selfhelp_shared/selfhelp-shared-1.38.0.tgz",
+        "@tpfwb/shared": "^0.1.0",
         "@tabler/icons-react": "^3.0.0",
         "@types/react": "^19.2.14",
         "@types/react-dom": "^19.2.3",

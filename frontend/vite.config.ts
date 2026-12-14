@@ -12,19 +12,19 @@ SPDX-License-Identifier: MPL-2.0
  *                         the host runtime with integrity + crossorigin.
  *
  * Host-provided peers (react, react-dom, mantine, @tanstack/react-query,
- * the SelfHelp shared SDK) are externalised: the host shell loads them
+ * the TPF Workbench shared SDK) are externalised: the host shell loads them
  * once; loading them twice would break React's reconciler. The Survey*
  * packages are bundled because the host shell does not ship them.
  *
  * The canonical list of externalised specifiers lives in
- * `@selfhelp/shared/plugin-sdk` (`PLUGIN_RUNTIME_SHIM_SPECIFIERS`) so
+ * `@tpfwb/shared/plugin-sdk` (`PLUGIN_RUNTIME_SHIM_SPECIFIERS`) so
  * the production bundle's external set, the host's import map, the
- * host's `globalThis.__SELFHELP_RUNTIME__` stash, and the host's
+ * host's `globalThis.__TPFWB_RUNTIME__` stash, and the host's
  * `/api/plugins/runtime-shim/*` allowlist all describe the same
  * singletons.
  *
  * `npm run dev:runtime` serves the same bundle from
- *   http://localhost:5174/sh2-shp-survey-js/plugin.esm.js
+ *   http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js
  * which matches `plugin.json#frontend.runtime.devEntrypointUrl`. The
  * runtime-shim Vite plugin below now runs in BOTH build and dev mode
  * so the dev server's on-demand transforms also resolve `react`,
@@ -42,17 +42,17 @@ import {
     PLUGIN_RUNTIME_SHIM_SPECIFIERS,
     PLUGIN_RUNTIME_SHIM_BASE_PATH,
     buildPluginRuntimeShimPath,
-} from '@selfhelp/shared/plugin-sdk';
+} from '@tpfwb/shared/plugin-sdk';
 
 const EXTERNAL_PEERS: readonly string[] = PLUGIN_RUNTIME_SHIM_SPECIFIERS;
 
 const HOST_RUNTIME_SHIMS: Readonly<Record<string, string>> = PLUGIN_RUNTIME_IMPORT_MAP;
 
-const SHIM_VIRTUAL_PREFIX = '\0selfhelp-runtime-shim:';
+const SHIM_VIRTUAL_PREFIX = '\0tpfwb-runtime-shim:';
 
 function hostRuntimeShimPlugin(): Plugin {
     return {
-        name: 'selfhelp-runtime-shim',
+        name: 'tpfwb-runtime-shim',
         enforce: 'pre',
         resolveId(id: string) {
             return HOST_RUNTIME_SHIMS[id] ? `${SHIM_VIRTUAL_PREFIX}${id}` : null;
@@ -74,13 +74,13 @@ function hostRuntimeShimPlugin(): Plugin {
             // host's runtime cannot see. Fetching the shim payload
             // from the host frontend and inlining it makes the
             // transformed module read directly from
-            // `globalThis.__SELFHELP_RUNTIME__`, so the dev bundle
+            // `globalThis.__TPFWB_RUNTIME__`, so the dev bundle
             // shares singletons with the host shell just like the
             // production bundle does through the import map.
             if (process.env.NODE_ENV !== 'production') {
                 try {
                     const hostOrigin = (
-                        process.env.SELFHELP_FRONTEND_ORIGIN
+                        process.env.TPFWB_FRONTEND_ORIGIN
                         ?? process.env.NEXT_PUBLIC_APP_URL
                         ?? 'http://localhost:3000'
                     ).replace(/\/+$/, '');
@@ -94,7 +94,7 @@ function hostRuntimeShimPlugin(): Plugin {
                     // the browser can resolve it through the import
                     // map if the dev server fetch ever fails.
                     // eslint-disable-next-line no-console
-                    console.warn(`[selfhelp-runtime-shim] Failed to inline shim for ${shimId}, falling back to import:`, err);
+                    console.warn(`[tpfwb-runtime-shim] Failed to inline shim for ${shimId}, falling back to import:`, err);
                     return [
                         `import * as mod from ${JSON.stringify(shimUrl)};`,
                         `export * from ${JSON.stringify(shimUrl)};`,
@@ -126,7 +126,7 @@ export default defineConfig(({ command }) => ({
         hostRuntimeShimPlugin(),
         react(),
     ],
-    base: '/sh2-shp-survey-js/',
+    base: '/tpfwb-pl-survey_js/',
     optimizeDeps: {
         // Intentionally NOT setting `exclude: [...EXTERNAL_PEERS]`
         // here even though the shim plugin redirects every one of

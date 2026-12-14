@@ -9,7 +9,7 @@ SPDX-License-Identifier: MPL-2.0
  * keeps its default.
  */
 
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 import type { IRegisterOptions } from './register';
 

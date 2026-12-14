@@ -13,7 +13,7 @@ SPDX-License-Identifier: MPL-2.0
  */
 
 import type { ComponentCollection as ComponentCollectionType } from 'survey-core';
-import type { IRichTextEditorAdapter } from '@selfhelp/shared/plugin-sdk';
+import type { IRichTextEditorAdapter } from '@tpfwb/shared/plugin-sdk';
 import { CUSTOM_QUESTION_TITLES } from './titles';
 
 interface IRegisterArgs {

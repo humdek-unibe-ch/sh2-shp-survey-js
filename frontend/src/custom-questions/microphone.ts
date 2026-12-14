@@ -35,7 +35,7 @@ export function registerMicrophoneQuestion({ componentCollection, serializer }: 
         },
         onLoaded(question) {
             const target = question as { setPropertyValue: (name: string, value: unknown) => void };
-            target.setPropertyValue('renderAs', 'sh2-microphone-question');
+            target.setPropertyValue('renderAs', 'tpfwb-microphone-question');
         },
     });
     // After the component: it creates the `microphone` class the property belongs to.
@@ -77,17 +77,17 @@ export async function mountMicrophoneQuestion(
         customText(question, key, values);
     container.innerHTML = '';
     const wrap = document.createElement('div');
-    wrap.className = 'sh2-microphone-question';
+    wrap.className = 'tpfwb-microphone-question';
     container.appendChild(wrap);
 
     const controls = document.createElement('div');
-    controls.className = 'sh2-microphone-question__controls';
+    controls.className = 'tpfwb-microphone-question__controls';
 
     const btnRecord = document.createElement('button');
     btnRecord.type = 'button';
-    btnRecord.className = 'sd-action sd-action--brand sd-action--primary sd-action--large sd-action--border sh2-cq-button';
+    btnRecord.className = 'sd-action sd-action--brand sd-action--primary sd-action--large sd-action--border tpfwb-cq-button';
     const dot = document.createElement('span');
-    dot.className = 'sh2-microphone-question__dot';
+    dot.className = 'tpfwb-microphone-question__dot';
     dot.setAttribute('aria-hidden', 'true');
     const recordLabel = document.createElement('span');
     recordLabel.textContent = text('recordText');
@@ -96,12 +96,12 @@ export async function mountMicrophoneQuestion(
 
     const btnStop = document.createElement('button');
     btnStop.type = 'button';
-    btnStop.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border sh2-cq-button';
+    btnStop.className = 'sd-action sd-action--brand sd-action--tertiary-surface sd-action--large sd-action--border tpfwb-cq-button';
     btnStop.append(actionTitle(text('stopText')));
     btnStop.disabled = true;
 
     const status = document.createElement('div');
-    status.className = 'sh2-microphone-question__status sh2-cq-hint';
+    status.className = 'tpfwb-microphone-question__status tpfwb-cq-hint';
     status.setAttribute('role', 'status');
     status.textContent = question.readOnly ? '' : text('readyText');
 

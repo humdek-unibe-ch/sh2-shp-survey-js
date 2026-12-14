@@ -31,10 +31,10 @@ export function creatorEnv(): ICreatorE2eEnv {
     return {
         baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
         loginKeyword: process.env.QA_LOGIN_KEYWORD ?? 'login',
-        email: process.env.QA_ADMIN_EMAIL ?? 'qa.admin@qa.selfhelp.test',
+        email: process.env.QA_ADMIN_EMAIL ?? 'qa.admin@qa.tpfwb.test',
         password: process.env.QA_ADMIN_PASSWORD ?? 'change-me',
         adminPath:
-            process.env.QA_SURVEYJS_ADMIN_PATH ?? '/admin/plugins-host/sh2-shp-survey-js/surveys',
+            process.env.QA_SURVEYJS_ADMIN_PATH ?? '/admin/plugins-host/tpfwb-pl-survey_js/surveys',
         surveyId: process.env.QA_SURVEY_ID ?? null,
     };
 }

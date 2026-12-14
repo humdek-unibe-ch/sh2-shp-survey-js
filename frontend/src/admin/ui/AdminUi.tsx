@@ -6,7 +6,7 @@ SPDX-License-Identifier: MPL-2.0
  * The host admin's shared look (page header, filter buttons, modal, empty
  * state), rebuilt
  * with the same Mantine props. A plugin cannot import the host's components
- * (only `@selfhelp/shared/plugin-sdk`), so these mirror `PageHeader`,
+ * (only `@tpfwb/shared/plugin-sdk`), so these mirror `PageHeader`,
  * `FilterActions`, `ModalWrapper` and `EmptyState` in the host frontend; keep them in step
  * when those change.
  */

@@ -255,7 +255,7 @@ export function SurveyRuntime({
                     ensureSessionKeyInUrl();
                 }
                 setPublished(data);
-                draftStoreRef.current = new LocalDraftStore(`sh2-shp-survey-js:${data.surveyId}`, data.state.viewer);
+                draftStoreRef.current = new LocalDraftStore(`tpfwb-pl-survey_js:${data.surveyId}`, data.state.viewer);
 
                 const editModeResponseId = readQueryParam('record_id') ?? readQueryParam('responseId');
                 editModeResponseIdRef.current = editModeResponseId;
@@ -825,7 +825,7 @@ function registerSavePdfButton(
     // package isn't installed, `exportSurveyAsPdf` falls back to the
     // browser print dialog, which lets the user "Save as PDF" too.
     model.addNavigationItem({
-        id: 'sh2-save-pdf',
+        id: 'tpfwb-save-pdf',
         title: runtimeText('runtime.save_pdf', 'Save as PDF'),
         action: () => {
             void exportSurveyAsPdf(model, bridge, readRuntimeLicenseKey());

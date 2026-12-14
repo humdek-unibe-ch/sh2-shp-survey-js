@@ -129,7 +129,7 @@ export interface ISubmissionError extends Error {
 // CSRF, attaches the httpOnly JWT and forwards to Symfony with the
 // `/cms-api/v1` prefix prepended. Keep paths after `/api/` in sync with
 // the public entries in `plugin.json#apiRoutes`.
-const BASE = '/api/plugins/sh2-shp-survey-js';
+const BASE = '/api/plugins/tpfwb-pl-survey_js';
 export const RUNTIME_LICENSE_HEADER = 'X-SurveyJs-License-Key';
 
 function sectionUrl(path: string, ref: ISurveySectionRef, extra: Record<string, string> = {}): string {
@@ -164,7 +164,7 @@ async function ensureOk<T>(res: Response): Promise<T> {
         } catch {
             // body may not be JSON; leave null
         }
-        // The SelfHelp envelope carries a refusal's reason as `data.reason`.
+        // The TPF Workbench envelope carries a refusal's reason as `data.reason`.
         const envelope = body as { reason?: string; data?: { reason?: string } | null } | null;
         const reason = envelope?.data?.reason ?? envelope?.reason;
         const err = new Error(`HTTP ${res.status}`) as ISubmissionError;

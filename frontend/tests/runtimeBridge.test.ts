@@ -58,16 +58,16 @@ describe('survey file bridge', () => {
         const { model, fire } = fakeModel();
         registerCustomQuestionRuntime(model, { surveyKey: 'SV_1', responseIdProvider: () => 'R_1', uploadFile: vi.fn() });
         const callback = vi.fn();
-        fire('onDownloadFile', { content: JSON.stringify({ key: KEY, url: '/api/plugins/sh2-shp-survey-js/files?k=1' }), callback });
+        fire('onDownloadFile', { content: JSON.stringify({ key: KEY, url: '/api/plugins/tpfwb-pl-survey_js/files?k=1' }), callback });
 
-        expect(callback).toHaveBeenCalledWith('success', '/api/plugins/sh2-shp-survey-js/files?k=1');
+        expect(callback).toHaveBeenCalledWith('success', '/api/plugins/tpfwb-pl-survey_js/files?k=1');
     });
 
     it('refuses a bare URL in content (only the JSON pointer from toClient is accepted)', () => {
         const { model, fire } = fakeModel();
         registerCustomQuestionRuntime(model, { surveyKey: 'SV_1', responseIdProvider: () => 'R_1', uploadFile: vi.fn() });
         const callback = vi.fn();
-        fire('onDownloadFile', { content: '/api/plugins/sh2-shp-survey-js/files?k=1', callback });
+        fire('onDownloadFile', { content: '/api/plugins/tpfwb-pl-survey_js/files?k=1', callback });
 
         expect(callback).toHaveBeenCalledWith('error');
     });
@@ -90,9 +90,9 @@ describe('survey file bridge', () => {
             fileUrl: (url) => `https://cms.example.com/cms-api/v1${url.slice(4)}`,
         });
         const callback = vi.fn();
-        fire('onDownloadFile', { content: JSON.stringify({ key: KEY, url: '/api/plugins/sh2-shp-survey-js/files?k=1' }), callback });
+        fire('onDownloadFile', { content: JSON.stringify({ key: KEY, url: '/api/plugins/tpfwb-pl-survey_js/files?k=1' }), callback });
 
-        expect(callback).toHaveBeenCalledWith('success', 'https://cms.example.com/cms-api/v1/plugins/sh2-shp-survey-js/files?k=1');
+        expect(callback).toHaveBeenCalledWith('success', 'https://cms.example.com/cms-api/v1/plugins/tpfwb-pl-survey_js/files?k=1');
     });
 
     it('clears a file without deleting it on the server', () => {

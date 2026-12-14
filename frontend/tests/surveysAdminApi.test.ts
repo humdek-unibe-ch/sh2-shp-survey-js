@@ -57,7 +57,7 @@ describe('admin API refusals', () => {
         vi.stubGlobal('fetch', fetchMock);
 
         await expect(probeLicenseHealth()).resolves.toEqual({ status: 'ok' });
-        expect(fetchMock).toHaveBeenCalledWith('/api/admin/plugins/sh2-shp-survey-js/license-key', {
+        expect(fetchMock).toHaveBeenCalledWith('/api/admin/plugins/tpfwb-pl-survey_js/license-key', {
             credentials: 'include',
             headers: { Accept: 'application/json' },
         });

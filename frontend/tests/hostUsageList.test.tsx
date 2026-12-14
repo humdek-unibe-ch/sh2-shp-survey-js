@@ -10,7 +10,7 @@ SPDX-License-Identifier: MPL-2.0
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
-import type { IPluginApi } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginApi } from '@tpfwb/shared/plugin-sdk';
 
 import { HostUsageList, SURVEY_RESOURCE_TYPE } from '../src/admin/HostUsageList';
 import { setPluginApi } from '../src/runtime/pluginApi';
@@ -21,14 +21,14 @@ function render(element: React.ReactElement): string {
 
 describe('HostUsageList', () => {
     afterEach(() => {
-        setPluginApi({ pluginId: 'sh2-shp-survey-js' } as unknown as IPluginApi);
+        setPluginApi({ pluginId: 'tpfwb-pl-survey_js' } as unknown as IPluginApi);
     });
 
     it('asks the host list for the survey by its resource type and id', () => {
         const ResourceUsageList = ({ type, id, warnBeforeDelete }: { type: string; id: number; warnBeforeDelete?: boolean }) => (
             <span data-type={type} data-id={id} data-warn={String(warnBeforeDelete)} />
         );
-        setPluginApi({ pluginId: 'sh2-shp-survey-js', ui: { ResourceUsageList } } as unknown as IPluginApi);
+        setPluginApi({ pluginId: 'tpfwb-pl-survey_js', ui: { ResourceUsageList } } as unknown as IPluginApi);
 
         const html = render(<HostUsageList surveyId={25} warnBeforeDelete />);
 
@@ -39,7 +39,7 @@ describe('HostUsageList', () => {
     });
 
     it('says so on a host without the shared list', () => {
-        setPluginApi({ pluginId: 'sh2-shp-survey-js' } as unknown as IPluginApi);
+        setPluginApi({ pluginId: 'tpfwb-pl-survey_js' } as unknown as IPluginApi);
 
         expect(render(<HostUsageList surveyId={25} />)).toContain('cannot show where the survey is used');
     });

@@ -14,7 +14,7 @@ SPDX-License-Identifier: MPL-2.0
  * crashing the renderer.
  */
 
-import type { IRichTextEditorAdapter } from '@selfhelp/shared/plugin-sdk';
+import type { IRichTextEditorAdapter } from '@tpfwb/shared/plugin-sdk';
 import { registerRichTextQuestion } from './richText';
 import { registerVideoQuestion, mountVideoQuestion } from './video';
 import { registerGpxQuestion, mountGpxQuestion } from './gpx';

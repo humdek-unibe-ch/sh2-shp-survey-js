@@ -15,8 +15,8 @@ SPDX-License-Identifier: MPL-2.0
  * and `survey_js`) on the `surveyjs` style.
  *
  * The picker hits the plugin's own admin API through the host's
- * Next.js BFF proxy (`/api/admin/plugins/sh2-shp-survey-js/surveys`),
- * which forwards to `/cms-api/v1/admin/plugins/sh2-shp-survey-js/surveys`
+ * Next.js BFF proxy (`/api/admin/plugins/tpfwb-pl-survey_js/surveys`),
+ * which forwards to `/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/surveys`
  * on the Symfony backend. The value persisted on the section field is
  * the survey's id: the host checks on save that the editor may view that
  * survey (`resourceFields`, C8). A section saved before the change holds the
@@ -26,7 +26,7 @@ SPDX-License-Identifier: MPL-2.0
 
 import { useEffect, useState } from 'react';
 import { Select } from '@mantine/core';
-import type { IPluginFieldRendererProps } from '@selfhelp/shared/plugin-sdk';
+import type { IPluginFieldRendererProps } from '@tpfwb/shared/plugin-sdk';
 
 import { listSurveys, type IAdminSurveySummary } from '../api/surveys-admin';
 

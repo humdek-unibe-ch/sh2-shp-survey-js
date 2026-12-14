@@ -12,7 +12,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 const layerMessageSdk =
-  'Rule 7.22: host code comes only from @selfhelp/shared/plugin-sdk.';
+  'Rule 7.22: host code comes only from @tpfwb/shared/plugin-sdk.';
 const layerMessageFetch =
   'Rule 7.22: web requests belong in src/api/ only. Move this call into the plugin API layer.';
 
@@ -26,11 +26,11 @@ const tsParser = {
 
 const sdkPatterns = [
   {
-    regex: '^@selfhelp/(?!shared/plugin-sdk(?:/|$)).+',
+    regex: '^@tpfwb/(?!shared/plugin-sdk(?:/|$)).+',
     message: layerMessageSdk,
   },
   {
-    regex: '^@selfhelp/shared$',
+    regex: '^@tpfwb/shared$',
     message: layerMessageSdk,
   },
 ];
@@ -54,7 +54,7 @@ export default tseslint.config(
       'no-undef': 'off',
     },
   },
-  // Host package imports: only @selfhelp/shared/plugin-sdk (all src, incl. api).
+  // Host package imports: only @tpfwb/shared/plugin-sdk (all src, incl. api).
   {
     name: 'surveyjs-plugin/layers-sdk',
     files: ['src/**/*.{ts,tsx}'],

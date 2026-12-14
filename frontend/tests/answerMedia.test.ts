@@ -15,7 +15,7 @@ import {
 } from '../src/admin/dashboard/answerMedia';
 import type { IAnalyticsVisualizerApi, TAnswerRow, TRenderMap } from '../src/admin/dashboard/answerMedia';
 
-const LINK = '/api/plugins/sh2-shp-survey-js/files?k=ab12&e=1&s=sig';
+const LINK = '/api/plugins/tpfwb-pl-survey_js/files?k=ab12&e=1&s=sig';
 
 const photoRow: TAnswerRow = {
     record_id: 7,

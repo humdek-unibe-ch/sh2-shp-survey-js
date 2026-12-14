@@ -5,7 +5,7 @@ SPDX-License-Identifier: MPL-2.0
 /**
  * Theme test page: every SurveyJS question type next to real Mantine
  * controls, in light and dark and with any primary colour. Runs on its
- * own (`npm run dev:theme`), without a SelfHelp host or backend, and
+ * own (`npm run dev:theme`), without a TPF Workbench host or backend, and
  * loads the same stylesheets the plugin ships.
  *
  * URL parameters, so a screenshot test can open a fixed state:

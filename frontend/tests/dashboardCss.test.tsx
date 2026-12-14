@@ -36,7 +36,7 @@ describe('Dashboard dropdown stylesheet', () => {
             .map((selector) => selector.trim())
             .filter((selector) => selector !== '' && !selector.startsWith('@'));
         expect(selectors.length).toBeGreaterThan(10);
-        const unscoped = selectors.filter((selector) => !selector.includes('.shp-sjs-dashboard '));
+        const unscoped = selectors.filter((selector) => !selector.includes('.tpfwb-pl-sjs-dashboard '));
         expect(unscoped).toEqual([]);
     });
 
@@ -58,6 +58,6 @@ describe('Dashboard dropdown stylesheet', () => {
                 <SurveyAnalyticsPanel results={{ surveyId: '25', definition: {}, rows: [] }} />
             </MantineProvider>,
         );
-        expect(html).toContain('shp-sjs-dashboard');
+        expect(html).toContain('tpfwb-pl-sjs-dashboard');
     });
 });

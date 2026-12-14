@@ -153,7 +153,7 @@ export const ALL_QUESTION_TYPES_SURVEY = {
             name: 'upload',
             title: 'Files and signature',
             elements: [
-                // Not stored as text: on a SelfHelp page the upload goes through the plugin's file route.
+                // Not stored as text: on a TPF Workbench page the upload goes through the plugin's file route.
                 { type: 'file', name: 'file', title: 'File upload', storeDataAsText: false },
                 { type: 'signaturepad', name: 'signaturepad', title: 'Signature' },
             ],
