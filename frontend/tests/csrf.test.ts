@@ -23,12 +23,12 @@ function clearAllCookies(): void {
 
 beforeEach(() => {
   clearAllCookies();
-  delete document.documentElement.dataset.shInstance;
+  delete document.documentElement.dataset.tpfwbInstance;
 });
 
 afterEach(() => {
   clearAllCookies();
-  delete document.documentElement.dataset.shInstance;
+  delete document.documentElement.dataset.tpfwbInstance;
 });
 
 describe('csrf cookie helper', () => {
@@ -39,20 +39,20 @@ describe('csrf cookie helper', () => {
   });
 
   it('reads the per-instance namespaced cookie the host actually sets', () => {
-    document.documentElement.dataset.shInstance = 'website1';
+    document.documentElement.dataset.tpfwbInstance = 'website1';
     document.cookie = 'tpfwb_csrf_website1=nstoken; path=/';
     expect(readCsrfToken()).toBe('nstoken');
     expect(csrfHeaders()).toEqual({ 'X-CSRF-Token': 'nstoken' });
   });
 
   it('prefers the namespaced token and never falls back to a bare cookie when an instance id is set', () => {
-    document.documentElement.dataset.shInstance = 'website1';
+    document.documentElement.dataset.tpfwbInstance = 'website1';
     document.cookie = 'tpfwb_csrf=stale-legacy; path=/';
     document.cookie = 'tpfwb_csrf_website1=correct-token; path=/';
     expect(readCsrfToken()).toBe('correct-token');
 
     clearAllCookies();
-    document.documentElement.dataset.shInstance = 'website1';
+    document.documentElement.dataset.tpfwbInstance = 'website1';
     document.cookie = 'tpfwb_csrf=stale-only; path=/';
     expect(readCsrfToken()).toBeNull();
   });
@@ -61,7 +61,7 @@ describe('csrf cookie helper', () => {
     // The host strips everything outside [A-Za-z0-9_] before building the
     // cookie name, so a hyphenated id maps to the same suffix on both sides
     // (`clinic-a` -> `tpfwb_csrf_clinica`).
-    document.documentElement.dataset.shInstance = 'clinic-a';
+    document.documentElement.dataset.tpfwbInstance = 'clinic-a';
     document.cookie = 'tpfwb_csrf_clinica=ok; path=/';
     expect(readCsrfToken()).toBe('ok');
   });

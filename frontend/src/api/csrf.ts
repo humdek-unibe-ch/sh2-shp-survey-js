@@ -37,7 +37,7 @@ const CSRF_COOKIE_BASE = 'tpfwb_csrf';
  */
 function readInstanceId(): string {
   if (typeof document !== 'undefined' && document.documentElement) {
-    return document.documentElement.dataset.shInstance ?? '';
+    return document.documentElement.dataset.tpfwbInstance ?? '';
   }
   return '';
 }
