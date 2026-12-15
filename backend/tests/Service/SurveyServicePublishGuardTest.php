@@ -313,7 +313,6 @@ final class SurveyServicePublishGuardTest extends TestCase
     {
         $ref = new \ReflectionClass($entity);
         $prop = $ref->getProperty('id');
-        $prop->setAccessible(true);
         $prop->setValue($entity, $id);
     }
 }
