@@ -13,8 +13,8 @@
     "homepage": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js",
     "compatibility": {
         "tpfwb": ">=0.1.0 <0.2.0",
-        "php": "^8.4",
-        "node": "^22",
+        "php": "^8.5",
+        "node": "^26",
         "react": "^19",
         "reactNative": "^0.83",
         "expoSdk": "^55",
