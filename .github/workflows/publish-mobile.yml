@@ -59,15 +59,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node 22
+      - name: Set up Node 26
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
           registry-url: 'https://registry.npmjs.org'
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      # Node 22 ships npm 10.x; npm Trusted Publishing (OIDC) requires
+      # The npm bundled with Node may be older than 11.5.1; npm Trusted Publishing (OIDC) requires
       # npm >= 11.5.1. Upgrade so `npm publish` performs the OIDC token
       # exchange instead of expecting a stored auth token.
       - name: Upgrade npm (OIDC-capable)
