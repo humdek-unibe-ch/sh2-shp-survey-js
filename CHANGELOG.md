@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- PHP 8.5 and Node 26 everywhere (D294): CI `php-version` / `node-version`, `plugin.json` `compatibility.php` `^8.5` and `compatibility.node` `^26`, Composer `require.php` `>=8.5`; removed a PHP 8.5-deprecated `ReflectionProperty::setAccessible()` call in the publish-guard test.
+- Frontend Vitest setup installs a `localStorage` Storage when Node 26 hides jsdom's (F433 class), so claims and draft-store tests pass on Node 26.
+- Workflow step labels and script comments name PHP 8.5 / Node 26; the upload error asks for Node 26+ (D294).
+
 ## 0.1.0 - 2026-12-12
 
 First version as TPF Workbench (`tpfwb-pl-survey_js`). The entries of the earlier versions follow below, under "Before TPF Workbench".
