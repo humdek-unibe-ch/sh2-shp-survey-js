@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators and deployers.
 Status: active.
 Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
-Last verified: 2026-06-03.
+Last verified: 2026-12-14 (Node's `process.loadEnvFile`, D294); 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 Walk-through for configuring the three secrets that
@@ -54,7 +54,7 @@ TPFWB_PLUGIN_DEV_SIGNING_KEY=<privateKey>
 ```
 
 `scripts/build-tpfwbplugin.mjs`, `install-local.mjs` and
-`publish-to-registry.mjs` all auto-load this file via Node 22's
+`publish-to-registry.mjs` all auto-load this file via Node's
 `process.loadEnvFile`, so you do not have to export the secret in
 every shell. Real `process.env` values still win, so CI secrets
 override `.env` automatically.

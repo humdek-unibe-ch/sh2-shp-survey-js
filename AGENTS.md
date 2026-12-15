@@ -316,7 +316,7 @@ Every plugin MUST also ship a `.env.example` documenting the
 `TPFWB_ADMIN_TOKEN` / `TPFWB_API_BASE` / `TPFWB_BACKEND_PATH`
 / `TPFWB_REGISTRY_PATH` env variables (plus the local-only
 `TPFWB_PLUGIN_DEV_SIGNING_KEY`) the scripts consume. The
-scripts auto-load `<plugin-root>/.env` via Node 22's
+scripts auto-load `<plugin-root>/.env` via Node's
 `process.loadEnvFile`. NEVER commit `.env`.
 
 ### What the publish script does

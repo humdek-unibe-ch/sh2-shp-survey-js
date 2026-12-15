@@ -33,7 +33,7 @@ SPDX-License-Identifier: MPL-2.0
  *
  * Required env (default flow): TPFWB_ADMIN_TOKEN (or --token).
  *
- * Auto-loads `<plugin-root>/.env` (Node 22 `process.loadEnvFile`)
+ * Auto-loads `<plugin-root>/.env` (Node's `process.loadEnvFile`)
  * before reading any *_SIGNING_KEY / *_ADMIN_TOKEN value.
  */
 
@@ -179,7 +179,7 @@ function resolveBackendPath(explicit) {
 }
 
 async function postArchive(url, token, archivePath) {
-    // Prefer Node 22's native FormData + fetch — works on every OS,
+    // Prefer Node's native FormData + fetch — works on every OS,
     // no curl/jq dependency, no PowerShell quirks. Falls back to curl
     // if FormData is unavailable for some reason.
     if (typeof globalThis.FormData === 'function' && typeof globalThis.fetch === 'function') {
@@ -205,9 +205,9 @@ async function postArchive(url, token, archivePath) {
         }
     }
 
-    // Fallback: curl. Useful on hosts without Node 22's fetch.
+    // Fallback: curl. Useful on hosts without Node's fetch.
     if (!hasBinary('curl')) {
-        throw new Error('Need Node 22+ (built-in fetch) or curl on PATH to upload the archive.');
+        throw new Error('Need Node 26+ (built-in fetch) or curl on PATH to upload the archive.');
     }
     const out = execFileSync(
         'curl',

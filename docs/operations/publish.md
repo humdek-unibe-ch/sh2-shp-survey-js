@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators and deployers.
 Status: active.
 Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
-Last verified: 2026-12-01 (versioning, mobile compatibility and npm publish); the rest 2026-06-03.
+Last verified: 2026-12-14 (Node's `process.loadEnvFile`, D294); 2026-12-01 (versioning, mobile compatibility and npm publish); the rest 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
 This guide explains how to **publish** the plugin so it shows up in
@@ -122,7 +122,7 @@ plugins/
 
 Drop your signing key + paths into `<plugin>/.env` (gitignored, see
 [`.env.example`](../../.env.example)) so you don't have to export them in
-every shell — every script in `scripts/` auto-loads `.env` via Node 22's
+every shell — every script in `scripts/` auto-loads `.env` via Node's
 `process.loadEnvFile`. Then run from the plugin root:
 
 ```bash

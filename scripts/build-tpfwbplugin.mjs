@@ -93,7 +93,7 @@ SPDX-License-Identifier: MPL-2.0
  *   TPFWB_SIGNING_KEY      + TPFWB_SIGNING_KEY_ID  (CI)
  *   TPFWB_PLUGIN_DEV_SIGNING_KEY                                    (local; keyId=dev)
  *
- * The script auto-loads `<plugin-root>/.env` when present (via Node 22's
+ * The script auto-loads `<plugin-root>/.env` when present (via Node's
  * `process.loadEnvFile`) so authors can keep the dev keypair next to
  * the plugin without exporting it in every shell. Real process-env
  * values always override `.env`. See `.env.example` for the full list.
@@ -851,7 +851,7 @@ function writeJsonFile(filePath, data) {
 }
 
 /**
- * Best-effort `.env` loader. Uses Node 22's built-in
+ * Best-effort `.env` loader. Uses Node's built-in
  * `process.loadEnvFile` when present and silently no-ops if the file
  * does not exist or Node is older than 20.12. Real process-env values
  * always win — `.env` only fills in the gaps so plugin authors don't

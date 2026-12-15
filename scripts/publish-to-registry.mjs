@@ -31,7 +31,7 @@ SPDX-License-Identifier: MPL-2.0
  *                                       on `official`/`reviewed` plugins
  *                                       outside APP_ENV=dev).
  *
- * Auto-loads `<plugin-root>/.env` (Node 22 `process.loadEnvFile`)
+ * Auto-loads `<plugin-root>/.env` (Node's `process.loadEnvFile`)
  * before reading any *_SIGNING_KEY value.
  */
 

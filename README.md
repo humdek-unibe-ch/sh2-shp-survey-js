@@ -147,7 +147,7 @@ injects them as Actions secrets — see [`docs/secrets-setup.md`](./docs/operati
 
 The script:
 
-1. Auto-loads `<plugin-root>/.env` via Node 22's `process.loadEnvFile`.
+1. Auto-loads `<plugin-root>/.env` via Node's `process.loadEnvFile`.
 2. Auto-installs `frontend/node_modules` if `vite` is missing.
 3. Runs `vite build` for the frontend runtime.
 4. Stages `plugin.json` + `artifacts/{plugin.esm.js,SHA256SUMS}` plus
