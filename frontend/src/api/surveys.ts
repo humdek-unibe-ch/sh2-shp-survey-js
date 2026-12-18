@@ -25,6 +25,13 @@ import { claimHeaders, keepClaim, openClaim, type ISurveyClaim } from './claims'
 import { guestKeyHeaders } from './guestKey';
 import { extractUrlParams } from '../runtime/urlParams';
 
+/** Same shape as the host public id; plugin-sdk does not export `isPublicId`. */
+const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+function isPublicRecordId(value: string): boolean {
+    return PUBLIC_ID.test(value);
+}
+
 /** The section a call is made for, as the host tells the plugin style. */
 export interface ISurveySectionRef {
     pageId: number;
@@ -55,7 +62,7 @@ export interface IRuntimeConfig {
 
 export interface IPublishedRuntimeState {
     isAuthenticated: boolean;
-    /** Who is answering: `user:<id>` or `guest`; owns the answers kept in this browser. */
+    /** Who is answering: `user:<public id>` or `guest`; owns the answers kept in this browser. */
     viewer: string;
     /** Outside the section's daily window, in the participant's timezone. */
     notActive: boolean;
@@ -79,7 +86,8 @@ export interface IPublishedSurvey {
 }
 
 export interface ISubmitResult {
-    recordId: number;
+    /** The record's public id (a UUID). */
+    recordId: string;
     responseId: string;
     submittedAt: string;
     /** A claim token made by this save, to keep in this browser. */
@@ -203,6 +211,7 @@ export async function submitSurveyAnswers(
     ref: ISurveySectionRef,
     answers: Record<string, unknown>,
     submission: ISubmissionPayload = {},
+    prompt: string | null = null,
 ): Promise<ISubmitResult> {
     const res = await fetch(sectionUrl(surveyPath(key, '/submit'), ref), {
         method: 'POST',
@@ -213,7 +222,7 @@ export async function submitSurveyAnswers(
             'Content-Type': 'application/json',
             ...csrfHeaders(),
         },
-        body: JSON.stringify({ answers, enforce: submission }),
+        body: JSON.stringify(prompt !== null && prompt !== '' ? { answers, enforce: submission, prompt } : { answers, enforce: submission }),
     });
     const body = await ensureOk<{ data: ISubmitResult }>(res);
     keepClaim(ref.sectionId, body.data.claim);
@@ -274,7 +283,10 @@ export async function fetchEditableResponse(
     ref: ISurveySectionRef,
     responseId: string,
 ): Promise<IEditResponsePayload | null> {
-    const res = await fetch(sectionUrl(surveyPath(key, '/edit'), ref, { responseId }), {
+    const lookup: Record<string, string> = isPublicRecordId(responseId) || /^\d+$/.test(responseId)
+        ? { record_id: responseId }
+        : { responseId };
+    const res = await fetch(sectionUrl(surveyPath(key, '/edit'), ref, lookup), {
         credentials: 'include',
         headers: { Accept: 'application/json', ...guestKeyHeaders(), ...claimHeaders(ref.sectionId) },
     });

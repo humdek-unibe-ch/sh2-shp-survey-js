@@ -144,7 +144,7 @@ final class SurveysPublicController
                 'state' => [
                     'isAuthenticated' => $userId !== null,
                     // Owner of the answers the browser keeps: a user's never reach the next person after logout.
-                    'viewer' => $userId !== null ? 'user:' . $userId : 'guest',
+                    'viewer' => $this->access->viewerKey(),
                     'notActive' => $settings->isOutsideWindow(),
                     'lockoutReason' => $alreadyLocked,
                     'draft' => $existingDraft !== null ? [
@@ -214,9 +214,10 @@ final class SurveysPublicController
         $claim = SurveyClaim::fromToken($this->requestContext->claimToken());
         $rowKey = $settings->rowKey($this->requestContext->extraParams());
         $language = is_string($progress['locale'] ?? null) && $progress['locale'] !== '' ? $progress['locale'] : null;
+        $prompt = is_string($body['prompt'] ?? null) ? $body['prompt'] : null;
 
         try {
-            $record = $this->responseService->submit($survey, $answers, $userId, $guestKey, $enforce, $language, $rowKey, $settings->scope, $claim);
+            $record = $this->responseService->submit($survey, $answers, $userId, $guestKey, $enforce, $language, $rowKey, $settings->scope, $claim, $prompt);
         } catch (SurveySubmissionRejectedException $e) {
             $status = match ($e->reason) {
                 SurveySubmissionRejectedException::REASON_AUTH_REQUIRED => 401,
@@ -228,7 +229,7 @@ final class SurveysPublicController
         }
 
         return $this->replies->success([
-            'recordId' => $record->recordId,
+            'recordId' => $record->recordPublicId,
             'responseId' => $record->responseId,
             'submittedAt' => $record->lastChangedAt?->format(DATE_ATOM),
             'claim' => self::claimPayload($survey, $claim, $rowKey),
@@ -348,11 +349,19 @@ final class SurveysPublicController
         $userId = $this->access->userId();
         $response = new JsonResponse();
         $guestKey = $this->visitor->guestKeyHash($this->requestContext->guestKeyHeader(), $this->requestContext->visitorCookie(), $response);
-        $responseId = $request->query->get('responseId') ?? $request->query->get('record_id');
-        if (!is_string($responseId) || $responseId === '') {
-            return $this->replies->failure('response_id_required', 'responseId required.', 422, null, $response);
+        $rawRecordId = $request->query->get('record_id');
+        $rawResponseId = $request->query->get('responseId');
+        if (is_string($rawRecordId) && $rawRecordId !== '') {
+            if (!SurveyResponseStore::isPublicId($rawRecordId)) {
+                return $this->replies->failure('not_found', 'Not found.', 404, null, $response);
+            }
+            $record = $this->responseStore->findByPublicRecordId($survey, $rawRecordId);
+        } else {
+            if (!is_string($rawResponseId) || $rawResponseId === '') {
+                return $this->replies->failure('response_id_required', 'responseId required.', 422, null, $response);
+            }
+            $record = $this->responseStore->findByResponseId($survey, $rawResponseId);
         }
-        $record = $this->responseStore->findByResponseId($survey, $responseId);
         if ($record === null || !$record->isFinished() || !$record->belongsTo($userId, $guestKey, SurveyClaim::fromToken($this->requestContext->claimToken()))) {
             return $this->replies->failure('not_found', 'Not found.', 404, null, $response);
         }

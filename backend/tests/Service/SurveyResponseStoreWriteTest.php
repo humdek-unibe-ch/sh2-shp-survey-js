@@ -83,6 +83,15 @@ final class SurveyResponseStoreWriteTest extends TestCase
         self::assertSame('res:surveyjs_survey:12@v2', $this->writes[0]['contentRef']);
     }
 
+    public function testAPromptIsPassedToSaveFor(): void
+    {
+        $prompt = '11111111-2222-4333-8444-555555555555';
+        $this->store()->save($this->survey(), $this->version(3), $this->cells(), 'R_1', null, 'de', 0, true, null, 7, prompt: $prompt);
+
+        self::assertSame('saveFor', $this->writes[0]['door']);
+        self::assertSame($prompt, $this->writes[0]['prompt']);
+    }
+
     public function testEveryAnswerWriteNamesThePageAndSectionItWasGivenOn(): void
     {
         // Only its identity matters here: the store hands it to the host unchanged.
@@ -118,8 +127,8 @@ final class SurveyResponseStoreWriteTest extends TestCase
     private function store(): SurveyResponseStore
     {
         $writer = $this->createMock(PluginRecordWriterInterface::class);
-        $writer->method('saveFor')->willReturnCallback(function (string $pluginId, int $owner, int $actor, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?PublicSectionScope $section = null, array $columnLabels = []): int {
-            $this->writes[] = ['door' => 'saveFor', 'owner' => $owner, 'actor' => $actor, 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels, 'section' => $section];
+        $writer->method('saveFor')->willReturnCallback(function (string $pluginId, int $owner, int $actor, string $table, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?PublicSectionScope $section = null, array $columnLabels = [], ?string $prompt = null): int {
+            $this->writes[] = ['door' => 'saveFor', 'owner' => $owner, 'actor' => $actor, 'data' => $data, 'contentRef' => $contentRef, 'recordId' => $recordId, 'labels' => $columnLabels, 'section' => $section, 'prompt' => $prompt];
 
             return $recordId ?? 99;
         });

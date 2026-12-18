@@ -16,7 +16,7 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsHtmlSanitizer;
-use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
 use Humdek\SurveyJsBundle\Service\SurveyClaim;
 use Humdek\SurveyJsBundle\Service\SurveyResponseDraftService;
@@ -202,7 +202,7 @@ final class SurveyResponseDraftServiceTest extends TestCase
         return new SurveyResponseDraftService(
             $normalizer,
             $store,
-            new SurveyResponseService($normalizer, $this->createMock(SurveyJsRealtimePublisher::class), $store, $this->participantVersion()),
+            new SurveyResponseService($normalizer, $this->createMock(SurveyAccessService::class), $store, $this->participantVersion()),
             $this->participantVersion(),
         );
     }
@@ -220,7 +220,7 @@ final class SurveyResponseDraftServiceTest extends TestCase
             fn (Survey $s, string $column, string $value): ?SurveyResponseRecord => $this->keyed[$column . '=' . $value] ?? null,
         );
         $store->method('save')->willReturnCallback(
-            function (Survey $s, SurveyVersion $v, array $cells, string $responseId, ?string $guestKey, ?string $language, int $pageNo, bool $finished, ?SurveyResponseRecord $existing = null, ?int $userId = null, ?array $rowKey = null): SurveyResponseRecord {
+            function (Survey $s, SurveyVersion $v, array $cells, string $responseId, ?string $guestKey, ?string $language, int $pageNo, bool $finished, ?SurveyResponseRecord $existing = null, ?int $userId = null, ?array $rowKey = null, mixed $section = null, mixed $claim = null, ?string $prompt = null): SurveyResponseRecord {
                 $this->saves[] = compact('responseId', 'pageNo', 'finished', 'existing', 'language', 'rowKey');
                 return $this->record($responseId, $finished ? 'finished' : 'updated', null, $guestKey, $pageNo);
             },

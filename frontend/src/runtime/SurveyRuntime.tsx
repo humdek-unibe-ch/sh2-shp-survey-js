@@ -65,6 +65,7 @@ import { renderGpxMap } from '../custom-questions/gpxMap';
 import { registerCustomQuestionRuntime } from '../custom-questions/runtimeBridge';
 import { registerCustomQuestions } from '../custom-questions/register';
 import { getPluginApi } from './pluginApi';
+import { getWebHostServices } from '@tpfwb/shared/plugin-sdk';
 
 import { applyMantineSurveyDefaults } from '../theme/surveyDefaults';
 import { surveyLocaleOf } from './surveyLocale';
@@ -402,7 +403,7 @@ export function SurveyRuntime({
                 responseId: responseIdRef.current ?? undefined,
                 editMode: editModeResponseIdRef.current !== null,
                 progress: { pageNo: sender.currentPageNo, meta: metaRef.current, locale: sender.locale },
-            })
+            }, getWebHostServices()?.pagePrompt?.() ?? null)
                 .then((result) => {
                     if (disposed) return;
                     submittingRef.current = false;

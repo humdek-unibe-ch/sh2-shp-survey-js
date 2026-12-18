@@ -52,7 +52,7 @@ export interface ISurveySectionRef {
 
 export interface IPublishedRuntimeState {
     isAuthenticated: boolean;
-    /** Who is answering: `user:<id>` or `guest`. */
+    /** Who is answering: `user:<public id>` or `guest`. */
     viewer: string;
     /** Outside the section's daily window, in the participant's timezone. */
     notActive: boolean;
@@ -77,7 +77,8 @@ export interface IPublishedSurvey {
 }
 
 export interface ISubmitResult {
-    recordId: number;
+    /** The record's public id (a UUID). */
+    recordId: string;
     responseId: string;
     submittedAt: string;
     claim?: ISurveyClaim | null;
@@ -345,7 +346,11 @@ export async function submitSurvey(
         path: `${PLUGIN_API_PATH}/published/${encodeURIComponent(key)}/submit`,
         method: 'POST',
         ...sectionRequest(ref),
-        body: { answers, enforce: { responseId: submission?.responseId, editMode: submission?.editMode ?? false, progress: submission?.progress ?? {} } },
+        body: (() => {
+            const prompt = host.pagePrompt?.() ?? null;
+            const enforce = { responseId: submission?.responseId, editMode: submission?.editMode ?? false, progress: submission?.progress ?? {} };
+            return prompt !== null && prompt !== '' ? { answers, enforce, prompt } : { answers, enforce };
+        })(),
     });
     const saved = unwrap<ISubmitResult>(res);
     await keepClaim(host, ref, saved.claim);

@@ -17,7 +17,7 @@ use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Exception\SurveySubmissionRejectedException;
 use Humdek\SurveyJsBundle\Service\SurveyAnswerNormalizer;
 use Humdek\SurveyJsBundle\Service\SurveyJsHtmlSanitizer;
-use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
+use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseRecord;
 use Humdek\SurveyJsBundle\Service\SurveyResponseService;
 use Humdek\SurveyJsBundle\Service\SurveyResponseStore;
@@ -53,10 +53,10 @@ final class SurveyResponseServiceTest extends TestCase
 
     public function testAGuestSubmitSavesOneFinishedRowWithTheGuestKeyAndAnnouncesIt(): void
     {
-        $realtime = $this->createMock(SurveyJsRealtimePublisher::class);
-        $realtime->expects(self::once())->method('surveyResponseSubmitted');
+        $access = $this->createMock(SurveyAccessService::class);
+        $access->expects(self::once())->method('changed')->with(self::isInstanceOf(Survey::class), true);
 
-        $record = $this->service($realtime)->submit($this->survey(), ['q1' => 'yes', 'q2' => ['a' => 1]], null, 'guest-1', ['responseId' => 'R_NEW']);
+        $record = $this->service($access)->submit($this->survey(), ['q1' => 'yes', 'q2' => ['a' => 1]], null, 'guest-1', ['responseId' => 'R_NEW']);
 
         self::assertSame('R_NEW', $record->responseId);
         self::assertCount(1, $this->saves);
@@ -190,7 +190,7 @@ final class SurveyResponseServiceTest extends TestCase
         }
     }
 
-    private function service(?SurveyJsRealtimePublisher $realtime = null): SurveyResponseService
+    private function service(?SurveyAccessService $access = null): SurveyResponseService
     {
         $store = $this->createMock(SurveyResponseStore::class);
         $store->method('findByResponseId')->willReturnCallback(fn (Survey $s, string $id): ?SurveyResponseRecord => $this->byResponseId[$id] ?? null);
@@ -199,15 +199,15 @@ final class SurveyResponseServiceTest extends TestCase
             fn (Survey $s, string $column, string $value): ?SurveyResponseRecord => $this->keyed[$column . '=' . $value] ?? null,
         );
         $store->method('save')->willReturnCallback(
-            function (Survey $s, SurveyVersion $v, array $cells, string $responseId, ?string $guestKey, ?string $language, int $pageNo, bool $finished, ?SurveyResponseRecord $existing = null, ?int $userId = null): SurveyResponseRecord {
-                $this->saves[] = compact('responseId', 'guestKey', 'finished', 'existing', 'userId', 'cells');
+            function (Survey $s, SurveyVersion $v, array $cells, string $responseId, ?string $guestKey, ?string $language, int $pageNo, bool $finished, ?SurveyResponseRecord $existing = null, ?int $userId = null, ?array $rowKey = null, mixed $section = null, mixed $claim = null, ?string $prompt = null): SurveyResponseRecord {
+                $this->saves[] = compact('responseId', 'guestKey', 'finished', 'existing', 'userId', 'cells', 'prompt');
                 return $this->record($responseId, $finished ? 'finished' : 'updated', $userId, $guestKey);
             },
         );
 
         return new SurveyResponseService(
             new SurveyAnswerNormalizer(new SurveyJsHtmlSanitizer()),
-            $realtime ?? $this->createMock(SurveyJsRealtimePublisher::class),
+            $access ?? $this->createMock(SurveyAccessService::class),
             $store,
             $this->participantVersion(),
         );

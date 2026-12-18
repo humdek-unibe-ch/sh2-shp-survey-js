@@ -23,7 +23,7 @@ final class SurveyResponseService
 {
     public function __construct(
         private readonly SurveyAnswerNormalizer $normalizer,
-        private readonly SurveyJsRealtimePublisher $realtime,
+        private readonly SurveyAccessService $access,
         private readonly SurveyResponseStore $responses,
         private readonly SurveyParticipantVersion $participantVersion,
     ) {
@@ -54,6 +54,7 @@ final class SurveyResponseService
         ?array $rowKey = null,
         ?PublicSectionScope $section = null,
         SurveyClaim $claim = new SurveyClaim(),
+        ?string $prompt = null,
     ): SurveyResponseRecord {
         // A signed-in participant keeps the version they started on (C19).
         $keyed = $rowKey !== null ? $this->responses->findUnfinishedByCell($survey, $rowKey[0], $rowKey[1]) : null;
@@ -112,8 +113,9 @@ final class SurveyResponseService
             $rowKey,
             $section,
             $claim,
+            $prompt,
         );
-        $this->realtime->surveyResponseSubmitted($survey, $record, $userId);
+        $this->access->changed($survey, true);
 
         return $record;
     }

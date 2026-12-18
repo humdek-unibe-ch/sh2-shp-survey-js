@@ -150,6 +150,7 @@ class SurveyResponseStore
         ?array $rowKey = null,
         ?PublicSectionScope $section = null,
         ?SurveyClaim $claim = null,
+        ?string $prompt = null,
     ): SurveyResponseRecord {
         $tableName = self::tableNameFor($survey);
         // The roles that may edit the survey get its new answers table (F15).
@@ -209,7 +210,7 @@ class SurveyResponseStore
         // owner. The record writer refuses anything else; the page and section were checked before (rule 7.7).
         $contentRef = self::contentRef($survey, $version->getRevision());
         $recordId = $userId !== null
-            ? $this->writer->saveFor(self::PLUGIN_ID, $existing->userId ?? $userId, $userId, $tableName, $data, $contentRef, $existing?->recordId, section: $section, columnLabels: $labels)
+            ? $this->writer->saveFor(self::PLUGIN_ID, $existing->userId ?? $userId, $userId, $tableName, $data, $contentRef, $existing?->recordId, section: $section, columnLabels: $labels, prompt: $prompt)
             : $this->writer->saveWithoutOwner(self::PLUGIN_ID, $tableName, $data, $contentRef, $existing?->recordId, section: $section, columnLabels: $labels);
         if ($fileColumns !== []) {
             $this->tables->markFileColumns(self::PLUGIN_ID, $tableName, $fileColumns);
@@ -259,6 +260,27 @@ class SurveyResponseStore
     public function findByRecordId(Survey $survey, int $recordId): ?SurveyResponseRecord
     {
         return $this->first($survey, [new DataFilter('record_id', DataFilter::OP_EQ, $recordId)]);
+    }
+
+    /**
+     * RFC 4122 UUID v4, the host's public record id (D313). Kept here so the
+     * plugin does not import `App\Service\Core\PublicId` (not PluginApi).
+     */
+    public static function isPublicId(string $value): bool
+    {
+        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $value) === 1;
+    }
+
+    /** The host record with this public id, or null. */
+    public function findByPublicRecordId(Survey $survey, string $publicId): ?SurveyResponseRecord
+    {
+        $tableId = $this->tableId($survey);
+        if ($tableId === null) {
+            return null;
+        }
+        $row = $this->queries->first(DataQuery::forPublicRecord($tableId, $publicId));
+
+        return $row === null ? null : SurveyResponseRecord::fromRow($row);
     }
 
     /**

@@ -192,6 +192,8 @@ namespace App\Plugin\Access {
         {
             public function userId(): ?int;
 
+            public function userPublicId(): ?string;
+
             public function timezone(): \DateTimeZone;
 
             public function holds(string $pluginId, string $permission): bool;
@@ -300,7 +302,7 @@ namespace App\Plugin\Users {
              * @param array<string, mixed> $data
              * @param array<string, string> $columnLabels
              */
-            public function saveFor(string $pluginId, int $ownerUserId, int $actorUserId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?\App\Service\CMS\Effective\PublicSectionScope $section = null, array $columnLabels = []): int;
+            public function saveFor(string $pluginId, int $ownerUserId, int $actorUserId, string $tableName, array $data, ?string $contentRef = null, ?int $recordId = null, ?int $expectedVersion = null, ?string $randomSeed = null, ?\App\Service\CMS\Effective\PublicSectionScope $section = null, array $columnLabels = [], ?string $prompt = null): int;
 
             /**
              * @param array<string, mixed> $data
@@ -501,6 +503,8 @@ namespace App\Service\CMS\DataQuery {
              * @param list<string>|null $columns
              * @param array<string, string> $optionalColumns
              */
+            public ?string $publicId = null;
+
             public function __construct(
                 public int $tableId,
                 public string $ownerScope = 'any',
@@ -518,6 +522,14 @@ namespace App\Service\CMS\DataQuery {
                 public bool $withTotal = false,
                 public array $optionalColumns = [],
             ) {
+            }
+
+            public static function forPublicRecord(int $tableId, string $publicId): self
+            {
+                $query = new self(tableId: $tableId, limit: 1);
+                $query->publicId = $publicId;
+
+                return $query;
             }
         }
     }
@@ -541,6 +553,12 @@ namespace App\Service\CMS\DataQuery {
             public function run(DataQuery $query): DataQueryResult
             {
                 return new DataQueryResult([], null);
+            }
+
+            /** @return array<string, mixed>|null */
+            public function first(DataQuery $query): ?array
+            {
+                return $this->run($query)->rows[0] ?? null;
             }
         }
     }

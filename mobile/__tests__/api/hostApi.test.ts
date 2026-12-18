@@ -113,7 +113,7 @@ describe('discardProgress', () => {
 
 describe('submitSurvey', () => {
     it('POSTs the answers and which response this is, never a limit', async () => {
-        const { host, calls } = recordingHost(() => ok({ recordId: 7, responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
+        const { host, calls } = recordingHost(() => ok({ recordId: '3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00', responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
         const result = await submitSurvey(host, 'k', ref, { q1: 'a' }, { responseId: 'R_9', progress: { pageNo: 2 } });
 
         expect(result.responseId).toBe('R_9');
@@ -121,6 +121,20 @@ describe('submitSurvey', () => {
         expect(calls[0].path).toBe('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/k/submit');
         expectSectionQuery(calls[0]);
         expect(calls[0].body).toEqual({ answers: { q1: 'a' }, enforce: { responseId: 'R_9', editMode: false, progress: { pageNo: 2 } } });
+    });
+
+    it('sends the host prompt when pagePrompt answers a public id', async () => {
+        const jobId = '11111111-2222-4333-8444-555555555555';
+        const { host, calls } = recordingHost(() => ok({ recordId: '3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00', responseId: 'R_9', submittedAt: '2026-06-24T00:00:00Z' }));
+        host.pagePrompt = () => jobId;
+
+        await submitSurvey(host, 'k', ref, { q1: 'a' }, { responseId: 'R_9', progress: { pageNo: 2 } });
+
+        expect(calls[0].body).toEqual({
+            answers: { q1: 'a' },
+            enforce: { responseId: 'R_9', editMode: false, progress: { pageNo: 2 } },
+            prompt: jobId,
+        });
     });
 
     it('reads a refusal reason from the TPF Workbench envelope', async () => {

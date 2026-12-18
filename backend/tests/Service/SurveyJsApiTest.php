@@ -59,6 +59,26 @@ final class SurveyJsApiTest extends TestCase
         self::assertNull($this->api()->validationErrors($body, 'requests/public_submit'));
     }
 
+    public function testASubmitMayNameTheHostPrompt(): void
+    {
+        $body = (string) json_encode([
+            'answers' => (object) [],
+            'prompt' => '11111111-2222-4333-8444-555555555555',
+        ]);
+        self::assertNull($this->api()->validationErrors($body, 'requests/public_submit'));
+    }
+
+    public function testAPromptThatIsNotAPublicIdIsRefused(): void
+    {
+        $errors = $this->api()->validationErrors(
+            (string) json_encode(['answers' => (object) [], 'prompt' => '12']),
+            'requests/public_submit',
+        );
+        self::assertNotNull($errors);
+        $reply = $this->replies()->invalid($errors);
+        self::assertSame(400, $reply?->getStatusCode());
+    }
+
     public function testASubmitWithoutAnswersOrWithUnknownFieldsIsRefused(): void
     {
         foreach ([[], ['answers' => 'yes'], ['answers' => (object) [], 'oncePerUser' => false]] as $body) {
