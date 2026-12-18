@@ -94,4 +94,17 @@ final class SurveyResponseRecordTest extends TestCase
         self::assertFalse($guests->belongsTo(null, 'guest-2'));
         self::assertFalse($guests->belongsTo(null, ''));
     }
+
+    public function testHostRowKeysAreNotAnswers(): void
+    {
+        $record = SurveyResponseRecord::fromRow([
+            'record_id' => 7,
+            'public_id' => '3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00',
+            'owner_public_id' => '4a2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b01',
+            'q1' => 'yes',
+        ]);
+
+        self::assertSame(['q1' => 'yes'], $record->answers);
+        self::assertSame('3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b00', $record->recordPublicId);
+    }
 }

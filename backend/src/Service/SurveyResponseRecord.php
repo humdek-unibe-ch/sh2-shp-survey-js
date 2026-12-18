@@ -18,7 +18,7 @@ namespace Humdek\SurveyJsBundle\Service;
 final class SurveyResponseRecord
 {
     /** Row fields of the data query engine that are not answers. */
-    private const SYSTEM_KEYS = ['record_id', 'entry_date', 'id_users', 'user_name', 'user_code', 'triggerType', 'id_action_trigger_types', 'record_version', 'deleted'];
+    private const SYSTEM_KEYS = ['record_id', 'entry_date', 'id_users', 'user_name', 'user_code', 'triggerType', 'id_action_trigger_types', 'record_version', 'deleted', 'public_id', 'owner_public_id'];
 
     /**
      * @param array<string, mixed> $answers question name => answer
@@ -39,6 +39,8 @@ final class SurveyResponseRecord
         public readonly array $uploadedFiles = [],
         /** Hash of the claim token of a guest's row opened by a link code ({@see SurveyClaim}). */
         public readonly ?string $claim = null,
+        /** The record's public id from the host row (`public_id`). */
+        public readonly string $recordPublicId = '',
     ) {
     }
 
@@ -74,6 +76,7 @@ final class SurveyResponseRecord
             answers: $answers,
             uploadedFiles: self::uploads($row[SurveyResponseStore::COL_UPLOADS] ?? null),
             claim: $text(SurveyResponseStore::COL_CLAIM) !== '' ? $text(SurveyResponseStore::COL_CLAIM) : null,
+            recordPublicId: $text('public_id'),
         );
     }
 
