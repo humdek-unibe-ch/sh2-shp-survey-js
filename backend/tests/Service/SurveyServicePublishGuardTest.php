@@ -15,7 +15,6 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Service\SurveyHistory;
-use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyService;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -280,7 +279,6 @@ final class SurveyServicePublishGuardTest extends TestCase
             $em,
             $surveys,
             $this->history,
-            $this->createMock(SurveyJsRealtimePublisher::class),
             $this->tablesWithAnswersTo($completedRuns > 0 ? ['mood_score'] : null),
             $this->createMock(SurveyAccessService::class),
         );

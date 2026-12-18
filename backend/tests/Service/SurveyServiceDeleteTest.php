@@ -14,7 +14,6 @@ use Humdek\SurveyJsBundle\Entity\Survey;
 use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 use Humdek\SurveyJsBundle\Service\SurveyAccessService;
 use Humdek\SurveyJsBundle\Service\SurveyHistory;
-use Humdek\SurveyJsBundle\Service\SurveyJsRealtimePublisher;
 use Humdek\SurveyJsBundle\Service\SurveyService;
 use Humdek\SurveyJsBundle\Service\SurveyVersion;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -70,6 +69,6 @@ final class SurveyServiceDeleteTest extends TestCase
         $em->expects(self::never())->method('remove');
         $surveys = (new \ReflectionClass(SurveyRepository::class))->newInstanceWithoutConstructor();
 
-        return new SurveyService($em, $surveys, $history, $this->createMock(SurveyJsRealtimePublisher::class), $tables, $this->createMock(SurveyAccessService::class));
+        return new SurveyService($em, $surveys, $history, $tables, $this->createMock(SurveyAccessService::class));
     }
 }

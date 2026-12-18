@@ -16,9 +16,8 @@ use Humdek\SurveyJsBundle\Repository\SurveyRepository;
 /**
  * Survey CRUD + version publishing.
  *
- * Wraps the entity-manager operations in transactions and emits the
- * relevant realtime events so the admin Survey Designer reflects
- * version bumps without polling.
+ * Wraps the entity-manager operations in transactions. Stored-data changes
+ * are host `res:` notices from the admin controller (`SurveyAccessService::changed()`).
  */
 final class SurveyService
 {
@@ -32,7 +31,6 @@ final class SurveyService
         private readonly EntityManagerInterface $em,
         private readonly SurveyRepository $surveys,
         private readonly SurveyHistory $history,
-        private readonly SurveyJsRealtimePublisher $realtime,
         private readonly PluginDataTableInterface $tables,
         private readonly SurveyAccessService $access,
     ) {
@@ -113,7 +111,6 @@ final class SurveyService
 
         $survey->setDraftDefinition($definition, $userId);
         $this->em->flush();
-        $this->realtime->surveyDraftSaved($survey, $userId);
         return $survey;
     }
 
@@ -133,7 +130,6 @@ final class SurveyService
             $survey->setPublishedLiveCopy($version->getRevision(), $version->getDefinition());
             $this->em->flush();
 
-            $this->realtime->surveyVersionPublished($survey, $version, $userId);
             return $version;
         });
     }
@@ -151,7 +147,6 @@ final class SurveyService
         $survey->setPublishedLiveCopy($version->getRevision(), $version->getDefinition());
         $survey->setDraftDefinition($version->getDefinition(), $userId);
         $this->em->flush();
-        $this->realtime->surveyVersionPublished($survey, $version, $userId);
         return $survey;
     }
 

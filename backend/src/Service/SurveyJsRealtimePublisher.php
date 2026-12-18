@@ -17,6 +17,9 @@ use Humdek\SurveyJsBundle\Entity\Survey;
  * Depends directly on the host contract
  * `App\Plugin\Realtime\PluginRealtimePublisherInterface`. Topic keys
  * mirror those declared in `plugin.json` under `realtimeTopics`.
+ *
+ * Stored-data changes are host `res:` notices (`PluginResourceServiceInterface::changed()`).
+ * Presence is the one transient event; the host wraps it as SSE event `plugin`.
  */
 class SurveyJsRealtimePublisher
 {
@@ -28,57 +31,10 @@ class SurveyJsRealtimePublisher
     private const PLUGIN_ID = 'tpfwb-pl-survey_js';
 
     /**
-     * The SSE event name `usePluginRealtime` listens for:
-     * `plugin/<pluginId>/<topic with its params filled in>`. Any other name
-     * reaches the browser but no listener; the payload's `type` tells the
-     * events on one topic apart.
+     * Inner `IPluginEvent.event` that `usePluginRealtime` matches when the
+     * Designer asks for `event: 'presence'`. The Mercure event name is `plugin`.
      */
-    private static function eventName(Survey $survey, string $topic): string
-    {
-        return 'plugin/' . self::PLUGIN_ID . '/surveys/' . (int) $survey->getId() . '/' . $topic;
-    }
-
-    public function surveyVersionPublished(Survey $survey, SurveyVersion $version, ?int $userId): void
-    {
-        $this->host->publish(
-            self::PLUGIN_ID,
-            'surveys/{surveyId}/editing',
-            [
-                'type' => 'version_published',
-                'id' => $survey->getId(),
-                'surveyId' => $survey->getSurveyId(),
-                'revision' => $version->getRevision(),
-                'publishedByUserId' => $userId,
-                'publishedAt' => $version->getCreatedAt()->format(DATE_ATOM),
-            ],
-            [
-                'audience' => 'permission',
-                'topicParams' => ['surveyId' => (string) $survey->getId()],
-                'event' => self::eventName($survey, 'editing'),
-            ],
-        );
-    }
-
-    public function surveyDraftSaved(Survey $survey, ?int $userId): void
-    {
-        $this->host->publish(
-            self::PLUGIN_ID,
-            'surveys/{surveyId}/editing',
-            [
-                'type' => 'draft_saved',
-                'id' => $survey->getId(),
-                'surveyId' => $survey->getSurveyId(),
-                'draftHash' => $survey->getDraftDefinitionSha256(),
-                'savedByUserId' => $userId,
-                'savedAt' => $survey->getDraftUpdatedAt()?->format(DATE_ATOM),
-            ],
-            [
-                'audience' => 'permission',
-                'topicParams' => ['surveyId' => (string) $survey->getId()],
-                'event' => self::eventName($survey, 'editing'),
-            ],
-        );
-    }
+    public const EVENT_PRESENCE = 'presence';
 
     public function surveyEditingPresence(Survey $survey, int $userId, string $userName, string $state): void
     {
@@ -97,29 +53,7 @@ class SurveyJsRealtimePublisher
             [
                 'audience' => 'permission',
                 'topicParams' => ['surveyId' => (string) $survey->getId()],
-                'event' => self::eventName($survey, 'editing'),
-            ],
-        );
-    }
-
-    public function surveyResponseSubmitted(Survey $survey, SurveyResponseRecord $record, ?int $userId): void
-    {
-        $this->host->publish(
-            self::PLUGIN_ID,
-            'surveys/{surveyId}/responses',
-            [
-                'type' => 'response_submitted',
-                'id' => $survey->getId(),
-                'surveyId' => $survey->getSurveyId(),
-                'recordId' => $record->recordId,
-                'responseId' => $record->responseId,
-                'submittedByUserId' => $userId,
-                'submittedAt' => $record->lastChangedAt?->format(DATE_ATOM),
-            ],
-            [
-                'audience' => 'permission',
-                'topicParams' => ['surveyId' => (string) $survey->getId()],
-                'event' => self::eventName($survey, 'responses'),
+                'event' => self::EVENT_PRESENCE,
             ],
         );
     }

@@ -69,12 +69,10 @@ final class SurveyJsRealtimeTest extends TestCase
         $publisher = new SurveyJsRealtimePublisher($host);
         $survey = $this->survey(18);
 
-        $publisher->surveyDraftSaved($survey, 1);
         $publisher->surveyEditingPresence($survey, 1, 'Admin', 'editing');
 
         self::assertSame([
-            'draft_saved' => 'plugin/tpfwb-pl-survey_js/surveys/18/editing',
-            'presence' => 'plugin/tpfwb-pl-survey_js/surveys/18/editing',
+            'presence' => SurveyJsRealtimePublisher::EVENT_PRESENCE,
         ], $names);
     }
 

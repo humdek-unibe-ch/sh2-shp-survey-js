@@ -21,6 +21,7 @@ import { createPortal } from 'react-dom';
 import { ActionIcon, Alert, Badge, Button, Group, Loader, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
+import { useSurveyResourceChanged } from './useSurveyResourceChanged';
 
 import {
     fetchLicenseKey,
@@ -78,12 +79,11 @@ export interface ISurveyDesignerPageProps {
 }
 
 interface IEditingEvent {
-    type: 'presence' | 'draft_saved' | 'version_published';
+    type: 'presence';
     state?: 'editing' | 'idle' | 'left';
     userId?: number;
     userName?: string;
     at?: string;
-    draftHash?: string | null;
 }
 
 type TConflict = { action: 'save' | 'publish'; message: string } | null;
@@ -129,13 +129,13 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
     dirtyRef.current = dirty;
     const busyRef = useRef(busy);
     busyRef.current = busy;
-    const handledEventRef = useRef<IEditingEvent | null>(null);
     const normalizedPublishedRef = useRef<{ source: unknown; value: Record<string, unknown> | null } | null>(null);
 
     const realtime = usePluginRealtime<IEditingEvent>({
         pluginId: 'tpfwb-pl-survey_js',
         topic: 'surveys/{surveyId}/editing',
         topicParams: { surveyId: String(surveyId) },
+        event: 'presence',
         enabled: true,
     });
 
@@ -412,16 +412,9 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
         });
     }, [realtime.data]);
 
-    // A save or publish elsewhere (another tab, another editor) arrives on the same topic.
-    useEffect(() => {
-        const event = realtime.data;
-        if (!creator || !event || (event.type !== 'draft_saved' && event.type !== 'version_published')) return;
-        // The effect also re-runs when its callbacks change; each event is handled once.
-        if (handledEventRef.current === event) return;
-        handledEventRef.current = event;
-        // This page's own save or publish; it reloads the survey itself.
-        if (busyRef.current !== null) return;
-        if (event.type === 'draft_saved' && event.draftHash === surveyRef.current.draftHash) return;
+    // A save or publish elsewhere (another tab, another editor) arrives as a res: tag.
+    useSurveyResourceChanged(surveyId, 'surveys/{surveyId}/editing', creator !== null, () => {
+        if (!creator || busyRef.current !== null) return;
         void getSurvey(surveyId)
             .then((fresh) => {
                 const draftChanged = fresh.draftHash !== surveyRef.current.draftHash;
@@ -440,7 +433,7 @@ export function SurveyDesignerPage({ survey, onSurveyChanged, actionsTarget = nu
                 recomputeChanges(creator);
             })
             .catch(() => undefined);
-    }, [creator, onSurveyChanged, realtime.data, recomputeChanges, surveyId]);
+    });
 
     const otherEditors = useMemo(
         () => Object.values(presence).filter((entry) => Date.now() - new Date(entry.at).getTime() < 90000),
