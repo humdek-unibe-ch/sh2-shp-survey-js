@@ -6,19 +6,18 @@ SPDX-License-Identifier: MPL-2.0
  * The Answers tab: how many responses, charts per question, and one response
  * drawn as the survey. Listing, filtering, exporting and deleting answers is
  * the core data screen's, linked from here. Everything needs the grant on the
- * survey's data table; new responses arrive over the
- * `surveys/{surveyId}/responses` realtime topic, without polling.
+ * survey's data table; new responses refresh through host `res:` tags.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Anchor, Button, Card, Group, Loader, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { IconEye } from '@tabler/icons-react';
-import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
 
 import { fetchDashboard, fetchDashboardResults, type IAdminSurveyDetail, type IDashboardResults } from '../api/surveys-admin';
 import { SurveyAnalyticsPanel } from './dashboard/SurveyAnalyticsPanel';
 import { SurveyResponseView } from './SurveyResponseView';
 import { dataScreenUrl } from './dataScreenUrl';
+import { useSurveyResourceChanged } from './useSurveyResourceChanged';
 
 interface ICounts {
     finished: number;
@@ -37,13 +36,6 @@ export function SurveyAnswersPage({ survey }: ISurveyAnswersPageProps): React.Re
     const [lookup, setLookup] = useState<string>('');
     const [openResponse, setOpenResponse] = useState<string | null>(null);
 
-    const realtime = usePluginRealtime<{ type: string }>({
-        pluginId: 'tpfwb-pl-survey_js',
-        topic: 'surveys/{surveyId}/responses',
-        topicParams: { surveyId: String(survey.id) },
-        enabled: canRead,
-    });
-
     const reload = useCallback(async (): Promise<void> => {
         setError(null);
         try {
@@ -59,9 +51,9 @@ export function SurveyAnswersPage({ survey }: ISurveyAnswersPageProps): React.Re
         if (canRead) void reload();
     }, [canRead, reload]);
 
-    useEffect(() => {
-        if (realtime.data?.type === 'response_submitted') void reload();
-    }, [realtime.data, reload]);
+    useSurveyResourceChanged(survey.id, 'surveys/{surveyId}/responses', canRead, () => {
+        void reload();
+    });
 
     if (!canRead) {
         return (

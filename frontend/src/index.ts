@@ -159,6 +159,9 @@ export const register = (api: IPluginApi): IPluginRegistration => {
                 requiredPermission: 'surveyjs.survey.read',
             },
         ],
+        sync: [
+            { tags: ['res:surveyjs_survey:*'], queryKey: ['plugin', PLUGIN_ID, 'surveys'] },
+        ],
         healthChecks: [
             {
                 key: 'surveyjs.license',

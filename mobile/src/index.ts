@@ -53,6 +53,9 @@ export const registerMobile = (): IMobilePluginRegistration =>
             { key: 'microphone', label: 'Voice recording question type', defaultEnabled: false },
             { key: 'rich-text', label: 'Rich-text question type', defaultEnabled: true },
         ],
+        sync: [
+            { tags: ['res:surveyjs_survey:*'], queryKey: ['plugin', PLUGIN_ID, 'surveys'] },
+        ],
     });
 
 export default registerMobile;
