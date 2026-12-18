@@ -32,7 +32,7 @@ const LATEST_SUFFIX = ':__latest';
 
 export class LocalDraftStore {
     /**
-     * `owner` is who is answering now (`user:<id>` or `guest`). The browser is
+     * `owner` is who is answering now (`user:<public id>` or `guest`). The browser is
      * shared by whoever uses it: after a user logs out, the next person must not
      * get their unsent answers.
      */

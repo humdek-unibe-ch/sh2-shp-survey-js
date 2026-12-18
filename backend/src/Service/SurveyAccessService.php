@@ -192,6 +192,20 @@ class SurveyAccessService
         return $this->caller->userId();
     }
 
+    /** The caller's public id for anything a client sees, or null for a visitor. */
+    public function userPublicId(): ?string
+    {
+        return $this->caller->userPublicId();
+    }
+
+    /** Whose answers a browser keeps: `user:<public id>` or `guest`. */
+    public function viewerKey(): string
+    {
+        $id = $this->userPublicId();
+
+        return $id !== null ? 'user:' . $id : 'guest';
+    }
+
     /**
      * @param list<Survey> $surveys
      * @return array<int, array{can_view: bool, can_update: bool, can_delete: bool}>

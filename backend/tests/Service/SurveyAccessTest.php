@@ -112,6 +112,12 @@ final class SurveyAccessTest extends TestCase
         self::assertFalse($this->access()->canOpenAdmin());
     }
 
+    public function testTheViewerKeyNamesThePersonByPublicId(): void
+    {
+        self::assertSame('user:3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b07', $this->access()->viewerKey());
+        self::assertSame('guest', $this->access(signedIn: false)->viewerKey());
+    }
+
     public function testCreatingAndChangingASurveyIsToldToTheHost(): void
     {
         $access = $this->access();
@@ -169,6 +175,7 @@ final class SurveyAccessTest extends TestCase
 
         $caller = $this->createMock(PluginCallerInterface::class);
         $caller->method('userId')->willReturn($signedIn ? 7 : null);
+        $caller->method('userPublicId')->willReturn($signedIn ? '3f2b8c1e-9d4a-4b7e-8f21-0c6d5a4e3b07' : null);
         $caller->method('holds')->willReturnCallback(
             static fn (string $pluginId, string $permission): bool => $signedIn && $pluginId === 'tpfwb-pl-survey_js' && in_array($permission, $permissions, true),
         );
