@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
-Last verified: 2026-12-01 (mobile language and light/dark, versions, automated coverage commands); admin screens 2026-11-19; the rest 2026-06-24.
+Last verified: 2026-12-17 (edit-mode `record_id` is the record public id); 2026-12-01 (mobile language and light/dark, versions, automated coverage commands); admin screens 2026-11-19; the rest 2026-06-24.
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document captures the manual QA scenarios that the legacy
@@ -76,9 +76,9 @@ Automated coverage:
 
 ### 1.5 Edit-mode (`?record_id=`)
 
-1. Submit a survey, capture the `response_id` cell of its data row.
-2. Re-open with `?record_id=<id>` and (when applicable) sign in as
-   the original submitter.
+1. Submit a survey, capture the data row's public id (`data_rows.public_id`).
+2. Re-open with `?record_id=<public id>` and (when applicable) sign in as
+   the original submitter. An integer `record_id` is refused (`404`).
 3. Existing answers are pre-populated.
 4. Modify an answer and re-submit.
 5. The data row is updated in place; no new row is created.

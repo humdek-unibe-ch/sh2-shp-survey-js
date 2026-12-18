@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin developers and technical operators.
 Status: active.
 Applies to: `@tpfwb/pl-survey_js-mobile` >= 0.1.0 (mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 for uploads, permissions, device storage, navigate and ui — required, not degraded; bridge protocol 3).
-Last verified: 2026-12-12 (rebrand package version 0.1.0); 2026-12-10 (plugin texts through the optional `host.text`, `INIT` texts without English in the WebView; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: ESLint exception list empty; `stripHtmlToText` from plugin-sdk); 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
+Last verified: 2026-12-17 (submit sends `pagePrompt()` as `prompt`; `@tpfwb/shared` 0.1.3); 2026-12-12 (rebrand package version 0.1.0); 2026-12-10 (plugin texts through the optional `host.text`, `INIT` texts without English in the WebView; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: ESLint exception list empty; `stripHtmlToText` from plugin-sdk); 2026-12-08 (structure checks: ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-05 (no host degrade paths; required host features); 2026-12-04 (guest secrets only as declared headers); 2026-12-03 (guest key and claim token); the rest 2026-12-01.
 Source of truth: `mobile/src/`, the WebView runtime bundle, `@tpfwb/shared` `plugin-sdk`, and the host `tpfwb-mobile`.
 
 The mobile renderer hosts the **official SurveyJS web runtime**
@@ -121,7 +121,7 @@ token-bearing call off-origin.
 - load → `GET /cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}?page_id=…&section_id=…` (guest key in a header in the app, in the query in a browser)
 - progress → `GET` (draft), `PUT` (save), `DELETE` (discard) `.../published/{key}/progress`
 - upload → `POST .../published/{key}/files` through `host.upload` (C27), after a progress save
-- submit → `POST .../published/{key}/submit`
+- submit → `POST .../published/{key}/submit` (optional `prompt` from `host.pagePrompt()`)
 
 ### Section and guest key transport
 

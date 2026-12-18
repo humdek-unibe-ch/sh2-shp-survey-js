@@ -3,7 +3,7 @@
 Audience: Plugin developers and integrators.
 Status: active.
 Applies to: `tpfwb-pl-survey_js`.
-Last verified: 2026-12-14 (PHP 8.5 / Node 26, D294); 2026-12-12 (rebrand: version `0.1.0`, plugin API `0.1.0`, `compatibility.tpfwb` `>=0.1.0 <0.2.0`, `@tpfwb/shared` `^0.1.0`); 2026-12-10 (`compatibility.tpfwb` `>=0.3.0`, fix 2); 2026-12-10 (plugin API 0.6.0: `texts`, error codes; task `2026-12-04-text-store` part 7); 2026-12-05 (plugin API 0.5.0, route `permissions` only, no host degrade); 2026-12-04 (required `file_url_secret` / `visitor_secret`; request headers); 2026-12-03.
+Last verified: 2026-12-17 (realtime topics keep grants; stored-data changes are `res:` tags; `@tpfwb/shared` `^0.1.3`); 2026-12-14 (PHP 8.5 / Node 26, D294); 2026-12-12 (rebrand: version `0.1.0`, plugin API `0.1.0`, `compatibility.tpfwb` `>=0.1.0 <0.2.0`, `@tpfwb/shared` `^0.1.0`); 2026-12-10 (`compatibility.tpfwb` `>=0.3.0`, fix 2); 2026-12-10 (plugin API 0.6.0: `texts`, error codes; task `2026-12-04-text-store` part 7); 2026-12-05 (plugin API 0.5.0, route `permissions` only, no host degrade); 2026-12-04 (required `file_url_secret` / `visitor_secret`; request headers); 2026-12-03.
 Source of truth: `plugin.json` (validated against the host `plugin-manifest.schema.json`), `backend/src/Entity/`, and `backend/src/Controller/`.
 
 This page summarizes the plugin's declared contract. `plugin.json` is authoritative; when this page and the manifest disagree, the manifest wins.
@@ -85,8 +85,8 @@ Submissions land in the host `data_tables` / `data_rows` / `data_cols` / `data_c
 
 | Topic | Required permission |
 | --- | --- |
-| `surveys/{surveyId}/responses` | `surveyjs.survey.read` |
-| `surveys/{surveyId}/editing` | `surveyjs.survey.update` |
+| `surveys/{surveyId}/responses` | `surveyjs.survey.read` (stored-data changes are host `res:` tags; this topic still grants Answers) |
+| `surveys/{surveyId}/editing` | `surveyjs.survey.update` (`presence` as SSE `plugin`; drafts and versions refresh on `res:` tags) |
 
 ## Feature flags
 

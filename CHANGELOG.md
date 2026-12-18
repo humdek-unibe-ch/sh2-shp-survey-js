@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The published survey state's `viewer` names a signed-in person by public id (`user:<public id>`) or `guest`.
+- Public survey edit uses the record public id (`record_id`); an integer is refused. Drafts, versions and responses refresh through host `res:surveyjs_survey:*` tags. Presence stays a plugin event on the host stream. Submit may send `prompt` (job public id) for `saveFor`. Requires `@tpfwb/shared` 0.1.3.
 - PHP 8.5 and Node 26 everywhere (D294): CI `php-version` / `node-version`, `plugin.json` `compatibility.php` `^8.5` and `compatibility.node` `^26`, Composer `require.php` `>=8.5`; removed a PHP 8.5-deprecated `ReflectionProperty::setAccessible()` call in the publish-guard test.
 - Frontend Vitest setup installs a `localStorage` Storage when Node 26 hides jsdom's (F433 class), so claims and draft-store tests pass on Node 26.
 - Workflow step labels and script comments name PHP 8.5 / Node 26; the upload error asks for Node 26+ (D294).

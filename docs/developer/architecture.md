@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench SurveyJS plugin (tpfwb-pl-survey_js).
-Last verified: 2026-12-12 (rebrand names; generated plugin-bundles file referred to without the host path that P2 still renames); 2026-12-10 (plugin texts through the host, host sanitizer for section HTML, error codes; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: empty Deptrac baseline, `ServiceException` in PluginApi, request context, F588 path prefixes); 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
+Last verified: 2026-12-18 (state `viewer` is `user:<public id>` or `guest`); 2026-12-18 (submit answer `recordId` is the record's public id; host row keys `public_id` / `owner_public_id` are not survey answers); 2026-12-17 (public record ids, `res:` tags, presence on the host stream, submit `prompt`; `@tpfwb/shared` 0.1.3); 2026-12-12 (rebrand names; generated plugin-bundles file referred to without the host path that P2 still renames); 2026-12-10 (plugin texts through the host, host sanitizer for section HTML, error codes; task `2026-12-04-text-store` part 7); 2026-12-08 (architecture cleanup part 4: empty Deptrac baseline, `ServiceException` in PluginApi, request context, F588 path prefixes); 2026-12-08 (structure checks: Deptrac + frontend/mobile ESLint layer rules, task `2026-12-07-structure-checks`); 2026-12-04 (guest key as `X-SurveyJs-Guest-Key` header for browser and app); 2026-12-04 (required `file_url_secret`); 2026-12-03 (claim token, versions in the core journal, restorable delete, settings); 2026-12-01 (survey language and Creator translations, custom question texts and look; backend on the plugin API 0.3.0 doors, mobile uploads 2026-11-30; admin screens 2026-11-19; theming 2026-11-16).
 Source of truth: Runtime code, configuration, and tests in this repository.
 
 This document describes the moving parts of the SurveyJS v3 plugin and how they connect to the TPF Workbench host. The plugin is split into three packages: a Symfony bundle (`backend/`), a React/Mantine npm package (`frontend/`), and a React Native package (`mobile/`) that runs the survey in a WebView.
@@ -156,8 +156,8 @@ A participant who started on an older version gets it from there.
 1. Record the definition in the journal; the host gives the next number.
    A definition equal to the newest version keeps that number.
 2. Copy definition and number onto the survey.
-3. Publish a `version_published` event on
-   `surveys/{surveyId}/editing` so other editors refresh.
+3. After the commit the admin route calls `SurveyAccessService::changed()`,
+   so editors refresh from the host `res:surveyjs_survey:<id>` tag.
 
 ### Restore a version
 
@@ -237,29 +237,30 @@ The mobile package (`@tpfwb/pl-survey_js-mobile`, `readonly: false`) contributes
 
 Two topics scoped under `tpfwb/plugin/tpfwb-pl-survey_js/`:
 
-- `surveys/{surveyId}/editing` — `presence`, `draft_saved` and `version_published`, consumed by the Design tab. Granted for every survey the user may edit.
-- `surveys/{surveyId}/responses` — `response_submitted`, consumed by the Answers tab. Granted for every survey the user sees in the admin list.
+- `surveys/{surveyId}/editing` — transient `presence` (SSE event `plugin`, inner event `presence`), consumed by the Design tab. Granted for every survey the user may edit. Draft and version changes arrive as host `changed` tags `res:surveyjs_survey:<id>`.
+- `surveys/{surveyId}/responses` — response saves report the same `res:` tag. The Answers tab reloads when that tag names the open survey. Granted for every survey the user sees in the admin list.
 
-Two things must hold for an event to reach a screen (checked 2026-11-23):
+Two things must hold for presence to reach a screen (checked 2026-11-23):
 
 1. **Grant.** The host subscribes a user's stream only to topics a `PluginRealtimePermissionEvent` listener allows (deny by default). `SurveyJsRealtimeGrantSubscriber` allows them with the admin list's rules. The topic registry (`SurveyJsRealtimeTopicSubscriber`) only lists them; it grants nothing.
-2. **Event name.** `usePluginRealtime` listens for the SSE event `plugin/<pluginId>/<topic with params filled in>`, for example `plugin/tpfwb-pl-survey_js/surveys/18/editing`. `SurveyJsRealtimePublisher` sends every event under that name; the payload's `type` tells them apart.
+2. **Event name.** `usePluginRealtime` listens on the host stream for SSE event `plugin` on `pluginTopicPath`, and keeps the payload whose `IPluginEvent.event` is `presence`. `SurveyJsRealtimePublisher` publishes presence with options event `presence`; the host wraps it as `plugin`.
 
-The Design tab loads a draft saved elsewhere when it has no unsaved edits; with unsaved edits it keeps them, warns, and offers the saved version (saving still asks before overwriting). No polling. The Answers tab fetches a snapshot once and reloads on each `response_submitted` event.
+The Design tab loads a draft saved elsewhere when it has no unsaved edits; with unsaved edits it keeps them, warns, and offers the saved version (saving still asks before overwriting). No polling. The Answers tab fetches a snapshot once and reloads on each matching `res:` tag.
 
 Local development: if the hub listens on IPv4 only and the frontend reaches Symfony as `localhost`, the backend hands out the hub as `localhost:3001`, which Node may not reach (IPv6 first), and no event arrives. Set `SYMFONY_INTERNAL_URL=http://127.0.0.1/<backend path>` in the frontend's `.env.local`.
 
 ## Data flow on submission
 
 1. The host frontend renders the `surveyjs` style for a public page.
-2. The style fetches `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}?page_id=…&section_id=…` and renders the SurveyJS model. Every public call names the page and the section it is drawn on (the host passes `page` to plugin styles), with `language_id`, `preview` and `route[...]`. `SurveySectionResolver` lets the core check the caller may use that section (`PublicSectionAccessService`, H4) and reads every setting from the published section into `SurveySectionSettings`; nothing that limits a participant comes from the request. The survey's `{{variables}}` are filled with the section's variables (H1). The reply is never cached.
-3. On submit, the style POSTs to `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}/submit` (same query); it sends only which response it is (response id, edit mode, page reached, language). The server applies login needed, open hours and once per user or window, the window in the participant's timezone.
+2. The style fetches `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}?page_id=…&section_id=…` and renders the SurveyJS model. Every public call names the page and the section it is drawn on (the host passes `page` to plugin styles), with `language_id`, `preview` and `route[...]`. `SurveySectionResolver` lets the core check the caller may use that section (`PublicSectionAccessService`, H4) and reads every setting from the published section into `SurveySectionSettings`; nothing that limits a participant comes from the request. The survey's `{{variables}}` are filled with the section's variables (H1). The reply is never cached. The state's `viewer` is `user:<public id>` for a signed-in person or `guest`; the browser keeps unsent answers under that key, so after logout the next person does not get them.
+3. On submit, the style POSTs to `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}/submit` (same query); it sends which response it is (response id, edit mode, page reached, language) and, when the host `pagePrompt()` answers a job public id, that id as `prompt`. The server applies login needed, open hours and once per user or window, the window in the participant's timezone. A `prompt` that is not a UUID v4 is `400`. The plugin never checks the job; the host stores `prompt_ref` only when `saveFor` is allowed to keep it.
 4. `SurveysPublicController::submit()` calls `SurveyResponseService::submit()` which:
    - checks the once-per-user and schedule limits,
    - normalizes + sanitizes the answers (`SurveyAnswerNormalizer` + `SurveyJsHtmlSanitizer`),
-   - saves the response through `SurveyResponseStore` as one row of the data table `tpfwb_surveyjs_<survey id>` with trigger `finished` (the participant's own unfinished row when they saved progress before),
-   - publishes `surveys/{surveyId}/responses` on Mercure.
-5. An open Answers tab receives the SSE event and reloads — no polling, no manual refresh.
+   - saves the response through `SurveyResponseStore` as one row of the data table `tpfwb_surveyjs_<survey id>` with trigger `finished` (the participant's own unfinished row when they saved progress before), passing `prompt` to `saveFor`,
+   - calls `SurveyAccessService::changed($survey, true)` so Answers reloads from the `res:` tag.
+   The success answer's `recordId` is the record's public id (a UUID), never the integer primary key. Host row keys `public_id` and `owner_public_id` are system fields on `SurveyResponseRecord`, not survey answers.
+5. An open Answers tab receives the host `changed` notice and reloads — no polling, no manual refresh. Edit of a submitted response uses `GET .../published/{key}/edit?record_id=<record public id>`; an integer `record_id` is 404. Admin routes keep integer ids.
 
 ### One row per response
 
